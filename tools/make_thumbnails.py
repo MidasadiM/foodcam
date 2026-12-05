@@ -29,7 +29,7 @@ MAP = {
     "5白灼虾.png": "clear",
     "6冰淇淋.png": "icy",
     "7面条.png": "none",
-    "8番茄炒蛋.png": "bright",
+    "8白粥.png": "bright",
 }
 
 SIZE = 512
