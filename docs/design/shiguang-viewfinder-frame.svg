@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="食光取景框滤镜图标">
+  <!-- Full-bleed flat background -->
+  <rect width="1024" height="1024" fill="#F2EDE7"/>
+
+  <!-- Centered 800 x 800 viewfinder area: x/y = 112, leaving approximately 11% outer margin -->
+  <g fill="none" stroke="#C4653A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Top-left corner -->
+    <path d="M112 252 V112 H252"/>
+    <!-- Top-right corner -->
+    <path d="M772 112 H912 V252"/>
+    <!-- Bottom-left corner -->
+    <path d="M112 772 V912 H252"/>
+    <!-- Bottom-right corner -->
+    <path d="M772 912 H912 V772"/>
+  </g>
+
+  <!-- Main title, centered slightly above the vertical midpoint; visual center approximately 38% height -->
+  <text x="512" y="480" text-anchor="middle" fill="#12100E"
+        font-family="Source Han Sans Heavy, Source Han Sans SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif"
+        font-size="260px" font-weight="900" letter-spacing="10px"
+        textLength="563" lengthAdjust="spacingAndGlyphs">食光</text>
+
+  <!-- Separator between title and subtitle -->
+  <line x1="452" y1="536" x2="572" y2="536"
+        stroke="#C4653A" stroke-width="2" stroke-opacity="0.6"/>
+
+  <!-- Subtitle -->
+  <text x="512" y="620" text-anchor="middle" fill="#6E655D"
+        font-family="Source Han Sans Regular, Source Han Sans SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif"
+        font-size="34px" font-weight="400" letter-spacing="0">拍完就是好照片</text>
+
+  <!-- Shutter button: 52px diameter with 2px white inner outline -->
+  <circle cx="866" cy="866" r="26" fill="#C4653A"/>
+  <circle cx="866" cy="866" r="20" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+</svg>

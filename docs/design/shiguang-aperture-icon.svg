@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="食光滤镜缩略图标志">
+  <defs>
+    <filter id="film-grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="2" stitchTiles="stitch" seed="17" result="noise"/>
+      <feColorMatrix in="noise" type="saturate" values="0" result="mono"/>
+      <feComponentTransfer in="mono">
+        <feFuncA type="table" tableValues="0 0.06"/>
+      </feComponentTransfer>
+    </filter>
+    <filter id="soften" x="-5%" y="-5%" width="110%" height="110%">
+      <feGaussianBlur stdDeviation="0.15"/>
+    </filter>
+    <path id="irisBlade" d="M 512 132
+      C 574 132, 646 148, 704 184
+      L 650 292
+      C 604 269, 558 257, 512 257
+      C 472 257, 437 266, 402 282
+      L 350 178
+      C 399 147, 454 132, 512 132 Z"/>
+  </defs>
+
+  <!-- Full-bleed background -->
+  <rect width="1024" height="1024" fill="#12100E"/>
+
+  <!-- Eight transparent iris blades, 4px visual gaps between adjacent blades -->
+  <g fill="none" stroke="#C4653A" stroke-width="2" stroke-opacity="0.35" stroke-linejoin="round" filter="url(#soften)">
+    <use href="#irisBlade"/>
+    <use href="#irisBlade" transform="rotate(45 512 512)"/>
+    <use href="#irisBlade" transform="rotate(90 512 512)"/>
+    <use href="#irisBlade" transform="rotate(135 512 512)"/>
+    <use href="#irisBlade" transform="rotate(180 512 512)"/>
+    <use href="#irisBlade" transform="rotate(225 512 512)"/>
+    <use href="#irisBlade" transform="rotate(270 512 512)"/>
+    <use href="#irisBlade" transform="rotate(315 512 512)"/>
+  </g>
+
+  <!-- Main title -->
+  <text x="512" y="610" text-anchor="middle" fill="#F2EDE7"
+        font-family="LXGW WenKai, 霞鹜文楷, KaiTi, STKaiti, serif"
+        font-size="300px" font-weight="800" letter-spacing="8px"
+        textLength="635" lengthAdjust="spacingAndGlyphs">食光</text>
+
+  <!-- Subtitle -->
+  <text x="512" y="710" text-anchor="middle" fill="#C4653A" fill-opacity="0.8"
+        font-family="Source Han Sans SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif"
+        font-size="36px" font-weight="400" letter-spacing="12px">拍下来，才好吃</text>
+
+  <!-- Decorative controls -->
+  <line x1="122" y1="122" x2="202" y2="122" stroke="#C4653A" stroke-width="2" stroke-opacity="0.5"/>
+  <circle cx="900" cy="900" r="28" fill="#C4653A"/>
+
+  <!-- Film grain overlay, approximately 6% -->
+  <rect width="1024" height="1024" fill="#FFFFFF" opacity="0.06" filter="url(#film-grain)"/>
+</svg>
