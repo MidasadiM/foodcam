@@ -26,7 +26,10 @@ data class FoodPreset(
     @StringRes val shootTipRes: Int,
     /** 调色页：这个滤镜把照片变成什么样 */
     @StringRes val editTipRes: Int,
-    /** 建议俯角，0 = 不挑角度 */
+    /**
+     * 建议的倾斜读数（0 = 手机放平俯拍，90 = 立起来平视）。
+     * -1 表示不挑角度。注意和"俯拍角度"互为补角：读数 = 90° − 俯拍角度。
+     */
     val shootTilt: Int,
     val warmth: Float,
     val saturation: Float,
@@ -56,7 +59,7 @@ data class FoodPreset(
                 examples = listOf("红烧肉", "卤味", "酱鸭"),
                 shootTipRes = R.string.preset_tip_braise,
                 editTipRes = R.string.preset_edit_braise,
-                shootTilt = 90,
+                shootTilt = 0,
                 warmth = 0.55f, saturation = 1.10f, contrast = 0.98f, vignette = 0.18f,
                 imageRes = R.drawable.preset_braise
             ),
@@ -83,7 +86,7 @@ data class FoodPreset(
                 examples = listOf("白米饭", "蒸蛋", "白切鸡"),
                 shootTipRes = R.string.preset_tip_rice,
                 editTipRes = R.string.preset_edit_rice,
-                shootTilt = 90,
+                shootTilt = 0,
                 warmth = 0.10f, saturation = 1.00f, contrast = 1.01f, vignette = 0.02f,
                 imageRes = R.drawable.preset_rice
             ),
@@ -92,7 +95,7 @@ data class FoodPreset(
                 examples = listOf("白灼虾", "刺身", "凉拌"),
                 shootTipRes = R.string.preset_tip_clear,
                 editTipRes = R.string.preset_edit_clear,
-                shootTilt = 90,
+                shootTilt = 0,
                 warmth = 0.02f, saturation = 1.02f, contrast = 1.00f, vignette = 0.02f,
                 imageRes = R.drawable.preset_clear
             ),
@@ -110,7 +113,7 @@ data class FoodPreset(
                 examples = listOf("不调"),
                 shootTipRes = R.string.preset_tip_none,
                 editTipRes = R.string.preset_edit_none,
-                shootTilt = 0,
+                shootTilt = -1,
                 warmth = 0f, saturation = 1.00f, contrast = 1.00f, vignette = 0f,
                 imageRes = R.drawable.preset_none
             ),
@@ -119,7 +122,7 @@ data class FoodPreset(
                 examples = listOf("拍暗了的图"),
                 shootTipRes = R.string.preset_tip_bright,
                 editTipRes = R.string.preset_edit_bright,
-                shootTilt = 0,
+                shootTilt = -1,
                 warmth = 0.05f, saturation = 1.00f, contrast = 0.92f, vignette = 0f,
                 imageRes = R.drawable.preset_bright
             )

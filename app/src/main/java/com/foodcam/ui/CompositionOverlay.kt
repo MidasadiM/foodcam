@@ -30,7 +30,7 @@ class CompositionOverlay @JvmOverloads constructor(
 
     enum class Mode(val labelRes: Int, val targetTilt: Int) {
         NONE(R.string.compose_off, -1),
-        FLAT(R.string.compose_flat, 90),
+        FLAT(R.string.compose_flat, 0),
         ANGLE(R.string.compose_angle, 45),
         CLOSE(R.string.compose_close, -1);
 
@@ -106,7 +106,7 @@ class CompositionOverlay @JvmOverloads constructor(
             (h + frameH) / 2f
         )
 
-        val hit = mode.targetTilt > 0 && abs(tilt - mode.targetTilt) <= 5.0
+        val hit = mode.targetTilt >= 0 && abs(tilt - mode.targetTilt) <= 5.0
         val color = if (hit) onColor else offColor
         linePaint.color = color
         cornerPaint.color = color

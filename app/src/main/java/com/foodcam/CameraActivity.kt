@@ -402,11 +402,16 @@ class CameraActivity : AppCompatActivity() {
         override fun onSensorChanged(event: SensorEvent) {
             SensorManager.getRotationMatrixFromVector(matrix, event.values)
             SensorManager.getOrientation(matrix, orientation)
-            val tilt = (-Math.toDegrees(orientation[1].toDouble())).coerceIn(0.0, 90.0)
-            currentTilt = tilt
-            binding.composeOverlay.tilt = tilt
 
-            val rounded = tilt.roundToInt()
+            // 传感器给的是俯角：立起来 0°，镜头朝下 90°。
+            // 界面上换成更顺的读数：手机放平是 0°，立起来才是 90°，所以取补角。
+            val pitch = (-Math.toDegrees(orientation[1].toDouble())).coerceIn(0.0, 90.0)
+            val reading = 90.0 - pitch
+
+            currentTilt = reading
+            binding.composeOverlay.tilt = reading
+
+            val rounded = reading.roundToInt()
             if (rounded == lastTilt) return
             lastTilt = rounded
             updateLevelBadge()
@@ -415,9 +420,9 @@ class CameraActivity : AppCompatActivity() {
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
     }
 
-    /** 当前该往哪个角度凑：开了构图听构图的，没开听滤镜的。 */
+    /** 当前该往哪个角度凑：开了构图听构图的，没开听滤镜的。-1 = 不挑。 */
     private fun levelTarget(): Int = when (composeMode) {
-        CompositionOverlay.Mode.FLAT -> 90
+        CompositionOverlay.Mode.FLAT -> 0
         CompositionOverlay.Mode.ANGLE -> 45
         else -> preset.shootTilt
     }
@@ -429,7 +434,7 @@ class CameraActivity : AppCompatActivity() {
     private fun updateLevelBadge() {
         if (lastTilt < 0) return
         val target = levelTarget()
-        val hit = target > 0 && abs(currentTilt - target) <= 5.0
+        val hit = target >= 0 && abs(currentTilt - target) <= 5.0
 
         binding.levelBadge.visibility = View.VISIBLE
         binding.levelBadge.text =
