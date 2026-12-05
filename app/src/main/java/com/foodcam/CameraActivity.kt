@@ -547,11 +547,7 @@ class CameraActivity : AppCompatActivity() {
         zoomChips.clear()
 
         for (step in zoomSteps) {
-            // 有对应物理镜头就能切；没有的话看数字变焦够不够得着
-            val lens = findLensFor(step)
-            val reachable = lens != null ||
-                step * (26f / currentLensEquiv) <= state.maxZoomRatio
-            if (!reachable) continue
+            if (pickLensFor(step) == null) continue
 
             val chip = TextView(this).apply {
                 text = getString(R.string.camera_zoom_step, step.toInt())
@@ -560,6 +556,14 @@ class CameraActivity : AppCompatActivity() {
                 background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.chip_bg)
                 tag = step
                 setOnClickListener { setZoomStep(step) }
+                setOnLongClickListener {
+                    toast(
+                        lenses.joinToString("  ") {
+                            getString(R.string.camera_zoom, it.equiv / 26f)
+                        }
+                    )
+                    true
+                }
             }
             val lp = LinearLayout.LayoutParams(dp(48), dp(30)).apply {
                 marginStart = dp(4)
@@ -572,22 +576,22 @@ class CameraActivity : AppCompatActivity() {
         updateZoomChips()
     }
 
-    /** 点档位：有物理镜头就换镜头，没有就用数字变焦凑。 */
+    /** 点档位：切到能覆盖这个焦距的镜头，剩下的用数字变焦补。 */
     private fun setZoomStep(step: Float) {
-        val lens = findLensFor(step)
+        val lens = pickLensFor(step) ?: return
+        val targetZoom = (26f * step / lens.equiv).coerceAtLeast(1f)
         val current = camera?.cameraInfo
 
-        if (lens != null && current != null && lens.info != current) {
-            rebindTo(lens)
+        if (lens.info != current) {
+            rebindTo(lens, targetZoom)
             return
         }
 
         val cam = camera ?: return
         val state = cam.cameraInfo.zoomState.value ?: return
-        // 同一颗镜头内部，把"看起来的倍数"折算回 zoomRatio
-        val target = (step * 26f / currentLensEquiv)
-            .coerceIn(state.minZoomRatio, state.maxZoomRatio)
-        cam.cameraControl.setZoomRatio(target)
+        cam.cameraControl.setZoomRatio(
+            targetZoom.coerceIn(state.minZoomRatio, state.maxZoomRatio)
+        )
         updateZoomChips()
     }
 
@@ -662,11 +666,16 @@ class CameraActivity : AppCompatActivity() {
             PhysicalLens(info, focal * (43.27f / diag))
         }.sortedBy { it.equiv }
 
-    /** 离目标倍率最近的那颗物理镜头；差得太远就当没有。 */
-    private fun findLensFor(step: Float): PhysicalLens? {
+    /**
+     * 选一颗"不超过目标焦距"的最长镜头，剩下的用数字变焦补。
+     *
+     * 不能用"最接近"：3× 镜头是 70mm，想回 2× 得把 zoom 拉到 0.74，
+     * 小于下限 1，会卡在 3× 出不来。按不超过来选，2× 会回到主摄再放大。
+     */
+    private fun pickLensFor(step: Float): PhysicalLens? {
         val target = 26f * step
-        return lenses.minByOrNull { abs(it.equiv - target) }
-            ?.takeIf { abs(it.equiv - target) <= target * 0.3f }
+        return lenses.filter { it.equiv <= target * 1.05f }.maxByOrNull { it.equiv }
+            ?: lenses.minByOrNull { it.equiv }
     }
 
     /** 当前看起来是多少倍：镜头本身的等效倍率 × 数字变焦。 */
@@ -679,12 +688,14 @@ class CameraActivity : AppCompatActivity() {
      * 切到指定的物理镜头。
      *
      * CameraX 没法只换摄像头不重绑，所以这里 unbind 再 bind，画面会黑一下。
-     * 换完以后 zoom 归 1，等效倍率由镜头自己决定。
+     * 绑完 zoom 会归 1，得等 zoomState 可用再把倍数补回去。
+     * 切换失败就把原来的镜头绑回来，不能留一个死画面。
      */
-    private fun rebindTo(lens: PhysicalLens) {
+    private fun rebindTo(lens: PhysicalLens, zoomAfter: Float = 1f) {
         val provider = cameraProvider ?: return
         val preview = previewUseCase ?: return
         val capture = captureUseCase ?: return
+        val previous = camera?.cameraInfo
 
         val selector = CameraSelector.Builder()
             .addCameraFilter { list -> list.filter { it == lens.info } }
@@ -695,9 +706,32 @@ class CameraActivity : AppCompatActivity() {
             camera = provider.bindToLifecycle(this, selector, preview, capture)
             currentLensEquiv = lens.equiv
             bindExposure()
-            updateZoomChips()
+
+            main.postDelayed({
+                try {
+                    val state = camera?.cameraInfo?.zoomState?.value
+                    if (state != null) {
+                        camera?.cameraControl?.setZoomRatio(
+                            zoomAfter.coerceIn(state.minZoomRatio, state.maxZoomRatio)
+                        )
+                    }
+                    updateZoomChips()
+                } catch (_: Throwable) {
+                }
+            }, 150)
         } catch (t: Throwable) {
             toast(getString(R.string.camera_failed, t.message ?: ""))
+            if (previous != null) {
+                try {
+                    val back = CameraSelector.Builder()
+                        .addCameraFilter { list -> list.filter { it == previous } }
+                        .build()
+                    camera = provider.bindToLifecycle(this, back, preview, capture)
+                    bindExposure()
+                    updateZoomChips()
+                } catch (_: Throwable) {
+                }
+            }
         }
     }
 
