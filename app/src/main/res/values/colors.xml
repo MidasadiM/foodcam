@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand">#C4653A</color>
+    <color name="brand_pressed">#A6512B</color>
+    <color name="surface">#12100E</color>
+    <color name="surface_raised">#1D1A17</color>
+    <color name="text_primary">#F2EDE7</color>
+    <color name="text_secondary">#A39A90</color>
+    <color name="divider">#302A25</color>
+    <color name="shutter_ring">#F2EDE7</color>
+</resources>

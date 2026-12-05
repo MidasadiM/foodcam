@@ -1,0 +1,558 @@
+package com.foodcam
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.RenderEffect
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.GestureDetector
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.GridLayout
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.foodcam.databinding.ActivityCameraBinding
+import com.foodcam.ui.CompositionOverlay
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * 拍摄页。
+ *
+ * 顶部是"这盘是？"＋ 8 个选项；底部是当前选项对应的拍摄提示。
+ * 选项不是"已经应用的滤镜"，而是在告诉 App 这盘菜的类型——拍完才自动套用。
+ *
+ * API 31 起，取景器会实时套上同一个 ColorMatrix，做到所见即所得。
+ * 29–30 只能用 PreviewView 的默认渲染，预览不带滤镜，但成片一样会套。
+ *
+ * 曝光用底部滑条（0 在中间），变焦用双指捏合，倍数在右上角闪一下。
+ */
+class CameraActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityCameraBinding
+    private lateinit var prefs: Prefs
+    private lateinit var scaleDetector: ScaleGestureDetector
+    private lateinit var tapDetector: GestureDetector
+    private lateinit var sensorManager: SensorManager
+
+    private val main = Handler(Looper.getMainLooper())
+
+    private var rotationSensor: Sensor? = null
+    private var lastTilt = -1
+    private var currentTilt = 0.0
+    private var composeMode = CompositionOverlay.Mode.NONE
+    private var bars: Insets = Insets.NONE
+
+    private var imageCapture: ImageCapture? = null
+    private var camera: Camera? = null
+    private var preset: FoodPreset = FoodPreset.ALL.first()
+
+    private val hideZoom = Runnable {
+        binding.zoomBadge.animate()
+            .alpha(0f)
+            .setDuration(180)
+            .withEndAction { binding.zoomBadge.visibility = View.GONE }
+            .start()
+    }
+
+    private val hideFocus = Runnable {
+        binding.focusRing.animate()
+            .alpha(0f)
+            .setDuration(250)
+            .withEndAction { binding.focusRing.visibility = View.GONE }
+            .start()
+    }
+
+    private val requestCamera =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                startCamera()
+            } else {
+                toast(getString(R.string.camera_permission_denied))
+                finish()
+            }
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // 让预览铺到状态栏和导航栏底下，不然四周会有一圈黑边
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
+        super.onCreate(savedInstanceState)
+        binding = ActivityCameraBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        prefs = Prefs(this)
+        preset = FoodPreset.byId(prefs.presetId)
+
+        // RenderEffect 只对 TextureView 生效，SurfaceView 不行
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            binding.cameraPreview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
+
+        setupInsets()
+        buildPresetChips()
+        binding.shutter.setOnClickListener { shoot() }
+        binding.exposureSeek.setOnSeekBarChangeListener(exposureListener)
+        binding.composeButton.setOnClickListener { cycleCompose() }
+        setupZoomGesture()
+
+        sensorManager = getSystemService(SensorManager::class.java)
+        rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            startCamera()
+        } else {
+            requestCamera.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        rotationSensor?.let {
+            sensorManager.registerListener(levelListener, it, SensorManager.SENSOR_DELAY_UI)
+        }
+    }
+
+    override fun onPause() {
+        sensorManager.unregisterListener(levelListener)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        main.removeCallbacks(hideZoom)
+        main.removeCallbacks(hideFocus)
+        super.onDestroy()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyLayout()
+    }
+
+    // ---------- 布局 ----------
+
+    private fun setupInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            applyLayout()
+            insets
+        }
+    }
+
+    /**
+     * 横竖屏共用一套 XML，位置在代码里调。
+     *
+     * 这么做是为了转屏时 Activity 不重建（清单里加了 configChanges），
+     * PreviewView 的 surface 不销毁，相机就不用重新绑定，也就不会黑一下。
+     */
+    private fun applyLayout() {
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+        binding.topBar.setPadding(
+            dp(16) + bars.left,
+            bars.top + dp(6),
+            dp(16) + bars.right,
+            dp(4)
+        )
+        binding.presetGrid.columnCount = if (landscape) 8 else 4
+
+        val hintLp = binding.hint.layoutParams as FrameLayout.LayoutParams
+        val expLp = binding.exposureRow.layoutParams as FrameLayout.LayoutParams
+        val shutterLp = binding.shutter.layoutParams as FrameLayout.LayoutParams
+        val zoomLp = binding.zoomBadge.layoutParams as FrameLayout.LayoutParams
+        val levelLp = binding.levelBadge.layoutParams as FrameLayout.LayoutParams
+
+        zoomLp.topMargin = bars.top + dp(34)
+        levelLp.rightMargin = bars.right + dp(10)
+
+        if (landscape) {
+            // 横屏：提示挪到选项下面，曝光条在左下，快门在右下
+            hintLp.gravity = Gravity.TOP or Gravity.START
+            hintLp.topMargin = bars.top + dp(64)
+            hintLp.bottomMargin = 0
+            hintLp.leftMargin = bars.left + dp(20)
+            hintLp.rightMargin = dp(150)
+
+            expLp.gravity = Gravity.BOTTOM or Gravity.START
+            expLp.leftMargin = bars.left + dp(20)
+            expLp.bottomMargin = bars.bottom + dp(18)
+
+            shutterLp.gravity = Gravity.BOTTOM or Gravity.END
+            shutterLp.rightMargin = bars.right + dp(24)
+            shutterLp.bottomMargin = bars.bottom + dp(16)
+        } else {
+            // 竖屏：提示、曝光、快门从下往上排
+            hintLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            hintLp.bottomMargin = bars.bottom + dp(168)
+            hintLp.topMargin = 0
+            hintLp.leftMargin = dp(24)
+            hintLp.rightMargin = dp(24)
+
+            expLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            expLp.leftMargin = 0
+            expLp.bottomMargin = bars.bottom + dp(120)
+
+            shutterLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            shutterLp.rightMargin = 0
+            shutterLp.bottomMargin = bars.bottom + dp(36)
+        }
+
+        binding.hint.layoutParams = hintLp
+        binding.exposureRow.layoutParams = expLp
+        binding.shutter.layoutParams = shutterLp
+        binding.zoomBadge.layoutParams = zoomLp
+        binding.levelBadge.layoutParams = levelLp
+    }
+
+    // ---------- 选项 ----------
+
+    private fun buildPresetChips() {
+        binding.presetGrid.removeAllViews()
+
+        for (p in FoodPreset.ALL) {
+            val chip = TextView(this).apply {
+                text = p.label
+                textSize = 13f
+                gravity = Gravity.CENTER
+                background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.chip_bg)
+                isSelected = p.id == preset.id
+                setOnClickListener { selectPreset(p) }
+            }
+            val params = GridLayout.LayoutParams().apply {
+                width = 0
+                height = dp(36)
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                setMargins(dp(3), dp(3), dp(3), dp(3))
+            }
+            binding.presetGrid.addView(chip, params)
+        }
+        updateChipStates()
+        updateHeader()
+        applyPreviewEffect()
+    }
+
+    private fun updateChipStates() {
+        for (i in 0 until binding.presetGrid.childCount) {
+            val chip = binding.presetGrid.getChildAt(i) as TextView
+            val selected = FoodPreset.ALL[i].id == preset.id
+            chip.isSelected = selected
+            chip.setTextColor(
+                ContextCompat.getColor(
+                    this,
+                    if (selected) android.R.color.white else R.color.text_primary
+                )
+            )
+        }
+    }
+
+    private fun selectPreset(picked: FoodPreset) {
+        preset = picked
+        prefs.presetId = picked.id
+        updateChipStates()
+        updateHeader()
+        updateLevelBadge()
+        applyPreviewEffect()
+    }
+
+    /**
+     * 底部文案跟着当前选项走。切换时做一次淡入，让变化看得出来，
+     * 不然用户不会注意到"文案是随选项变的"。
+     */
+    private fun updateHeader() {
+        val tip = getString(preset.shootTipRes)
+        if (binding.hint.text?.toString() == tip) return
+
+        binding.hint.animate().cancel()
+        binding.hint.alpha = 0f
+        binding.hint.text = tip
+        binding.hint.animate().alpha(1f).setDuration(160).start()
+    }
+
+    /**
+     * 实时预览：把同一个 ColorMatrix 交给 GPU。
+     * 强度和调色页共用，不然预览和成片会一浓一淡。
+     */
+    private fun applyPreviewEffect() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+
+        val strength = prefs.strength / 100f
+        val matrix = ColorPipeline.matrixOf(ColorPipeline.blend(preset.adjust, strength))
+        binding.cameraPreview.setRenderEffect(
+            RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(matrix))
+        )
+    }
+
+    // ---------- 构图 ----------
+
+    /** 关 → 俯拍 → 斜拍 → 特写 → 关，点一下换一档。 */
+    private fun cycleCompose() {
+        composeMode = composeMode.next()
+        binding.composeOverlay.mode = composeMode
+        binding.composeButton.setText(composeMode.labelRes)
+        // 和滤镜选项同一套卡片样式：开着是实心品牌色，关着是描边
+        val on = composeMode != CompositionOverlay.Mode.NONE
+        binding.composeButton.isSelected = on
+        binding.composeButton.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (on) android.R.color.white else R.color.text_primary
+            )
+        )
+        updateLevelBadge()
+    }
+
+    // ---------- 曝光 / 变焦 ----------
+
+    private val exposureListener = object : SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+            if (!fromUser) return
+            val cam = camera ?: return
+            val range = cam.cameraInfo.exposureState.exposureCompensationRange
+            cam.cameraControl.setExposureCompensationIndex(range.lower + progress)
+        }
+
+        override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+        override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+    }
+
+    /**
+     * 俯角：手机竖直拿着是 0°，镜头朝下是 90°。
+     * 45° 附近变绿，提醒"这就是那个斜拍角度"。
+     */
+    private val levelListener = object : SensorEventListener {
+        private val matrix = FloatArray(9)
+        private val orientation = FloatArray(3)
+
+        override fun onSensorChanged(event: SensorEvent) {
+            SensorManager.getRotationMatrixFromVector(matrix, event.values)
+            SensorManager.getOrientation(matrix, orientation)
+            val tilt = (-Math.toDegrees(orientation[1].toDouble())).coerceIn(0.0, 90.0)
+            currentTilt = tilt
+            binding.composeOverlay.tilt = tilt
+
+            val rounded = tilt.roundToInt()
+            if (rounded == lastTilt) return
+            lastTilt = rounded
+            updateLevelBadge()
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    }
+
+    /** 当前该往哪个角度凑：开了构图听构图的，没开听滤镜的。 */
+    private fun levelTarget(): Int = when (composeMode) {
+        CompositionOverlay.Mode.FLAT -> 90
+        CompositionOverlay.Mode.ANGLE -> 45
+        else -> preset.shootTilt
+    }
+
+    /**
+     * 右侧那个角度条。到了建议角度就变橙，并加"正好"两个字——
+     * 光一个数字看不出该用多少，得有个到位的反馈。
+     */
+    private fun updateLevelBadge() {
+        if (lastTilt < 0) return
+        val target = levelTarget()
+        val hit = target > 0 && abs(currentTilt - target) <= 5.0
+
+        binding.levelBadge.visibility = View.VISIBLE
+        binding.levelBadge.text =
+            if (hit) getString(R.string.camera_level_hit, lastTilt)
+            else getString(R.string.camera_level, lastTilt)
+        binding.levelBadge.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (hit) R.color.brand else R.color.text_secondary
+            )
+        )
+    }
+
+    /** 相机绑上来才知道曝光范围，所以每次重绑都同步一遍滑条。 */
+    private fun bindExposure() {
+        val cam = camera ?: return
+        val state = cam.cameraInfo.exposureState
+        if (!state.isExposureCompensationSupported) {
+            binding.exposureSeek.isEnabled = false
+            binding.exposureSeek.alpha = 0.4f
+            return
+        }
+        val range = state.exposureCompensationRange
+        val step = state.exposureCompensationStep.toFloat()
+        binding.exposureSeek.isEnabled = true
+        binding.exposureSeek.alpha = 1f
+        binding.exposureSeek.max = range.upper - range.lower
+
+        // 默认降半档：食物高光（油光、汤面）最容易一片死白，先压一点留着
+        val defaultIndex = if (step > 0f) (-0.5f / step).roundToInt() else 0
+        val index = defaultIndex.coerceIn(range.lower, range.upper)
+        binding.exposureSeek.progress = index - range.lower
+        cam.cameraControl.setExposureCompensationIndex(index)
+    }
+
+    private fun setupZoomGesture() {
+        scaleDetector = ScaleGestureDetector(
+            this,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    val cam = camera ?: return false
+                    val zoomState = cam.cameraInfo.zoomState.value ?: return false
+                    val next = (zoomState.zoomRatio * detector.scaleFactor)
+                        .coerceIn(zoomState.minZoomRatio, zoomState.maxZoomRatio)
+                    cam.cameraControl.setZoomRatio(next)
+                    showZoom(next)
+                    return true
+                }
+            }
+        )
+
+        tapDetector = GestureDetector(
+            this,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onSingleTapUp(e: MotionEvent): Boolean {
+                    focusAt(e.x, e.y)
+                    return true
+                }
+            }
+        )
+
+        // 单指点一下对焦，双指捏合变焦；两条都喂给各自的 detector
+        binding.cameraPreview.setOnTouchListener { _, event ->
+            scaleDetector.onTouchEvent(event)
+            tapDetector.onTouchEvent(event)
+            true
+        }
+    }
+
+    /** 点哪儿对哪儿，同时测光也跟着走，不然对焦准了亮度还是错的。 */
+    private fun focusAt(x: Float, y: Float) {
+        val cam = camera ?: return
+        val point = binding.cameraPreview.meteringPointFactory.createPoint(x, y)
+        val action = FocusMeteringAction
+            .Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+            .setAutoCancelDuration(3, TimeUnit.SECONDS)
+            .build()
+        cam.cameraControl.startFocusAndMetering(action)
+        showFocusRing(x, y)
+    }
+
+    private fun showFocusRing(x: Float, y: Float) {
+        val half = dp(76) / 2f
+        binding.focusRing.x = x - half
+        binding.focusRing.y = y - half
+        binding.focusRing.visibility = View.VISIBLE
+        binding.focusRing.alpha = 1f
+        binding.focusRing.scaleX = 1.3f
+        binding.focusRing.scaleY = 1.3f
+        binding.focusRing.animate().scaleX(1f).scaleY(1f).setDuration(180).start()
+
+        main.removeCallbacks(hideFocus)
+        main.postDelayed(hideFocus, 900)
+    }
+
+    private fun showZoom(ratio: Float) {
+        binding.zoomBadge.text = getString(R.string.camera_zoom, ratio)
+        binding.zoomBadge.visibility = View.VISIBLE
+        binding.zoomBadge.alpha = 1f
+        main.removeCallbacks(hideZoom)
+        main.postDelayed(hideZoom, 1200)
+    }
+
+    // ---------- 相机 ----------
+
+    private fun startCamera() {
+        val future = ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            try {
+                val provider = future.get()
+
+                val preview = Preview.Builder().build().also {
+                    it.setSurfaceProvider(binding.cameraPreview.surfaceProvider)
+                }
+                val capture = ImageCapture.Builder()
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .build()
+
+                provider.unbindAll()
+                camera = provider.bindToLifecycle(
+                    this, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture
+                )
+                imageCapture = capture
+                binding.preparing.visibility = View.GONE
+                bindExposure()
+            } catch (t: Throwable) {
+                toast(getString(R.string.camera_failed, t.message ?: ""))
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun shoot() {
+        val capture = imageCapture ?: return
+        val file = File(cacheDir, "shot_${System.currentTimeMillis()}.jpg")
+        val options = ImageCapture.OutputFileOptions.Builder(file).build()
+
+        binding.shutter.isEnabled = false
+        capture.takePicture(
+            options,
+            ContextCompat.getMainExecutor(this),
+            object : ImageCapture.OnImageSavedCallback {
+                override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                    binding.shutter.isEnabled = true
+                    startActivity(
+                        Intent(this@CameraActivity, EditActivity::class.java)
+                            .putExtra(EditActivity.EXTRA_PATH, file.absolutePath)
+                            .putExtra(EditActivity.EXTRA_PRESET, preset.id)
+                    )
+                    finish()
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    binding.shutter.isEnabled = true
+                    toast(getString(R.string.camera_failed, exception.message ?: ""))
+                }
+            }
+        )
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+}

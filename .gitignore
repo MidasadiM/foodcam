@@ -1,0 +1,13 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# 本机专用：硬编码了这台机器的 JDK/SDK 路径，开源仓库里不放
+build-debug.bat
+
+# 产物
+*.apk
+*.aab

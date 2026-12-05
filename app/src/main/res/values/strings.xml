@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">食光</string>
+
+    <!-- 主界面 -->
+    <string name="main_subtitle">拍下来，才好吃</string>
+    <string name="main_count">已拍 %1$d 张</string>
+    <string name="main_empty">还没有照片。\n点下面的相机，拍第一张。</string>
+    <string name="main_denied">相册读不出来。\n可能是系统限制了照片访问，去系统相册里看看这批照片还在不在。</string>
+    <string name="main_camera">拍照</string>
+    <string name="main_no_viewer">没有能打开这张图的应用</string>
+    <string name="main_import">选张照片</string>
+    <string name="main_import_failed">这张图读不出来</string>
+
+    <!-- 拍摄页 -->
+    <string name="camera_shutter">拍照</string>
+    <string name="camera_pick_hint">这盘是？</string>
+    <string name="camera_auto_apply">拍完自动套用</string>
+    <string name="camera_permission_denied">没有相机权限，没法拍</string>
+    <string name="camera_failed">拍照失败：%1$s</string>
+    <string name="camera_preparing">相机准备中…</string>
+    <string name="camera_exposure">亮度</string>
+    <string name="camera_zoom">%1$.1f×</string>
+    <string name="camera_level">%1$d°</string>
+    <string name="camera_level_hit">%1$d° 正好</string>
+    <string name="compose_off">构图</string>
+    <string name="compose_flat">俯拍</string>
+    <string name="compose_angle">斜拍</string>
+    <string name="compose_close">特写</string>
+
+    <!-- 调色页 -->
+    <string name="edit_back">返回</string>
+    <string name="edit_title">调一下</string>
+    <string name="edit_strength">强度</string>
+    <string name="edit_strength_value">%1$d%%</string>
+    <string name="edit_hold_to_compare">按住看原图</string>
+    <string name="edit_save">保存</string>
+    <string name="edit_cancel">取消</string>
+    <string name="edit_saving">处理中…</string>
+    <string name="edit_saved">已存到相册 Pictures/食光</string>
+    <string name="edit_save_failed">保存失败</string>
+    <string name="edit_load_failed">图片读不出来</string>
+    <string name="edit_applies_to">适合：%1$s</string>
+
+    <!-- 拍摄页：讲怎么拍，带角度 -->
+    <string name="preset_tip_braise">俯拍 90°，它的酱色会自己沉下去</string>
+    <string name="preset_tip_caramel">斜 45°，看得到焦的那一面</string>
+    <string name="preset_tip_wok">斜 45°，趁热，凉了它就不理你</string>
+    <string name="preset_tip_rice">俯拍 90°，桌面先擦擦</string>
+    <string name="preset_tip_clear">俯拍 90°，背景干净它才清爽</string>
+    <string name="preset_tip_icy">斜 45°，找个亮的地方</string>
+    <string name="preset_tip_none">角度随便，交给它自己</string>
+    <string name="preset_tip_bright">暗着拍，回头拉一把</string>
+
+    <!-- 调色页：讲这个滤镜把照片变成什么样 -->
+    <string name="preset_edit_braise">酱色压深一档，红里带褐</string>
+    <string name="preset_edit_caramel">焦面提亮，暖里添一层糖色</string>
+    <string name="preset_edit_wok">饱和和对比拉起来，油光更亮</string>
+    <string name="preset_edit_rice">白不发灰，颜色不外溢</string>
+    <string name="preset_edit_clear">往冷白推，干净透亮</string>
+    <string name="preset_edit_icy">往冷里推，蓝更蓝</string>
+    <string name="preset_edit_none">什么都不动</string>
+    <string name="preset_edit_bright">提亮降对比，暗部拉起来</string>
+</resources>

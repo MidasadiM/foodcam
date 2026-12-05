@@ -1,0 +1,82 @@
+package com.foodcam.ui
+
+import android.content.Context
+import android.graphics.drawable.ColorDrawable
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.RecyclerView
+import com.foodcam.FoodPreset
+import com.foodcam.R
+import com.foodcam.databinding.ItemPresetBinding
+
+/**
+ * 调色页的预设卡片。
+ *
+ * 缩略图优先用 preset.imageRes；没填就按 preset_<id> 去 drawable 里找；
+ * 都没有就退回色块。少放一张图不会崩，只是那格显示纯色。
+ */
+class PresetAdapter(
+    private val onPick: (FoodPreset) -> Unit
+) : RecyclerView.Adapter<PresetAdapter.Holder>() {
+
+    private var items: List<FoodPreset> = emptyList()
+    private var selectedId: String = ""
+    private val resolved = HashMap<String, Int>()
+
+    class Holder(val binding: ItemPresetBinding) : RecyclerView.ViewHolder(binding.root)
+
+    fun submit(list: List<FoodPreset>, selected: String) {
+        items = list
+        selectedId = selected
+        notifyDataSetChanged()
+    }
+
+    fun select(id: String) {
+        selectedId = id
+        notifyDataSetChanged()
+    }
+
+    override fun getItemCount(): Int = items.size
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
+        Holder(ItemPresetBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+
+    override fun onBindViewHolder(holder: Holder, position: Int) {
+        val preset = items[position]
+        val b = holder.binding
+        val context = holder.itemView.context
+
+        val drawableId = resolve(context, preset)
+        if (drawableId != 0) {
+            b.swatch.setImageResource(drawableId)
+        } else {
+            b.swatch.setImageDrawable(ColorDrawable(FoodPreset.swatch(preset)))
+        }
+
+        val selected = preset.id == selectedId
+        b.ring.visibility = if (selected) View.VISIBLE else View.GONE
+        b.name.text = preset.label
+        b.name.setTextColor(
+            ContextCompat.getColor(
+                context,
+                if (selected) R.color.brand else R.color.text_secondary
+            )
+        )
+        b.root.setOnClickListener { onPick(preset) }
+    }
+
+    /** 先看显式填的 imageRes，再按 preset_<id> 找，找不到返回 0。结果缓存，避免每帧反射。 */
+    private fun resolve(context: Context, preset: FoodPreset): Int {
+        if (preset.imageRes != 0) return preset.imageRes
+        resolved[preset.id]?.let { return it }
+        val id = context.resources.getIdentifier(
+            "preset_${preset.id}",
+            "drawable",
+            context.packageName
+        )
+        resolved[preset.id] = id
+        return id
+    }
+}

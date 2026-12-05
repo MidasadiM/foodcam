@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="true" />
+
+    <!--
+      不声明 INTERNET：调色全本地。
+      也刻意不声明 READ_MEDIA_IMAGES：主界面只读本 App 自己写进
+      Pictures/食光 的照片，读不到就显示空状态（见 PhotoRepository）。
+    -->
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.FoodCam">
+
+        <!-- 启动页改成相册主界面 -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          拍摄页和调色页跟随手机横竖。
+          拍摄页自己处理转屏（configChanges），布局在代码里调，这样相机不用重绑、不会黑一下；
+          调色页靠 layout-land 换布局，图存在 ViewModel 里，重建也不重解码。
+        -->
+        <activity
+            android:name=".CameraActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|screenLayout"
+            android:screenOrientation="sensor" />
+
+        <activity
+            android:name=".EditActivity"
+            android:exported="false"
+            android:screenOrientation="sensor" />
+    </application>
+
+</manifest>

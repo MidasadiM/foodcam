@@ -1,0 +1,13 @@
+# 统一换行，避免 Windows 提交后别人 clone 到 CRLF
+* text=auto eol=lf
+
+# 批处理必须 CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 二进制，别动
+*.jar binary
+*.png binary
+*.webp binary
+*.jpg binary
+*.docx binary
