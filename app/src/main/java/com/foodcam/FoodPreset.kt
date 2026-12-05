@@ -55,7 +55,7 @@ data class FoodPreset(
         val ALL: List<FoodPreset> = listOf(
 
             FoodPreset(
-                id = "braise", label = "酱红",
+                id = "braise", label = "酱色",
                 examples = listOf("红烧肉", "卤味", "酱鸭"),
                 shootTipRes = R.string.preset_tip_braise,
                 editTipRes = R.string.preset_edit_braise,
@@ -73,7 +73,7 @@ data class FoodPreset(
                 imageRes = R.drawable.preset_caramel
             ),
             FoodPreset(
-                id = "wok", label = "锅气",
+                id = "wok", label = "锅香",
                 examples = listOf("青椒肉丝", "干炒牛河"),
                 shootTipRes = R.string.preset_tip_wok,
                 editTipRes = R.string.preset_edit_wok,
@@ -82,7 +82,7 @@ data class FoodPreset(
                 imageRes = R.drawable.preset_wok
             ),
             FoodPreset(
-                id = "rice", label = "米白",
+                id = "rice", label = "奶白",
                 examples = listOf("白米饭", "蒸蛋", "白切鸡"),
                 shootTipRes = R.string.preset_tip_rice,
                 editTipRes = R.string.preset_edit_rice,
@@ -91,7 +91,7 @@ data class FoodPreset(
                 imageRes = R.drawable.preset_rice
             ),
             FoodPreset(
-                id = "clear", label = "清透",
+                id = "clear", label = "清爽",
                 examples = listOf("白灼虾", "刺身", "凉拌"),
                 shootTipRes = R.string.preset_tip_clear,
                 editTipRes = R.string.preset_edit_clear,
@@ -100,7 +100,7 @@ data class FoodPreset(
                 imageRes = R.drawable.preset_clear
             ),
             FoodPreset(
-                id = "icy", label = "冰凉",
+                id = "icy", label = "冰镇",
                 examples = listOf("冰淇淋", "冷饮", "凉菜"),
                 shootTipRes = R.string.preset_tip_icy,
                 editTipRes = R.string.preset_edit_icy,
@@ -109,7 +109,7 @@ data class FoodPreset(
                 imageRes = R.drawable.preset_icy
             ),
             FoodPreset(
-                id = "none", label = "原色",
+                id = "none", label = "原图",
                 examples = listOf("不调"),
                 shootTipRes = R.string.preset_tip_none,
                 editTipRes = R.string.preset_edit_none,

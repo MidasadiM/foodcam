@@ -46,17 +46,17 @@
     <!-- 拍摄页：讲怎么拍。角度是手机倾斜读数，0° = 放平俯拍 -->
     <string name="preset_tip_braise">手机放平，0°，酱色自己沉下去</string>
     <string name="preset_tip_caramel">斜 45°，看得到焦的那一面</string>
-    <string name="preset_tip_wok">斜 45°，趁热，凉了它就不理你</string>
+    <string name="preset_tip_wok">斜 45°，趁热，凉了就不香了</string>
     <string name="preset_tip_rice">手机放平，0°，桌面先擦擦</string>
     <string name="preset_tip_clear">手机放平，0°，背景干净才清爽</string>
     <string name="preset_tip_icy">斜 45°，找个亮的地方</string>
-    <string name="preset_tip_none">角度随便，交给它自己</string>
+    <string name="preset_tip_none">怎么拍都行，不动它</string>
     <string name="preset_tip_bright">暗着拍，回头拉一把</string>
 
     <!-- 调色页：讲这个滤镜把照片变成什么样 -->
-    <string name="preset_edit_braise">酱色压深一档，红里带褐</string>
-    <string name="preset_edit_caramel">焦面提亮，暖里添一层糖色</string>
-    <string name="preset_edit_wok">饱和和对比拉起来，油光更亮</string>
+    <string name="preset_edit_braise">酱色压深，红里带褐</string>
+    <string name="preset_edit_caramel">焦面提亮，暖里添糖色</string>
+    <string name="preset_edit_wok">饱和和对比拉起来</string>
     <string name="preset_edit_rice">白不发灰，颜色不外溢</string>
     <string name="preset_edit_clear">往冷白推，干净透亮</string>
     <string name="preset_edit_icy">往冷里推，蓝更蓝</string>
