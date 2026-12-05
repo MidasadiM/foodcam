@@ -11,6 +11,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.camera2.CameraCharacteristics
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -30,7 +31,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.core.Camera
+import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
@@ -47,6 +50,7 @@ import com.foodcam.ui.CompositionOverlay
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
@@ -79,7 +83,18 @@ class CameraActivity : AppCompatActivity() {
     /** 焦段档位。按设备能到的最大变焦往上加，超出就不显示。 */
     private val zoomSteps = listOf(1f, 2f, 3f)
     private val zoomChips = mutableListOf<TextView>()
-    private var lastZoom = -1f
+
+    /** 后摄的物理镜头，按 35mm 等效焦距排好。切镜头要靠它。
+     *  CameraX 的 zoomRatio 在多数国产机上只是裁切，不会真的换镜头。 */
+    private data class PhysicalLens(val info: CameraInfo, val equiv: Float)
+
+    private var cameraProvider: ProcessCameraProvider? = null
+    private var previewUseCase: Preview? = null
+    private var captureUseCase: ImageCapture? = null
+    private var lenses: List<PhysicalLens> = emptyList()
+
+    /** 当前这颗镜头的等效焦距，用来把 zoomRatio 折算成"看起来几倍"。 */
+    private var currentLensEquiv = 26f
 
     private var imageCapture: ImageCapture? = null
     private var camera: Camera? = null
@@ -457,10 +472,7 @@ class CameraActivity : AppCompatActivity() {
                     val next = (zoomState.zoomRatio * detector.scaleFactor)
                         .coerceIn(zoomState.minZoomRatio, zoomState.maxZoomRatio)
                     cam.cameraControl.setZoomRatio(next)
-                    if (abs(next - lastZoom) > 0.02f) {
-                        lastZoom = next
-                        updateZoomChips(next)
-                    }
+                    updateZoomChips()
                     showZoom(next)
                     return true
                 }
@@ -535,7 +547,11 @@ class CameraActivity : AppCompatActivity() {
         zoomChips.clear()
 
         for (step in zoomSteps) {
-            if (step > state.maxZoomRatio || step < state.minZoomRatio) continue
+            // 有对应物理镜头就能切；没有的话看数字变焦够不够得着
+            val lens = findLensFor(step)
+            val reachable = lens != null ||
+                step * (26f / currentLensEquiv) <= state.maxZoomRatio
+            if (!reachable) continue
 
             val chip = TextView(this).apply {
                 text = getString(R.string.camera_zoom_step, step.toInt())
@@ -543,7 +559,7 @@ class CameraActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.chip_bg)
                 tag = step
-                setOnClickListener { setZoom(step) }
+                setOnClickListener { setZoomStep(step) }
             }
             val lp = LinearLayout.LayoutParams(dp(48), dp(30)).apply {
                 marginStart = dp(4)
@@ -553,22 +569,33 @@ class CameraActivity : AppCompatActivity() {
             zoomChips.add(chip)
         }
 
-        updateZoomChips(state.zoomRatio)
+        updateZoomChips()
     }
 
-    private fun setZoom(ratio: Float) {
+    /** 点档位：有物理镜头就换镜头，没有就用数字变焦凑。 */
+    private fun setZoomStep(step: Float) {
+        val lens = findLensFor(step)
+        val current = camera?.cameraInfo
+
+        if (lens != null && current != null && lens.info != current) {
+            rebindTo(lens)
+            return
+        }
+
         val cam = camera ?: return
         val state = cam.cameraInfo.zoomState.value ?: return
-        val target = ratio.coerceIn(state.minZoomRatio, state.maxZoomRatio)
+        // 同一颗镜头内部，把"看起来的倍数"折算回 zoomRatio
+        val target = (step * 26f / currentLensEquiv)
+            .coerceIn(state.minZoomRatio, state.maxZoomRatio)
         cam.cameraControl.setZoomRatio(target)
-        lastZoom = target
-        updateZoomChips(target)
+        updateZoomChips()
     }
 
-    private fun updateZoomChips(ratio: Float) {
+    private fun updateZoomChips() {
+        val current = effectiveZoom()
         zoomChips.forEach { chip ->
             val step = chip.tag as Float
-            val on = abs(step - ratio) < 0.15f
+            val on = abs(step - current) < 0.15f
             chip.isSelected = on
             chip.setTextColor(
                 ContextCompat.getColor(
@@ -586,6 +613,7 @@ class CameraActivity : AppCompatActivity() {
         future.addListener({
             try {
                 val provider = future.get()
+                cameraProvider = provider
 
                 val preview = Preview.Builder().build().also {
                     it.setSurfaceProvider(binding.cameraPreview.surfaceProvider)
@@ -593,6 +621,11 @@ class CameraActivity : AppCompatActivity() {
                 val capture = ImageCapture.Builder()
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                     .build()
+                previewUseCase = preview
+                captureUseCase = capture
+
+                lenses = collectBackLenses(provider)
+                currentLensEquiv = lenses.minByOrNull { abs(it.equiv - 26f) }?.equiv ?: 26f
 
                 provider.unbindAll()
                 camera = provider.bindToLifecycle(
@@ -606,6 +639,66 @@ class CameraActivity : AppCompatActivity() {
                 toast(getString(R.string.camera_failed, t.message ?: ""))
             }
         }, ContextCompat.getMainExecutor(this))
+    }
+
+    /** 把所有后摄列出来，换算成 35mm 等效焦距（全画幅对角线 43.27mm）。 */
+    private fun collectBackLenses(provider: ProcessCameraProvider): List<PhysicalLens> =
+        provider.availableCameraInfos.mapNotNull { info ->
+            val c2 = Camera2CameraInfo.from(info)
+            val facing = c2.getCameraCharacteristic(CameraCharacteristics.LENS_FACING)
+            if (facing != CameraCharacteristics.LENS_FACING_BACK) return@mapNotNull null
+
+            val focal = c2.getCameraCharacteristic(
+                CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS
+            )?.firstOrNull() ?: return@mapNotNull null
+
+            val size = c2.getCameraCharacteristic(
+                CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE
+            ) ?: return@mapNotNull null
+
+            val diag = hypot(size.width.toDouble(), size.height.toDouble()).toFloat()
+            if (diag <= 0f) return@mapNotNull null
+
+            PhysicalLens(info, focal * (43.27f / diag))
+        }.sortedBy { it.equiv }
+
+    /** 离目标倍率最近的那颗物理镜头；差得太远就当没有。 */
+    private fun findLensFor(step: Float): PhysicalLens? {
+        val target = 26f * step
+        return lenses.minByOrNull { abs(it.equiv - target) }
+            ?.takeIf { abs(it.equiv - target) <= target * 0.3f }
+    }
+
+    /** 当前看起来是多少倍：镜头本身的等效倍率 × 数字变焦。 */
+    private fun effectiveZoom(): Float {
+        val ratio = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
+        return ratio * (currentLensEquiv / 26f)
+    }
+
+    /**
+     * 切到指定的物理镜头。
+     *
+     * CameraX 没法只换摄像头不重绑，所以这里 unbind 再 bind，画面会黑一下。
+     * 换完以后 zoom 归 1，等效倍率由镜头自己决定。
+     */
+    private fun rebindTo(lens: PhysicalLens) {
+        val provider = cameraProvider ?: return
+        val preview = previewUseCase ?: return
+        val capture = captureUseCase ?: return
+
+        val selector = CameraSelector.Builder()
+            .addCameraFilter { list -> list.filter { it == lens.info } }
+            .build()
+
+        try {
+            provider.unbindAll()
+            camera = provider.bindToLifecycle(this, selector, preview, capture)
+            currentLensEquiv = lens.equiv
+            bindExposure()
+            updateZoomChips()
+        } catch (t: Throwable) {
+            toast(getString(R.string.camera_failed, t.message ?: ""))
+        }
     }
 
     private fun shoot() {
