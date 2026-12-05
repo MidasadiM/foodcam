@@ -96,6 +96,9 @@ class CameraActivity : AppCompatActivity() {
     /** 当前这颗镜头的等效焦距，用来把 zoomRatio 折算成"看起来几倍"。 */
     private var currentLensEquiv = 26f
 
+    /** 主摄的等效焦距，当 1× 的基准。各家不一定是 26mm。 */
+    private var baseEquiv = 26f
+
     private var imageCapture: ImageCapture? = null
     private var camera: Camera? = null
     private var preset: FoodPreset = FoodPreset.ALL.first()
@@ -498,8 +501,7 @@ class CameraActivity : AppCompatActivity() {
     }
 
     /** 点哪儿对哪儿，同时测光也跟着走，不然对焦准了亮度还是错的。 */
-    private fun focusAt(x: Float, y: Float) {
-        val cam = camera ?: return
+    private fun focusAt(x: Float, y: Float) {        val cam = camera ?: return
         val point = binding.cameraPreview.meteringPointFactory.createPoint(x, y)
         val action = FocusMeteringAction
             .Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
@@ -507,6 +509,19 @@ class CameraActivity : AppCompatActivity() {
             .build()
         cam.cameraControl.startFocusAndMetering(action)
         showFocusRing(x, y)
+    }
+
+    /** 换镜头后焦点还停在旧的，朝画面正中重新对一次。 */
+    private fun focusCenter() {
+        val cam = camera ?: return
+        val w = binding.cameraPreview.width.toFloat()
+        val h = binding.cameraPreview.height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val point = binding.cameraPreview.meteringPointFactory.createPoint(w / 2f, h / 2f)
+        cam.cameraControl.startFocusAndMetering(
+            FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF).build()
+        )
     }
 
     private fun showFocusRing(x: Float, y: Float) {
@@ -579,7 +594,7 @@ class CameraActivity : AppCompatActivity() {
     /** 点档位：切到能覆盖这个焦距的镜头，剩下的用数字变焦补。 */
     private fun setZoomStep(step: Float) {
         val lens = pickLensFor(step) ?: return
-        val targetZoom = (26f * step / lens.equiv).coerceAtLeast(1f)
+        val targetZoom = (baseEquiv * step / lens.equiv).coerceAtLeast(1f)
         val current = camera?.cameraInfo
 
         if (lens.info != current) {
@@ -628,8 +643,9 @@ class CameraActivity : AppCompatActivity() {
                 previewUseCase = preview
                 captureUseCase = capture
 
-                lenses = collectBackLenses(provider)
-                currentLensEquiv = lenses.minByOrNull { abs(it.equiv - 26f) }?.equiv ?: 26f
+                lenses = dedupeLenses(collectBackLenses(provider))
+                baseEquiv = lenses.minByOrNull { abs(it.equiv - 26f) }?.equiv ?: 26f
+                currentLensEquiv = baseEquiv
 
                 provider.unbindAll()
                 camera = provider.bindToLifecycle(
@@ -666,14 +682,23 @@ class CameraActivity : AppCompatActivity() {
             PhysicalLens(info, focal * (43.27f / diag))
         }.sortedBy { it.equiv }
 
+    /** 同一颗镜头常被枚举两次（逻辑 + 物理），焦距差不到 5% 的只留一个。 */
+    private fun dedupeLenses(list: List<PhysicalLens>): List<PhysicalLens> {
+        val out = mutableListOf<PhysicalLens>()
+        for (lens in list) {
+            if (out.none { abs(it.equiv - lens.equiv) < lens.equiv * 0.05f }) out.add(lens)
+        }
+        return out
+    }
+
     /**
      * 选一颗"不超过目标焦距"的最长镜头，剩下的用数字变焦补。
      *
-     * 不能用"最接近"：3× 镜头是 70mm，想回 2× 得把 zoom 拉到 0.74，
+     * 不能用"最接近"：3× 镜头是 73mm，想回 2× 得把 zoom 拉到 0.63，
      * 小于下限 1，会卡在 3× 出不来。按不超过来选，2× 会回到主摄再放大。
      */
     private fun pickLensFor(step: Float): PhysicalLens? {
-        val target = 26f * step
+        val target = baseEquiv * step
         return lenses.filter { it.equiv <= target * 1.05f }.maxByOrNull { it.equiv }
             ?: lenses.minByOrNull { it.equiv }
     }
@@ -681,7 +706,7 @@ class CameraActivity : AppCompatActivity() {
     /** 当前看起来是多少倍：镜头本身的等效倍率 × 数字变焦。 */
     private fun effectiveZoom(): Float {
         val ratio = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
-        return ratio * (currentLensEquiv / 26f)
+        return ratio * (currentLensEquiv / baseEquiv)
     }
 
     /**
@@ -715,6 +740,8 @@ class CameraActivity : AppCompatActivity() {
                             zoomAfter.coerceIn(state.minZoomRatio, state.maxZoomRatio)
                         )
                     }
+                    // 换镜头后焦点是旧的，强制对一次中央，不然会糊一会儿
+                    focusCenter()
                     updateZoomChips()
                 } catch (_: Throwable) {
                 }
