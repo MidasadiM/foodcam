@@ -2,6 +2,8 @@
 
 拍完照立刻调成"能看"的食物照片。开 App 先看自己拍过的，再决定拍不拍。
 
+**下载**：[最新安装包](https://github.com/MidasadiM/foodcam/releases/latest)（debug 包，装的时候系统会拦一下，选「仍要安装」）
+
 - Kotlin，minSdk 29 / targetSdk 34
 - CameraX 拍照 → 本地调色 → 存进相册 `Pictures/食光`
 - 权限只有 `CAMERA`，不声明 `INTERNET`，全程离线
