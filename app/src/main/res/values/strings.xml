@@ -21,6 +21,7 @@
     <string name="camera_preparing">相机准备中…</string>
     <string name="camera_exposure">亮度</string>
     <string name="camera_zoom">%1$.1f×</string>
+    <string name="camera_zoom_step">%1$d×</string>
     <string name="camera_level">%1$d°</string>
     <string name="camera_level_hit">%1$d° 正好</string>
     <string name="compose_off">构图</string>

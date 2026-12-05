@@ -15,6 +15,12 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <!-- 暗角：RenderEffect 套不出暗角，单独盖一层，预览才和成片一致 -->
+    <com.foodcam.ui.VignetteOverlay
+        android:id="@+id/vignetteOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
     <!-- 构图引导框，盖在预览上，不做触摸拦截 -->
     <com.foodcam.ui.CompositionOverlay
         android:id="@+id/composeOverlay"
@@ -140,7 +146,7 @@
         android:layout_gravity="bottom|center_horizontal"
         android:layout_marginStart="24dp"
         android:layout_marginEnd="24dp"
-        android:layout_marginBottom="168dp"
+        android:layout_marginBottom="206dp"
         android:background="@drawable/bg_hint"
         android:gravity="center"
         android:lineSpacingExtra="3dp"
@@ -150,6 +156,16 @@
         android:paddingBottom="9dp"
         android:textColor="@color/text_primary"
         android:textSize="13sp" />
+
+    <!-- 焦段：1× / 2× / 3×，有几个镜头显示几档 -->
+    <LinearLayout
+        android:id="@+id/zoomRow"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="162dp"
+        android:gravity="center"
+        android:orientation="horizontal" />
 
     <!-- 曝光补偿：太阳图标告诉用户这是调亮度，0 在中间 -->
     <LinearLayout

@@ -22,6 +22,7 @@ import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.GridLayout
+import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -74,6 +75,11 @@ class CameraActivity : AppCompatActivity() {
     private var currentTilt = 0.0
     private var composeMode = CompositionOverlay.Mode.NONE
     private var bars: Insets = Insets.NONE
+
+    /** 焦段档位。按设备能到的最大变焦往上加，超出就不显示。 */
+    private val zoomSteps = listOf(1f, 2f, 3f)
+    private val zoomChips = mutableListOf<TextView>()
+    private var lastZoom = -1f
 
     private var imageCapture: ImageCapture? = null
     private var camera: Camera? = null
@@ -197,17 +203,22 @@ class CameraActivity : AppCompatActivity() {
         val shutterLp = binding.shutter.layoutParams as FrameLayout.LayoutParams
         val zoomLp = binding.zoomBadge.layoutParams as FrameLayout.LayoutParams
         val levelLp = binding.levelBadge.layoutParams as FrameLayout.LayoutParams
+        val stepsLp = binding.zoomRow.layoutParams as FrameLayout.LayoutParams
 
         zoomLp.topMargin = bars.top + dp(34)
         levelLp.rightMargin = bars.right + dp(10)
 
         if (landscape) {
-            // 横屏：提示挪到选项下面，曝光条在左下，快门在右下
+            // 横屏：提示挪到选项下面，焦段和曝光条在左下，快门在右下
             hintLp.gravity = Gravity.TOP or Gravity.START
             hintLp.topMargin = bars.top + dp(64)
             hintLp.bottomMargin = 0
             hintLp.leftMargin = bars.left + dp(20)
             hintLp.rightMargin = dp(150)
+
+            stepsLp.gravity = Gravity.BOTTOM or Gravity.START
+            stepsLp.leftMargin = bars.left + dp(16)
+            stepsLp.bottomMargin = bars.bottom + dp(62)
 
             expLp.gravity = Gravity.BOTTOM or Gravity.START
             expLp.leftMargin = bars.left + dp(20)
@@ -217,12 +228,16 @@ class CameraActivity : AppCompatActivity() {
             shutterLp.rightMargin = bars.right + dp(24)
             shutterLp.bottomMargin = bars.bottom + dp(16)
         } else {
-            // 竖屏：提示、曝光、快门从下往上排
+            // 竖屏：提示、焦段、曝光、快门从下往上排
             hintLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            hintLp.bottomMargin = bars.bottom + dp(168)
+            hintLp.bottomMargin = bars.bottom + dp(206)
             hintLp.topMargin = 0
             hintLp.leftMargin = dp(24)
             hintLp.rightMargin = dp(24)
+
+            stepsLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            stepsLp.leftMargin = 0
+            stepsLp.bottomMargin = bars.bottom + dp(162)
 
             expLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             expLp.leftMargin = 0
@@ -234,6 +249,7 @@ class CameraActivity : AppCompatActivity() {
         }
 
         binding.hint.layoutParams = hintLp
+        binding.zoomRow.layoutParams = stepsLp
         binding.exposureRow.layoutParams = expLp
         binding.shutter.layoutParams = shutterLp
         binding.zoomBadge.layoutParams = zoomLp
@@ -307,12 +323,18 @@ class CameraActivity : AppCompatActivity() {
     /**
      * 实时预览：把同一个 ColorMatrix 交给 GPU。
      * 强度和调色页共用，不然预览和成片会一浓一淡。
+     *
+     * RenderEffect 只能做矩阵，暗角做不出来，所以另盖一层 VignetteOverlay，
+     * 两个加起来才是成片的样子。
      */
     private fun applyPreviewEffect() {
+        val strength = prefs.strength / 100f
+        val adjust = ColorPipeline.blend(preset.adjust, strength)
+        binding.vignetteOverlay.strength = adjust.vignette
+
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
 
-        val strength = prefs.strength / 100f
-        val matrix = ColorPipeline.matrixOf(ColorPipeline.blend(preset.adjust, strength))
+        val matrix = ColorPipeline.matrixOf(adjust)
         binding.cameraPreview.setRenderEffect(
             RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(matrix))
         )
@@ -435,6 +457,10 @@ class CameraActivity : AppCompatActivity() {
                     val next = (zoomState.zoomRatio * detector.scaleFactor)
                         .coerceIn(zoomState.minZoomRatio, zoomState.maxZoomRatio)
                     cam.cameraControl.setZoomRatio(next)
+                    if (abs(next - lastZoom) > 0.02f) {
+                        lastZoom = next
+                        updateZoomChips(next)
+                    }
                     showZoom(next)
                     return true
                 }
@@ -493,6 +519,66 @@ class CameraActivity : AppCompatActivity() {
         main.postDelayed(hideZoom, 1200)
     }
 
+    // ---------- 焦段 ----------
+
+    /**
+     * 1× / 2× / 3×，设备能到几倍就显示几档。
+     *
+     * 拍食物时 1× 凑太近，手机容易挡出影子；退一步用 2× 拍，透视更平、也不变形。
+     * 设的是 zoomRatio，有长焦的机器由 HAL 决定切不切镜头。
+     */
+    private fun buildZoomChips() {
+        val cam = camera ?: return
+        val state = cam.cameraInfo.zoomState.value ?: return
+
+        binding.zoomRow.removeAllViews()
+        zoomChips.clear()
+
+        for (step in zoomSteps) {
+            if (step > state.maxZoomRatio || step < state.minZoomRatio) continue
+
+            val chip = TextView(this).apply {
+                text = getString(R.string.camera_zoom_step, step.toInt())
+                textSize = 12f
+                gravity = Gravity.CENTER
+                background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.chip_bg)
+                tag = step
+                setOnClickListener { setZoom(step) }
+            }
+            val lp = LinearLayout.LayoutParams(dp(48), dp(30)).apply {
+                marginStart = dp(4)
+                marginEnd = dp(4)
+            }
+            binding.zoomRow.addView(chip, lp)
+            zoomChips.add(chip)
+        }
+
+        updateZoomChips(state.zoomRatio)
+    }
+
+    private fun setZoom(ratio: Float) {
+        val cam = camera ?: return
+        val state = cam.cameraInfo.zoomState.value ?: return
+        val target = ratio.coerceIn(state.minZoomRatio, state.maxZoomRatio)
+        cam.cameraControl.setZoomRatio(target)
+        lastZoom = target
+        updateZoomChips(target)
+    }
+
+    private fun updateZoomChips(ratio: Float) {
+        zoomChips.forEach { chip ->
+            val step = chip.tag as Float
+            val on = abs(step - ratio) < 0.15f
+            chip.isSelected = on
+            chip.setTextColor(
+                ContextCompat.getColor(
+                    this,
+                    if (on) android.R.color.white else R.color.text_primary
+                )
+            )
+        }
+    }
+
     // ---------- 相机 ----------
 
     private fun startCamera() {
@@ -515,6 +601,7 @@ class CameraActivity : AppCompatActivity() {
                 imageCapture = capture
                 binding.preparing.visibility = View.GONE
                 bindExposure()
+                buildZoomChips()
             } catch (t: Throwable) {
                 toast(getString(R.string.camera_failed, t.message ?: ""))
             }
