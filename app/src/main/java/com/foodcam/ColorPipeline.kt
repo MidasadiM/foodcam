@@ -216,22 +216,34 @@ object ColorPipeline {
             adjust.saturation != 1f || adjust.contrast != 1f ||
             adjust.highlights != 0f || adjust.shadows != 0f
 
-    /** knee：从拐点往外平滑逼近上限，没有断口。 */
-    private fun knee(distance: Float, width: Float): Float =
+    /** knee：从拐点往外平滑逼近上限，没有断口。internal 是为了单测能直接验曲线。 */
+    internal fun knee(distance: Float, width: Float): Float =
         width * (1f - exp(-maxOf(distance, 0f) / width))
 
     /** 给定亮度，这个滤镜要给它多少曝光（正数提亮，负数压暗）。 */
-    private fun toneAt(level: Float, adjust: Adjust): Float =
+    internal fun toneAt(level: Float, adjust: Adjust): Float =
         adjust.highlights * knee(level - HIGHLIGHT_KNEE, HIGHLIGHT_WIDTH) +
             adjust.shadows * knee(SHADOW_KNEE - level, SHADOW_WIDTH)
 
     /**
-     * 逐像素处理。按行分块，避免 12MP 一次性铺开三个 50MB 的数组。
+     * 逐像素处理。按行分块，避免大图一次性铺开三份全图数组。
      * 公式顺序必须和上面的 SHADER_SRC 一模一样。
+     *
+     * 两个纯提速的处理，不改变结果：
+     *   1. 亮度→增益 预计算成表。逐像素做除法太贵，表里存的就是 (level+tone)/level。
+     *   2. 没有高光/阴影时走 ColorMatrix，整张图交给 Canvas 硬件加速。
      */
     private fun toneBitmap(source: Bitmap, out: Bitmap, adjust: Adjust) {
         val width = source.width
         val height = source.height
+
+        // 没有非线性项就退回矩阵，快一个数量级
+        if (adjust.highlights == 0f && adjust.shadows == 0f) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            paint.colorFilter = ColorMatrixColorFilter(matrixOf(adjust))
+            Canvas(out).drawBitmap(source, 0f, 0f, paint)
+            return
+        }
 
         val redGain = 1f + adjust.warmth * WARM_GAIN
         val greenGain = 1f - adjust.tint * TINT_GAIN
@@ -239,12 +251,13 @@ object ColorPipeline {
         val contrast = adjust.contrast.coerceIn(0.5f, 1.5f)
         val saturation = adjust.saturation.coerceIn(0f, 2f)
 
-        // 曝光量只跟亮度有关，先算成表，逐像素就只剩一次查表
-        val toneLut = FloatArray(TONE_STEPS + 1) { i ->
-            toneAt(i.toFloat() / TONE_STEPS, adjust)
+        // level 很小时 tone 接近 0、增益接近 1，不会因为除数太小炸掉
+        val gainLut = FloatArray(TONE_STEPS + 1) { i ->
+            val level = i.toFloat() / TONE_STEPS
+            if (level > 1e-4f) (level + toneAt(level, adjust)) / level else 1f
         }
 
-        val chunk = min(height, 128)
+        val chunk = min(height, 256)
         val buffer = IntArray(width * chunk)
         var y = 0
         while (y < height) {
@@ -267,16 +280,10 @@ object ColorPipeline {
                 b = b.coerceIn(0f, 1f)
 
                 val level = r * LUMA_R + g * LUMA_G + b * LUMA_B
-                if (level > 0.0001f) {
-                    val tone = toneLut[(level * TONE_STEPS).toInt().coerceIn(0, TONE_STEPS)]
-                    val gain = (level + tone) / level
-                    r *= gain
-                    g *= gain
-                    b *= gain
-                }
-                r = r.coerceIn(0f, 1f)
-                g = g.coerceIn(0f, 1f)
-                b = b.coerceIn(0f, 1f)
+                val gain = gainLut[(level * TONE_STEPS).toInt().coerceIn(0, TONE_STEPS)]
+                r = (r * gain).coerceIn(0f, 1f)
+                g = (g * gain).coerceIn(0f, 1f)
+                b = (b * gain).coerceIn(0f, 1f)
 
                 val level2 = r * LUMA_R + g * LUMA_G + b * LUMA_B
                 r = level2 + (r - level2) * saturation

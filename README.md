@@ -69,6 +69,12 @@ sdk.dir=/path/to/android-sdk
 
 产物在 `app/build/outputs/apk/debug/app-debug.apk`。
 
+跑单测（调色链的纯数学部分，不需要设备）：
+
+```bash
+./gradlew :app:testDebugUnitTest
+```
+
 Gradle wrapper 指向腾讯镜像，国内直连会快一些。
 
 ## 四、图片与文档
