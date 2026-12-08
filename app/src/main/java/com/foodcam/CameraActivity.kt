@@ -339,23 +339,37 @@ class CameraActivity : AppCompatActivity() {
     }
 
     /**
-     * 实时预览：把同一个 ColorMatrix 交给 GPU。
-     * 强度和调色页共用，不然预览和成片会一浓一淡。
+     * 实时预览：把调色交给 GPU，公式和 ColorPipeline.apply 的 CPU 版逐条对应，
+     * 不然预览和成片会一浓一淡。
      *
-     * RenderEffect 只能做矩阵，暗角做不出来，所以另盖一层 VignetteOverlay，
-     * 两个加起来才是成片的样子。
+     * API 33+ 走 AGSL（RuntimeShader），能做高光压制；
+     * 31–32 没有 RuntimeShader，退回矩阵——压不了高光，预览会比成片亮一点。
+     * 暗角 GPU 做不出来，另盖一层 VignetteOverlay，两个加起来才是成片的样子。
      */
     private fun applyPreviewEffect() {
         val strength = prefs.strength / 100f
         val adjust = ColorPipeline.blend(preset.adjust, strength)
         binding.vignetteOverlay.strength = adjust.vignette
 
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+                // AGSL 是运行时编译的，语法问题要到设 effect 时才炸。
+                // 兜到矩阵去，至少还有色温和对比，不至于白屏。
+                val effect = runCatching { ColorPipeline.previewEffect(adjust) }.getOrNull()
+                binding.cameraPreview.setRenderEffect(
+                    effect ?: ColorMatrixColorFilter(ColorPipeline.matrixOf(adjust)).let {
+                        RenderEffect.createColorFilterEffect(it)
+                    }
+                )
+            }
 
-        val matrix = ColorPipeline.matrixOf(adjust)
-        binding.cameraPreview.setRenderEffect(
-            RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(matrix))
-        )
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                val filter = ColorMatrixColorFilter(ColorPipeline.matrixOf(adjust))
+                binding.cameraPreview.setRenderEffect(
+                    RenderEffect.createColorFilterEffect(filter)
+                )
+            }
+        }
     }
 
     // ---------- 构图 ----------

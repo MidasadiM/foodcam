@@ -7,28 +7,66 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.RadialGradient
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
 import android.graphics.Shader
+import androidx.annotation.RequiresApi
+import kotlin.math.exp
 import kotlin.math.hypot
+import kotlin.math.min
 
 /**
  * 调色的全部算法都在这里，纯 Bitmap 进出，不依赖 Context，方便单测和对拍。
  *
- * 只做三件事 + 一个暗角：
- *   色温：R/B 通道反向增益，正数偏暖
- *   饱和：ColorMatrix.setSaturation
- *   对比：线性缩放 + 平移，围绕中灰 127.5
- *   暗角：径向渐变，边缘压暗
+ * 处理链（顺序就是实现顺序，预览 shader 和成片 CPU 必须逐条一致）：
  *
- * 没有曲线、没有局部调整。这些留给以后的 3D LUT。
+ *   1. 色温   R/B 通道反向增益，正数偏暖
+ *   2. 色调   G 通道增益，正数压绿往品红走。食物最怕偏绿：米饭发青、青菜发黄
+ *   3. 对比   绕中灰 0.5 缩放
+ *   4. 高光/阴影  在亮度域用 knee 曲线算曝光量，再乘回 RGB，色相不动
+ *   5. 饱和   往亮度混合
+ *   6. 暗角   径向渐变，边缘压暗
+ *
+ * 第 4 条是重点。食物照片最抢眼的是油光和酱汁反光，手机直出常把那块
+ * 烧成死白，纹理没了就只剩"脏"。矩阵是线性的，做不出滚降，所以预览
+ * 换成 AGSL（RuntimeShader，API 33+），成片走 CPU 逐像素，两边用同一套公式。
+ *
+ * knee 曲线的形状借自 PhotonCamera（Apache-2.0）的思路：用指数逼近拐点，
+ * 平滑无断口。但那边是 Local Laplacian，要三层金字塔纹理，单 pass 的
+ * CameraX 预览塞不进去，所以这里只取全局亮度那一层。
  */
 object ColorPipeline {
 
-    /** warmth: -1..1（只往暖调走）；saturation/contrast: 1.0 = 不变；vignette: 0..1 */
+    private const val LUMA_R = 0.2126f
+    private const val LUMA_G = 0.7152f
+    private const val LUMA_B = 0.0722f
+    private const val INV255 = 1f / 255f
+
+    /** 色温和 tint 的增益幅度。0.12 是眼睛能看出偏色、又不至于失真的位置。 */
+    private const val WARM_GAIN = 0.12f
+    private const val TINT_GAIN = 0.10f
+
+    /** 高光从 55% 亮度开始压，阴影从 45% 往下提。宽度 0.30 让过渡铺得够长，不出现台阶。 */
+    private const val HIGHLIGHT_KNEE = 0.55f
+    private const val HIGHLIGHT_WIDTH = 0.30f
+    private const val SHADOW_KNEE = 0.45f
+    private const val SHADOW_WIDTH = 0.30f
+
+    /** 亮度→曝光量 的查找表精度。1024 档够用，逐像素只做一次查表。 */
+    private const val TONE_STEPS = 1024
+
+    /** warmth/tint: -1..1；saturation/contrast: 1.0 = 不变；vignette: 0..1；highlights/shadows: -1..1 */
     data class Adjust(
         val warmth: Float,
         val saturation: Float,
         val contrast: Float,
-        val vignette: Float
+        val vignette: Float,
+        /** 正数压绿（品红），负数加绿 */
+        val tint: Float = 0f,
+        /** 负数压高光，0 不动 */
+        val highlights: Float = 0f,
+        /** 正数提暗部，0 不动 */
+        val shadows: Float = 0f
     )
 
     /**
@@ -41,19 +79,25 @@ object ColorPipeline {
             warmth = target.warmth * t,
             saturation = 1f + (target.saturation - 1f) * t,
             contrast = 1f + (target.contrast - 1f) * t,
-            vignette = target.vignette * t
+            vignette = target.vignette * t,
+            tint = target.tint * t,
+            highlights = target.highlights * t,
+            shadows = target.shadows * t
         )
     }
 
+    /**
+     * 旧的 4x5 矩阵，只留给没有 RuntimeShader 的机器（API 31–32）兜底。
+     * 它做不出高光压制，预览会比成片亮一点，这是硬件能力造成的不对称。
+     */
     fun matrixOf(adjust: Adjust): ColorMatrix {
         val result = ColorMatrix()
         val step = ColorMatrix()
 
-        // 1. 色温：暖 = 抬红压蓝
+        // 1. 色温 + 色调：三个通道各自增益
         val warm = adjust.warmth.coerceIn(-1f, 1f)
-        val red = 1f + warm * 0.12f
-        val blue = 1f - warm * 0.12f
-        step.setScale(red, 1f, blue, 1f)
+        val tint = adjust.tint.coerceIn(-1f, 1f)
+        step.setScale(1f + warm * WARM_GAIN, 1f - tint * TINT_GAIN, 1f - warm * WARM_GAIN, 1f)
         result.postConcat(step)
 
         // 2. 饱和度
@@ -76,19 +120,175 @@ object ColorPipeline {
         return result
     }
 
+    // ---------- 预览（AGSL） ----------
+
+    /**
+     * AGSL 版：和下面的 CPU 实现逐行对应。改任何一边都要同步改另一边。
+     * 用 float 不用 half：高光那段的指数对精度敏感。
+     */
+    private val SHADER_SRC = """
+        uniform shader colorInput;
+        uniform float uWarmth;
+        uniform float uTint;
+        uniform float uContrast;
+        uniform float uSaturation;
+        uniform float uHighlights;
+        uniform float uShadows;
+
+        const float LUM_R = 0.2126;
+        const float LUM_G = 0.7152;
+        const float LUM_B = 0.0722;
+        const float H_KNEE = 0.55;
+        const float H_WIDTH = 0.30;
+        const float S_KNEE = 0.45;
+        const float S_WIDTH = 0.30;
+
+        float knee(float d, float w) {
+            return w * (1.0 - exp(-max(d, 0.0) / w));
+        }
+
+        half4 main(float2 fragCoord) {
+            half4 src = colorInput.eval(fragCoord);
+            float3 c = float3(src.rgb);
+
+            c.r *= 1.0 + uWarmth * 0.12;
+            c.g *= 1.0 - uTint * 0.10;
+            c.b *= 1.0 - uWarmth * 0.12;
+
+            c = (c - 0.5) * uContrast + 0.5;
+            c = clamp(c, 0.0, 1.0);
+
+            float l = dot(c, float3(LUM_R, LUM_G, LUM_B));
+            if (l > 0.0001) {
+                float tone = uHighlights * knee(l - H_KNEE, H_WIDTH)
+                           + uShadows * knee(S_KNEE - l, S_WIDTH);
+                c *= (l + tone) / l;
+            }
+            c = clamp(c, 0.0, 1.0);
+
+            float l2 = dot(c, float3(LUM_R, LUM_G, LUM_B));
+            c = mix(float3(l2), c, uSaturation);
+            c = clamp(c, 0.0, 1.0);
+
+            return half4(c, src.a);
+        }
+    """.trimIndent()
+
+    /** 只有 API 33+ 有 RuntimeShader。调用方负责判版本。 */
+    @RequiresApi(33)
+    fun previewEffect(adjust: Adjust): RenderEffect {
+        val shader = RuntimeShader(SHADER_SRC)
+        shader.setFloatUniform("uWarmth", adjust.warmth.coerceIn(-1f, 1f))
+        shader.setFloatUniform("uTint", adjust.tint.coerceIn(-1f, 1f))
+        shader.setFloatUniform("uContrast", adjust.contrast.coerceIn(0.5f, 1.5f))
+        shader.setFloatUniform("uSaturation", adjust.saturation.coerceIn(0f, 2f))
+        shader.setFloatUniform("uHighlights", adjust.highlights.coerceIn(-1f, 1f))
+        shader.setFloatUniform("uShadows", adjust.shadows.coerceIn(-1f, 1f))
+        return RenderEffect.createRuntimeShaderEffect(shader, "colorInput")
+    }
+
+    // ---------- 成片（CPU） ----------
+
     /** 应用到新 Bitmap，原图不动。 */
     fun apply(source: Bitmap, adjust: Adjust): Bitmap {
         val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        paint.colorFilter = ColorMatrixColorFilter(matrixOf(adjust))
-        canvas.drawBitmap(source, 0f, 0f, paint)
+        if (!isActive(adjust)) {
+            Canvas(out).drawBitmap(source, 0f, 0f, null)
+        } else {
+            toneBitmap(source, out, adjust)
+        }
 
         if (adjust.vignette > 0.005f) {
-            drawVignette(canvas, out.width, out.height, adjust.vignette)
+            drawVignette(Canvas(out), out.width, out.height, adjust.vignette)
         }
         return out
     }
+
+    private fun isActive(adjust: Adjust): Boolean =
+        adjust.warmth != 0f || adjust.tint != 0f ||
+            adjust.saturation != 1f || adjust.contrast != 1f ||
+            adjust.highlights != 0f || adjust.shadows != 0f
+
+    /** knee：从拐点往外平滑逼近上限，没有断口。 */
+    private fun knee(distance: Float, width: Float): Float =
+        width * (1f - exp(-maxOf(distance, 0f) / width))
+
+    /** 给定亮度，这个滤镜要给它多少曝光（正数提亮，负数压暗）。 */
+    private fun toneAt(level: Float, adjust: Adjust): Float =
+        adjust.highlights * knee(level - HIGHLIGHT_KNEE, HIGHLIGHT_WIDTH) +
+            adjust.shadows * knee(SHADOW_KNEE - level, SHADOW_WIDTH)
+
+    /**
+     * 逐像素处理。按行分块，避免 12MP 一次性铺开三个 50MB 的数组。
+     * 公式顺序必须和上面的 SHADER_SRC 一模一样。
+     */
+    private fun toneBitmap(source: Bitmap, out: Bitmap, adjust: Adjust) {
+        val width = source.width
+        val height = source.height
+
+        val redGain = 1f + adjust.warmth * WARM_GAIN
+        val greenGain = 1f - adjust.tint * TINT_GAIN
+        val blueGain = 1f - adjust.warmth * WARM_GAIN
+        val contrast = adjust.contrast.coerceIn(0.5f, 1.5f)
+        val saturation = adjust.saturation.coerceIn(0f, 2f)
+
+        // 曝光量只跟亮度有关，先算成表，逐像素就只剩一次查表
+        val toneLut = FloatArray(TONE_STEPS + 1) { i ->
+            toneAt(i.toFloat() / TONE_STEPS, adjust)
+        }
+
+        val chunk = min(height, 128)
+        val buffer = IntArray(width * chunk)
+        var y = 0
+        while (y < height) {
+            val rows = min(chunk, height - y)
+            source.getPixels(buffer, 0, width, 0, y, width, rows)
+
+            for (i in 0 until width * rows) {
+                val pixel = buffer[i]
+                val alpha = pixel and (0xFF shl 24)
+
+                var r = ((pixel shr 16) and 0xFF) * INV255 * redGain
+                var g = ((pixel shr 8) and 0xFF) * INV255 * greenGain
+                var b = (pixel and 0xFF) * INV255 * blueGain
+
+                r = (r - 0.5f) * contrast + 0.5f
+                g = (g - 0.5f) * contrast + 0.5f
+                b = (b - 0.5f) * contrast + 0.5f
+                r = r.coerceIn(0f, 1f)
+                g = g.coerceIn(0f, 1f)
+                b = b.coerceIn(0f, 1f)
+
+                val level = r * LUMA_R + g * LUMA_G + b * LUMA_B
+                if (level > 0.0001f) {
+                    val tone = toneLut[(level * TONE_STEPS).toInt().coerceIn(0, TONE_STEPS)]
+                    val gain = (level + tone) / level
+                    r *= gain
+                    g *= gain
+                    b *= gain
+                }
+                r = r.coerceIn(0f, 1f)
+                g = g.coerceIn(0f, 1f)
+                b = b.coerceIn(0f, 1f)
+
+                val level2 = r * LUMA_R + g * LUMA_G + b * LUMA_B
+                r = level2 + (r - level2) * saturation
+                g = level2 + (g - level2) * saturation
+                b = level2 + (b - level2) * saturation
+
+                buffer[i] = alpha or
+                    (toByte(r) shl 16) or
+                    (toByte(g) shl 8) or
+                    toByte(b)
+            }
+
+            out.setPixels(buffer, 0, width, 0, y, width, rows)
+            y += rows
+        }
+    }
+
+    private fun toByte(value: Float): Int =
+        (value * 255f + 0.5f).toInt().coerceIn(0, 255)
 
     private fun drawVignette(canvas: Canvas, width: Int, height: Int, strength: Float) {
         val alpha = (255f * strength.coerceIn(0f, 1f) * 0.8f).toInt().coerceIn(0, 255)
