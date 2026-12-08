@@ -1,5 +1,6 @@
 package com.foodcam
 
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -42,7 +43,13 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         binding.grid.layoutManager = GridLayoutManager(this, 3)
+        // 格子是固定正方形，高度不随内容变，告诉 RecyclerView 省掉一次重排
+        binding.grid.setHasFixedSize(true)
         binding.grid.adapter = adapter
+
+        // 冷启动先不显示空状态：查询是异步的，默认可见的话会先闪一下
+        // 「还没有照片」，有照片的时候尤其难看
+        binding.empty.visibility = View.GONE
 
         binding.cameraButton.setOnClickListener {
             startActivity(Intent(this, CameraActivity::class.java))
@@ -62,16 +69,25 @@ class MainActivity : AppCompatActivity() {
     private fun refresh() {
         io.execute {
             when (val result = PhotoRepository.load(this)) {
-                is PhotoRepository.Result.Ok -> main.post {
-                    adapter.submitList(result.photos)
-                    binding.empty.visibility =
-                        if (result.photos.isEmpty()) View.VISIBLE else View.GONE
-                    binding.empty.text = getString(R.string.main_empty)
-                    binding.count.text = getString(R.string.main_count, result.photos.size)
+                is PhotoRepository.Result.Ok -> {
+                    val photos = result.photos
+                    main.post {
+                        // 内容没变就别再 diff 一遍。从相机页回来会重新 onResume，
+                        // 每次都提交一遍列表会让整格重新走一次绑定。
+                        if (adapter.currentList != photos) {
+                            adapter.submitList(photos)
+                        }
+                        binding.empty.visibility =
+                            if (photos.isEmpty()) View.VISIBLE else View.GONE
+                        binding.empty.text = getString(R.string.main_empty)
+                        binding.count.text = getString(R.string.main_count, photos.size)
+                    }
                 }
 
                 is PhotoRepository.Result.Denied -> main.post {
-                    adapter.submitList(emptyList())
+                    if (adapter.currentList.isNotEmpty()) {
+                        adapter.submitList(emptyList())
+                    }
                     binding.empty.visibility = View.VISIBLE
                     binding.empty.text = getString(R.string.main_denied)
                     binding.count.text = getString(R.string.main_count, 0)
@@ -123,6 +139,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         io.shutdownNow()
+        // 缩略图线程池和缓存都挂在 adapter 上，Activity 走了要一起收
+        adapter.shutdown()
         super.onDestroy()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            adapter.trimCache()
+        }
     }
 }
