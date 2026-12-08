@@ -27,18 +27,18 @@ CARD = (0x14, 0x12, 0x10)
 
 # id, 名字, 手机角度(0=水平, 正=顺时针), 手机中心, 食物中心, 食物色, 桌面色, 是否画基准虚线
 GUIDES = [
-    ("braise",  "酱色",   0,  (120, 70),  (120, 178), (0x6B, 0x2D, 0x1A), (0xC9, 0xB3, 0x95), False),
-    ("caramel", "焦糖",  45,  (86, 94),   (132, 176), (0xC2, 0x60, 0x1F), (0x35, 0x31, 0x2D), True),
-    ("wok",     "锅香",  45,  (86, 94),   (132, 176), (0x3F, 0x7A, 0x2A), (0xD4, 0xC3, 0xA6), True),
-    ("rice",    "奶白",   0,  (120, 70),  (120, 178), (0xF2, 0xED, 0xE2), (0x4A, 0x40, 0x38), False),
-    ("clear",   "清爽",   0,  (120, 70),  (120, 178), (0xE8, 0x83, 0x6A), (0xD3, 0xC2, 0xA9), False),
-    ("icy",     "冰镇",  45,  (86, 94),   (132, 176), (0xF3, 0xC7, 0xC7), (0xA8, 0xC6, 0xDB), True),
-    ("none",    "原图", -16,  (120, 84),  (120, 178), (0x8C, 0x84, 0x7A), (0x6B, 0x63, 0x5A), True),
-    ("bright",  "提亮", -16,  (120, 84),  (120, 178), (0xB9, 0xAE, 0x9C), (0x4F, 0x47, 0x3F), True),
+    ("braise",  "酱色",   0,  (120, 64),  (120, 178), (0x6B, 0x2D, 0x1A), (0xC9, 0xB3, 0x95), False),
+    ("caramel", "焦糖",  45,  (74, 88),   (162, 176), (0xC2, 0x60, 0x1F), (0x35, 0x31, 0x2D), True),
+    ("wok",     "锅香",  45,  (74, 88),   (162, 176), (0x3F, 0x7A, 0x2A), (0xD4, 0xC3, 0xA6), True),
+    ("rice",    "奶白",   0,  (120, 64),  (120, 178), (0xF2, 0xED, 0xE2), (0x4A, 0x40, 0x38), False),
+    ("clear",   "清爽",   0,  (120, 64),  (120, 178), (0xE8, 0x83, 0x6A), (0xD3, 0xC2, 0xA9), False),
+    ("icy",     "冰镇",  45,  (74, 88),   (162, 176), (0xF3, 0xC7, 0xC7), (0xA8, 0xC6, 0xDB), True),
+    ("none",    "原图", -16,  (120, 78),  (120, 178), (0x8C, 0x84, 0x7A), (0x6B, 0x63, 0x5A), True),
+    ("bright",  "提亮", -16,  (120, 78),  (120, 178), (0xB9, 0xAE, 0x9C), (0x4F, 0x47, 0x3F), True),
     # 第 4 条要求的通用示例，当前没有预设用到平视，留作扩展
-    ("sample-flat",   "示例·俯拍", 0,  (120, 70),  (120, 178), (0xD9, 0xB5, 0x8A), (0xC9, 0xB3, 0x95), False),
-    ("sample-angle",  "示例·45°", 45,  (86, 94),   (132, 176), (0xD9, 0xB5, 0x8A), (0xC9, 0xB3, 0x95), True),
-    ("sample-level",  "示例·平视", 90, (44, 164),  (176, 178), (0xD9, 0xB5, 0x8A), (0xC9, 0xB3, 0x95), True),
+    ("sample-flat",   "示例·俯拍", 0,  (120, 64),  (120, 178), (0xD9, 0xB5, 0x8A), (0xC9, 0xB3, 0x95), False),
+    ("sample-angle",  "示例·45°", 45,  (74, 88),   (162, 176), (0xD9, 0xB5, 0x8A), (0xC9, 0xB3, 0x95), True),
+    ("sample-level",  "示例·平视", 90, (44, 164),  (150, 178), (0xD9, 0xB5, 0x8A), (0xC9, 0xB3, 0x95), True),
 ]
 
 PHONE_LEN = 76
@@ -46,6 +46,9 @@ PHONE_THICK = 12
 TABLE_Y = 198
 FOOD_RX = 46
 FOOD_RY = 17
+# 视锥半角。手机主摄垂直视场大约 50°，示意图里照这个开，两条线在食物处
+# 的间距刚好等于盘子的直径，包得住又不宽得离谱。
+HALF_FOV = 25.0
 
 
 def rot(px, py, cx, cy, deg):
@@ -102,12 +105,32 @@ def build(guide):
     # 屏幕面：角 3 和角 2 那一边，画一条亮线当屏幕
     prims.append(("line", corners[3][0], corners[3][1], corners[2][0], corners[2][1], SCREEN, 5, None))
 
-    # 两条视锥线：从屏幕面两端射向食物中心
-    for i in (3, 2):
-        prims.append(("line", corners[i][0], corners[i][1], food_c[0], food_c[1], BRAND, 3.6, None))
+    # 视锥：顶点在屏幕面中点的镜头上，两条边向外张开，食物在开口中间。
+    # 交点就是摄像头本身，不是食物——线是"从这里看出去"的意思。
+    lens = ((corners[3][0] + corners[2][0]) / 2, (corners[3][1] + corners[2][1]) / 2)
+    dx, dy = food_c[0] - lens[0], food_c[1] - lens[1]
+    dist = math.hypot(dx, dy)
+    base = math.degrees(math.atan2(dx, dy))  # 以"朝正下方"为 0
+    reach = dist * 1.15
 
-    # 交点：米白空心圈。用品牌橙会和视锥线糊在一起，看不出"这里是对准的点"
-    prims.append(("circle", food_c[0], food_c[1], 7.5, None, (0xF5, 0xEF, 0xE6), 2.6))
+    for delta in (-HALF_FOV, HALF_FOV):
+        a = math.radians(base + delta)
+        ux, uy = math.sin(a), math.cos(a)
+        # 碰到桌面或画布边缘就停，别让线拖着穿出画面
+        t = reach
+        if uy > 0.01:
+            t = min(t, (TABLE_Y - lens[1]) / uy)
+        if ux > 0.01:
+            t = min(t, (SIZE - 14 - lens[0]) / ux)
+        elif ux < -0.01:
+            t = min(t, (14 - lens[0]) / ux)
+        t = max(t, 24.0)
+        ex = lens[0] + ux * t
+        ey = lens[1] + uy * t
+        prims.append(("line", lens[0], lens[1], ex, ey, BRAND, 3.6, None))
+
+    # 镜头点：两条线的交汇处，实心标出来
+    prims.append(("circle", lens[0], lens[1], 4.2, BRAND, None, 0))
 
     return prims
 
@@ -156,10 +179,10 @@ def render_svg(prims, path):
         elif kind == "circle":
             _, cx, cy, r, fill, stroke, sw = p
             fill_attr = hexs(fill) if fill else "none"
-            parts.append(
-                f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{fill_attr}" '
-                f'stroke="{hexs(stroke)}" stroke-width="{sw}" />'
-            )
+            attrs = f'fill="{fill_attr}"'
+            if stroke:
+                attrs += f' stroke="{hexs(stroke)}" stroke-width="{sw}"'
+            parts.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" {attrs} />')
     parts.append("</svg>")
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(parts))

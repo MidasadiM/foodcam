@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
 <rect x="0" y="0" width="240" height="240" rx="22" fill="#141210" />
 <line x1="18.0" y1="198.0" x2="222.0" y2="198.0" stroke="#C9B395" stroke-width="3.0" stroke-linecap="round" />
-<ellipse cx="176" cy="182" rx="46" ry="17" fill="none" stroke="#C9B395" stroke-width="2.0" />
-<ellipse cx="176" cy="178" rx="46" ry="17" fill="#D9B58A" />
-<ellipse cx="176" cy="175" rx="33" ry="10" fill="#E1C5A3" />
+<ellipse cx="150" cy="182" rx="46" ry="17" fill="none" stroke="#C9B395" stroke-width="2.0" />
+<ellipse cx="150" cy="178" rx="46" ry="17" fill="#D9B58A" />
+<ellipse cx="150" cy="175" rx="33" ry="10" fill="#E1C5A3" />
 <line x1="8.0" y1="164.0" x2="90.0" y2="164.0" stroke="#7A7268" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="5 5" />
 <polygon points="50.0,133.0 50.0,195.0 38.0,195.0 38.0,133.0" fill="#3A342E" />
 <line x1="38.0" y1="133.0" x2="38.0" y2="195.0" stroke="#55504A" stroke-width="5" stroke-linecap="round" />
-<line x1="38.0" y1="133.0" x2="176.0" y2="178.0" stroke="#C4653A" stroke-width="3.6" stroke-linecap="round" />
-<line x1="38.0" y1="195.0" x2="176.0" y2="178.0" stroke="#C4653A" stroke-width="3.6" stroke-linecap="round" />
-<circle cx="176" cy="178" r="7.5" fill="none" stroke="#F5EFE6" stroke-width="2.6" />
+<line x1="38.0" y1="164.0" x2="92.1" y2="198.0" stroke="#C4653A" stroke-width="3.6" stroke-linecap="round" />
+<line x1="38.0" y1="164.0" x2="161.5" y2="124.2" stroke="#C4653A" stroke-width="3.6" stroke-linecap="round" />
+<circle cx="38.0" cy="164.0" r="4.2" fill="#C4653A" />
 </svg>

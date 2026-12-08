@@ -4,9 +4,9 @@
 <ellipse cx="120" cy="182" rx="46" ry="17" fill="none" stroke="#D3C2A9" stroke-width="2.0" />
 <ellipse cx="120" cy="178" rx="46" ry="17" fill="#E8836A" />
 <ellipse cx="120" cy="175" rx="33" ry="10" fill="#ED9E8A" />
-<polygon points="82.0,64.0 158.0,64.0 158.0,76.0 82.0,76.0" fill="#3A342E" />
-<line x1="82.0" y1="76.0" x2="158.0" y2="76.0" stroke="#55504A" stroke-width="5" stroke-linecap="round" />
-<line x1="82.0" y1="76.0" x2="120.0" y2="178.0" stroke="#C4653A" stroke-width="3.6" stroke-linecap="round" />
-<line x1="158.0" y1="76.0" x2="120.0" y2="178.0" stroke="#C4653A" stroke-width="3.6" stroke-linecap="round" />
-<circle cx="120" cy="178" r="7.5" fill="none" stroke="#F5EFE6" stroke-width="2.6" />
+<polygon points="82.0,58.0 158.0,58.0 158.0,70.0 82.0,70.0" fill="#3A342E" />
+<line x1="82.0" y1="70.0" x2="158.0" y2="70.0" stroke="#55504A" stroke-width="5" stroke-linecap="round" />
+<line x1="120.0" y1="70.0" x2="67.5" y2="182.6" stroke="#C4653A" stroke-width="3.6" stroke-linecap="round" />
+<line x1="120.0" y1="70.0" x2="172.5" y2="182.6" stroke="#C4653A" stroke-width="3.6" stroke-linecap="round" />
+<circle cx="120.0" cy="70.0" r="4.2" fill="#C4653A" />
 </svg>
