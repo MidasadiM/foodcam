@@ -15,7 +15,7 @@ import androidx.annotation.StringRes
  * 两处文案分工不同：拍摄页的 shootTip 讲怎么拍（带建议俯角），
  * 调色页的 editTip 讲这个滤镜把照片变成什么样。
  *
- * 参数范围：warmth -0.15..0.60，saturation 1.00..1.14，contrast 0.92..1.06，vignette 0..0.18。
+ * 参数范围：warmth -0.15..0.60，saturation 1.00..1.14，contrast 0.92..1.06，vignette 0..0.10。
  * 引导图 guideRes 先留 0，以后放 drawable-nodpi/guide_<id>.webp。
  */
 data class FoodPreset(
@@ -66,7 +66,7 @@ data class FoodPreset(
                 shootTipRes = R.string.preset_tip_braise,
                 editTipRes = R.string.preset_edit_braise,
                 shootTilt = 0,
-                warmth = 0.55f, saturation = 1.10f, contrast = 0.98f, vignette = 0.18f,
+                warmth = 0.55f, saturation = 1.10f, contrast = 0.98f, vignette = 0.10f,
                 tint = 0.05f, highlights = -0.30f,
                 imageRes = R.drawable.preset_braise
             ),
@@ -76,7 +76,7 @@ data class FoodPreset(
                 shootTipRes = R.string.preset_tip_caramel,
                 editTipRes = R.string.preset_edit_caramel,
                 shootTilt = 45,
-                warmth = 0.60f, saturation = 1.08f, contrast = 1.06f, vignette = 0.16f,
+                warmth = 0.60f, saturation = 1.08f, contrast = 1.06f, vignette = 0.10f,
                 tint = 0.03f, highlights = -0.35f,
                 imageRes = R.drawable.preset_caramel
             ),
@@ -86,7 +86,7 @@ data class FoodPreset(
                 shootTipRes = R.string.preset_tip_wok,
                 editTipRes = R.string.preset_edit_wok,
                 shootTilt = 45,
-                warmth = 0.52f, saturation = 1.14f, contrast = 1.04f, vignette = 0.08f,
+                warmth = 0.52f, saturation = 1.14f, contrast = 1.04f, vignette = 0.06f,
                 tint = 0.06f, highlights = -0.32f,
                 imageRes = R.drawable.preset_wok
             ),

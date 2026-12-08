@@ -28,9 +28,9 @@ SHADOW_WIDTH = 0.30
 
 # id, 文件, warmth, saturation, contrast, vignette, tint, highlights, bg_desat
 PRESETS = [
-    ("酱色", "1红烧肉.png", 0.55, 1.10, 0.98, 0.18, 0.05, -0.30, 0.30),
-    ("焦糖", "2鸡翅.png", 0.60, 1.08, 1.06, 0.16, 0.03, -0.35, 0.25),
-    ("锅香", "3青椒肉丝.png", 0.52, 1.14, 1.04, 0.08, 0.06, -0.32, 0.40),
+    ("酱色", "1红烧肉.png", 0.55, 1.10, 0.98, 0.10, 0.05, -0.30, 0.30),
+    ("焦糖", "2鸡翅.png", 0.60, 1.08, 1.06, 0.10, 0.03, -0.35, 0.25),
+    ("锅香", "3青椒肉丝.png", 0.52, 1.14, 1.04, 0.06, 0.06, -0.32, 0.40),
     ("奶白", "4白米饭.png", 0.10, 1.00, 1.01, 0.02, 0.08, -0.40, 0.20),
     ("清爽", "5白灼虾.png", 0.02, 1.02, 1.00, 0.02, 0.02, -0.20, 0.30),
     ("冰镇", "6冰淇淋.png", -0.15, 1.12, 0.98, 0.02, 0.00, -0.28, 0.35),
@@ -165,6 +165,32 @@ def highlight_sheet(path):
     return sheet
 
 
+def vignette_sheet(path, title):
+    """同一张图四档暗角，看多重才不显闷。"""
+    rgb = load(path, 360)
+    levels = [0.0, 0.08, 0.12, 0.18]
+    tiles = []
+    for v in levels:
+        out = apply_pipeline(rgb, 0.55, 1.10, 0.98, v, 0.05, -0.30, 0.0, 0.0)
+        tiles.append((v, out))
+
+    pad, gap, label_h = 12, 8, 24
+    w, h = tiles[0][1].shape[1], tiles[0][1].shape[0]
+    sheet = Image.new(
+        "RGB",
+        (pad * 2 + (w + gap) * len(tiles) - gap, h + label_h + pad),
+        (24, 22, 20),
+    )
+    draw = ImageDraw.Draw(sheet)
+    draw.text((pad, 5), title, fill=(210, 200, 190), font=font(14))
+    for i, (v, img) in enumerate(tiles):
+        x = pad + i * (w + gap)
+        sheet.paste(to_image(img), (x, label_h))
+        color = (240, 230, 220) if v else (150, 140, 130)
+        draw.text((x + 5, label_h + 5), f"vignette {v:.2f}", fill=color, font=font(13))
+    return sheet
+
+
 def desat_sheet(path, title):
     """同一张图四档背景降饱和，专门看青椒、葱这些主体的绿有没有被误伤。"""
     rgb = load(path, 360)
@@ -256,6 +282,15 @@ def main():
     ]:
         sheet = desat_sheet(os.path.join(SRC, filename), title)
         out = os.path.join(OUT, f"desat_{filename.split('.')[0]}.png")
+        sheet.save(out)
+        print(out)
+
+    for filename, title in [
+        ("1红烧肉.png", "暗角强度 · 红烧肉（原设定 0.18，最重的一档）"),
+        ("2鸡翅.png", "暗角强度 · 鸡翅（原设定 0.16）"),
+    ]:
+        sheet = vignette_sheet(os.path.join(SRC, filename), title)
+        out = os.path.join(OUT, f"vignette_{filename.split('.')[0]}.png")
         sheet.save(out)
         print(out)
 
