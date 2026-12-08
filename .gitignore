@@ -11,3 +11,7 @@ build-debug.bat
 # 产物
 *.apk
 *.aab
+
+# Python 工具留下的缓存
+__pycache__/
+*.pyc

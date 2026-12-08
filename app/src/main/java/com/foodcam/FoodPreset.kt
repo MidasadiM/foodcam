@@ -67,7 +67,7 @@ data class FoodPreset(
                 editTipRes = R.string.preset_edit_braise,
                 shootTilt = 0,
                 warmth = 0.55f, saturation = 1.10f, contrast = 0.98f, vignette = 0.18f,
-                tint = 0.05f, highlights = -0.45f,
+                tint = 0.05f, highlights = -0.30f,
                 imageRes = R.drawable.preset_braise
             ),
             FoodPreset(
@@ -77,7 +77,7 @@ data class FoodPreset(
                 editTipRes = R.string.preset_edit_caramel,
                 shootTilt = 45,
                 warmth = 0.60f, saturation = 1.08f, contrast = 1.06f, vignette = 0.16f,
-                tint = 0.03f, highlights = -0.55f,
+                tint = 0.03f, highlights = -0.35f,
                 imageRes = R.drawable.preset_caramel
             ),
             FoodPreset(
@@ -87,7 +87,7 @@ data class FoodPreset(
                 editTipRes = R.string.preset_edit_wok,
                 shootTilt = 45,
                 warmth = 0.52f, saturation = 1.14f, contrast = 1.04f, vignette = 0.08f,
-                tint = 0.06f, highlights = -0.50f,
+                tint = 0.06f, highlights = -0.32f,
                 imageRes = R.drawable.preset_wok
             ),
             FoodPreset(
@@ -97,7 +97,7 @@ data class FoodPreset(
                 editTipRes = R.string.preset_edit_rice,
                 shootTilt = 0,
                 warmth = 0.10f, saturation = 1.00f, contrast = 1.01f, vignette = 0.02f,
-                tint = 0.08f, highlights = -0.60f,
+                tint = 0.08f, highlights = -0.40f,
                 imageRes = R.drawable.preset_rice
             ),
             FoodPreset(
@@ -107,7 +107,7 @@ data class FoodPreset(
                 editTipRes = R.string.preset_edit_clear,
                 shootTilt = 0,
                 warmth = 0.02f, saturation = 1.02f, contrast = 1.00f, vignette = 0.02f,
-                tint = 0.02f, highlights = -0.30f,
+                tint = 0.02f, highlights = -0.20f,
                 imageRes = R.drawable.preset_clear
             ),
             FoodPreset(
@@ -117,7 +117,7 @@ data class FoodPreset(
                 editTipRes = R.string.preset_edit_icy,
                 shootTilt = 45,
                 warmth = -0.15f, saturation = 1.12f, contrast = 0.98f, vignette = 0.02f,
-                highlights = -0.40f,
+                highlights = -0.28f,
                 imageRes = R.drawable.preset_icy
             ),
             FoodPreset(
@@ -136,7 +136,7 @@ data class FoodPreset(
                 editTipRes = R.string.preset_edit_bright,
                 shootTilt = -1,
                 warmth = 0.05f, saturation = 1.00f, contrast = 0.92f, vignette = 0f,
-                highlights = -0.20f,
+                highlights = -0.15f,
                 imageRes = R.drawable.preset_bright
             )
         )

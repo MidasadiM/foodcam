@@ -46,10 +46,17 @@ object ColorPipeline {
     private const val WARM_GAIN = 0.12f
     private const val TINT_GAIN = 0.10f
 
-    /** 高光从 55% 亮度开始压，阴影从 45% 往下提。宽度 0.30 让过渡铺得够长，不出现台阶。 */
-    private const val HIGHLIGHT_KNEE = 0.55f
-    private const val HIGHLIGHT_WIDTH = 0.30f
-    private const val SHADOW_KNEE = 0.45f
+    /**
+     * 高光从 78% 亮度才开始压，阴影从 42% 往下提。
+     *
+     * 0.78 这个起点是实拍调出来的：白瓷盘、白米饭碗的受光面都在 0.82–0.90，
+     * 起点放低了会把盘子一起压成灰，整张图看着发闷。食物真正烧掉的只有
+     * 油光和酱汁那几块接近纯白的地方，从 0.78 起、宽度收窄到 0.20，
+     * 盘子基本不动，亮点才收得住。
+     */
+    private const val HIGHLIGHT_KNEE = 0.78f
+    private const val HIGHLIGHT_WIDTH = 0.20f
+    private const val SHADOW_KNEE = 0.42f
     private const val SHADOW_WIDTH = 0.30f
 
     /** 亮度→曝光量 的查找表精度。1024 档够用，逐像素只做一次查表。 */
@@ -138,9 +145,9 @@ object ColorPipeline {
         const float LUM_R = 0.2126;
         const float LUM_G = 0.7152;
         const float LUM_B = 0.0722;
-        const float H_KNEE = 0.55;
-        const float H_WIDTH = 0.30;
-        const float S_KNEE = 0.45;
+        const float H_KNEE = 0.78;
+        const float H_WIDTH = 0.20;
+        const float S_KNEE = 0.42;
         const float S_WIDTH = 0.30;
 
         float knee(float d, float w) {
