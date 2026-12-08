@@ -205,6 +205,15 @@
         android:background="@drawable/shutter_bg"
         android:contentDescription="@string/camera_shutter" />
 
+    <!-- 拍摄角度引导图：竖屏在快门左边，横屏挪到快门上，具体位置在 applyLayout 里算 -->
+    <ImageView
+        android:id="@+id/guide"
+        android:layout_width="88dp"
+        android:layout_height="88dp"
+        android:layout_gravity="bottom|start"
+        android:contentDescription="@string/camera_guide"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/preparing"
         android:layout_width="wrap_content"

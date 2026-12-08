@@ -20,6 +20,7 @@
     <string name="camera_failed">拍照失败：%1$s</string>
     <string name="camera_preparing">相机准备中…</string>
     <string name="camera_exposure">亮度</string>
+    <string name="camera_guide">拍摄角度示意</string>
     <string name="camera_zoom">%1$.1f×</string>
     <string name="camera_zoom_step">%1$d×</string>
     <string name="camera_level">%1$d°</string>

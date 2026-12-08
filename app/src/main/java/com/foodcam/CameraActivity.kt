@@ -222,6 +222,7 @@ class CameraActivity : AppCompatActivity() {
         val zoomLp = binding.zoomBadge.layoutParams as FrameLayout.LayoutParams
         val levelLp = binding.levelBadge.layoutParams as FrameLayout.LayoutParams
         val stepsLp = binding.zoomRow.layoutParams as FrameLayout.LayoutParams
+        val guideLp = binding.guide.layoutParams as FrameLayout.LayoutParams
 
         zoomLp.topMargin = bars.top + dp(34)
         levelLp.rightMargin = bars.right + dp(10)
@@ -245,6 +246,14 @@ class CameraActivity : AppCompatActivity() {
             shutterLp.gravity = Gravity.BOTTOM or Gravity.END
             shutterLp.rightMargin = bars.right + dp(24)
             shutterLp.bottomMargin = bars.bottom + dp(16)
+
+            // 引导图摞在快门上方，右边缘对齐。16 底距 + 78 快门 + 12 间隙
+            guideLp.width = dp(96)
+            guideLp.height = dp(96)
+            guideLp.gravity = Gravity.BOTTOM or Gravity.END
+            guideLp.leftMargin = 0
+            guideLp.rightMargin = bars.right + dp(24)
+            guideLp.bottomMargin = bars.bottom + dp(106)
         } else {
             // 竖屏：提示、焦段、曝光、快门从下往上排
             hintLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
@@ -264,6 +273,15 @@ class CameraActivity : AppCompatActivity() {
             shutterLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             shutterLp.rightMargin = 0
             shutterLp.bottomMargin = bars.bottom + dp(36)
+
+            // 引导图靠快门左边、底边对齐。143 = 快门半宽 39 + 间隙 16 + 图宽 88
+            guideLp.width = dp(88)
+            guideLp.height = dp(88)
+            guideLp.gravity = Gravity.BOTTOM or Gravity.START
+            guideLp.rightMargin = 0
+            guideLp.bottomMargin = bars.bottom + dp(36)
+            val screenWidth = resources.displayMetrics.widthPixels
+            guideLp.leftMargin = (screenWidth / 2 - dp(143)).coerceAtLeast(dp(8))
         }
 
         binding.hint.layoutParams = hintLp
@@ -272,6 +290,7 @@ class CameraActivity : AppCompatActivity() {
         binding.shutter.layoutParams = shutterLp
         binding.zoomBadge.layoutParams = zoomLp
         binding.levelBadge.layoutParams = levelLp
+        binding.guide.layoutParams = guideLp
     }
 
     // ---------- 选项 ----------
@@ -299,6 +318,7 @@ class CameraActivity : AppCompatActivity() {
         updateChipStates()
         updateHeader()
         applyPreviewEffect()
+        updateGuide()
     }
 
     private fun updateChipStates() {
@@ -322,6 +342,7 @@ class CameraActivity : AppCompatActivity() {
         updateHeader()
         updateLevelBadge()
         applyPreviewEffect()
+        updateGuide()
     }
 
     /**
@@ -370,6 +391,19 @@ class CameraActivity : AppCompatActivity() {
                 )
             }
         }
+    }
+
+    /**
+     * 拍摄角度引导图。八档都有，换滤镜就换图。
+     * 图是侧视示意：手机倾斜角度 + 从镜头张开的两条视锥线，和底部那句提示对应。
+     */
+    private fun updateGuide() {
+        if (preset.guideRes == 0) {
+            binding.guide.visibility = View.GONE
+            return
+        }
+        binding.guide.setImageResource(preset.guideRes)
+        binding.guide.visibility = View.VISIBLE
     }
 
     // ---------- 构图 ----------

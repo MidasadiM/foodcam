@@ -68,6 +68,7 @@ data class FoodPreset(
                 shootTilt = 0,
                 warmth = 0.55f, saturation = 1.10f, contrast = 0.98f, vignette = 0.10f,
                 tint = 0.05f, highlights = -0.30f,
+                guideRes = R.drawable.guide_braise,
                 imageRes = R.drawable.preset_braise
             ),
             FoodPreset(
@@ -78,6 +79,7 @@ data class FoodPreset(
                 shootTilt = 45,
                 warmth = 0.60f, saturation = 1.08f, contrast = 1.06f, vignette = 0.10f,
                 tint = 0.03f, highlights = -0.35f,
+                guideRes = R.drawable.guide_caramel,
                 imageRes = R.drawable.preset_caramel
             ),
             FoodPreset(
@@ -88,6 +90,7 @@ data class FoodPreset(
                 shootTilt = 45,
                 warmth = 0.52f, saturation = 1.14f, contrast = 1.04f, vignette = 0.06f,
                 tint = 0.06f, highlights = -0.32f,
+                guideRes = R.drawable.guide_wok,
                 imageRes = R.drawable.preset_wok
             ),
             FoodPreset(
@@ -98,6 +101,7 @@ data class FoodPreset(
                 shootTilt = 0,
                 warmth = 0.10f, saturation = 1.00f, contrast = 1.01f, vignette = 0.02f,
                 tint = 0.08f, highlights = -0.40f,
+                guideRes = R.drawable.guide_rice,
                 imageRes = R.drawable.preset_rice
             ),
             FoodPreset(
@@ -108,6 +112,7 @@ data class FoodPreset(
                 shootTilt = 0,
                 warmth = 0.02f, saturation = 1.02f, contrast = 1.00f, vignette = 0.02f,
                 tint = 0.02f, highlights = -0.20f,
+                guideRes = R.drawable.guide_clear,
                 imageRes = R.drawable.preset_clear
             ),
             FoodPreset(
@@ -118,6 +123,7 @@ data class FoodPreset(
                 shootTilt = 45,
                 warmth = -0.15f, saturation = 1.12f, contrast = 0.98f, vignette = 0.02f,
                 highlights = -0.28f,
+                guideRes = R.drawable.guide_icy,
                 imageRes = R.drawable.preset_icy
             ),
             FoodPreset(
@@ -127,6 +133,7 @@ data class FoodPreset(
                 editTipRes = R.string.preset_edit_none,
                 shootTilt = -1,
                 warmth = 0f, saturation = 1.00f, contrast = 1.00f, vignette = 0f,
+                guideRes = R.drawable.guide_none,
                 imageRes = R.drawable.preset_none
             ),
             FoodPreset(
@@ -137,6 +144,7 @@ data class FoodPreset(
                 shootTilt = -1,
                 warmth = 0.05f, saturation = 1.00f, contrast = 0.92f, vignette = 0f,
                 highlights = -0.15f,
+                guideRes = R.drawable.guide_bright,
                 imageRes = R.drawable.preset_bright
             )
         )

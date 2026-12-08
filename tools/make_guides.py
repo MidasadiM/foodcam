@@ -300,6 +300,24 @@ def render_ui_position(path):
     print(path)
 
 
+RES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "app", "src", "main", "res", "drawable-nodpi")
+
+
+def export_drawables():
+    """导出给 Android 用的位图。
+
+    引导图显示 88–96dp，480px 已经是 5x 密度，够清楚了。纯色块压成 WebP
+    每张只有几 KB，比转 VectorDrawable 省事——SVG 留作设计源。
+    """
+    os.makedirs(RES_DIR, exist_ok=True)
+    for guide in GUIDES:
+        gid = guide[0].replace("-", "_")
+        prims = build(guide)
+        render_png(prims, os.path.join(RES_DIR, f"guide_{gid}.webp"), scale=2)
+    print(f"导出了 {len(GUIDES)} 张到 {RES_DIR}")
+
+
 def main():
     os.makedirs(OUT_SVG, exist_ok=True)
     os.makedirs(OUT_PNG, exist_ok=True)
@@ -333,6 +351,7 @@ def main():
     print(out)
 
     render_ui_position(os.path.join(OUT_PNG, "ui_position.png"))
+    export_drawables()
 
 
 if __name__ == "__main__":
