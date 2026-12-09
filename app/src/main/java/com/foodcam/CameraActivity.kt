@@ -339,7 +339,7 @@ class CameraActivity : AppCompatActivity() {
      *
      * 位置基准仍然是竖屏那套（窗口锁竖屏，不重排），这里只改三样：
      *   1. 滤镜入口胶囊加高、拆两行；
-     *   2. 提示词挪到引导图右边；
+     *   2. 提示词跟着引导图走（用户看到的"正下方"）；
      *   3. 焦段那行允许子控件转出边界。
      * 转回竖屏时全部还原。
      */
@@ -362,35 +362,53 @@ class CameraActivity : AppCompatActivity() {
         binding.filterEntry.setLineSpacing(dp(if (landscape) 2 else 0).toFloat(), 1f)
         applyChipLabel()
 
-        // 2. 提示词：竖屏居中在底部上方 206dp；横屏放到引导图正下方、左边缘对齐
+        // 2. 提示词：竖屏居中在底部上方 206dp；横屏落到引导图正下方——注意是「用户看到的那个下」
         //
-        //    横屏时提示词整体转了 90°，视觉上是一根竖长条：宽 = 原来那行字的高（约 36dp），
-        //    半高 = 原来那行字的宽的一半。所以要它「完整可见 + 不压到引导图」，得同时满足：
-        //      ① 底边不出去：  bottomMargin + 半高(h/2) - 宽度一半(w/2) >= 0
-        //      ② 顶上不压图：  bottomMargin + h/2 + w/2 <= 引导图的 bottomMargin
-        //    下面这三个数就是按 ①② 挑的，改任何一个都要重新算。
+        //    手机横过去时窗口不转，用户眼里这整块界面是转过来的：
+        //      · 提示词框的 y（上下）→ 屏幕上的左右
+        //      · 提示词框的 x（左右）→ 屏幕上的上下
+        //    所以两条要求要换到框坐标系里算：
+        //      ① 跟引导图横向居中对齐  →  框的 y 中心 == 引导图的 y 中心
+        //      ② 落在引导图下方        →  整根条待在引导图左侧或右侧（哪边看手机往哪边转）
+        //    具体：
+        //      ① bottomMargin + h/2 = 引导图 bottomMargin + 44   →  bottomMargin = 引导图 + 27
+        //      ② leftMargin + w/2 = 引导图左边(或右边) ∓ (6 + h/2)  →  见下面 hintCx
+        //    h = 34（转完就是那根条的厚度）、w = 200（那根条的长度）、缝 6dp。
+        //    改 w / h 就得重算这两个式子。
         val hintLp = binding.hint.layoutParams as FrameLayout.LayoutParams
         val guideLp = binding.guide.layoutParams as FrameLayout.LayoutParams
         if (landscape) {
-            // 引导图抬到 210dp（可调 200–240），给提示词腾出下方空间
+            // 引导图位置完全不动：左 93dp（37 + 56）、底 210dp。
+            // 56 是 v0.1.17 加的，留着正好给提示词腾出左边 93dp 的空位。
             guideLp.bottomMargin = bars.bottom + dp(210)
-            // 引导图往右挪 56dp：让它的水平中心落在提示词那根竖条的中心上。
-            // 56 = 提示词定宽的一半(100) - 引导图半宽(44)。
-            // 不挪的话竖条会偏到引导图右边，看着就不在"正下方"。
             guideLp.leftMargin = guideLeftMargin() + dp(56)
             binding.guide.layoutParams = guideLp
 
+            val hintH = dp(34)
+            val hintW = dp(200)
+            // 8 而不是 6：条子右端再让开 2dp，免得太贴曝光条（曝光条 x 612–648，
+            // 条子的 x 到头是 610，刚好不碰）
+            val gap = dp(8)
+
             hintLp.gravity = Gravity.BOTTOM or Gravity.START
-            hintLp.leftMargin = guideLeftMargin()
             hintLp.rightMargin = 0
-            // 88dp = 让竖长条正好落在 5..205dp：屏幕底边留 5、引导图下沿 210 也留 5
-            hintLp.bottomMargin = bars.bottom + dp(88)
-            // 定宽 200dp：宽了转完更高会更早顶到引导图，窄了字要截断（可调 180–220）
-            hintLp.width = dp(200)
-            binding.hint.maxWidth = dp(200)
-            // 横屏缩到 12sp + 左右 padding 收到 10dp，整句才塞得进 200dp 不省略
+            hintLp.width = hintW
+            hintLp.height = hintH
+            // ① y 中心对齐：27 = 引导图半宽 44 - 条厚一半 17
+            hintLp.bottomMargin = guideLp.bottomMargin + dp(27)
+            // ② 手机逆时针转（ROTATION_90 → 90°）时，用户看到的"下"在框的 -x 方向；
+            //    顺时针转（270°）时反过来。两边都按 6dp 缝贴住引导图。
+            val belowIsLeft = degrees == 90f
+            val hintCx = if (belowIsLeft) {
+                guideLp.leftMargin - gap - hintH / 2
+            } else {
+                guideLp.leftMargin + dp(88) + gap + hintH / 2
+            }
+            hintLp.leftMargin = hintCx - hintW / 2
+            binding.hint.maxWidth = hintW
+            // 12sp + 左右 10dp：最长那句「手机放平，0°，背景干净才清爽」正好塞进 200dp 不省略
             binding.hint.textSize = 12f
-            binding.hint.setPadding(dp(10), dp(9), dp(10), dp(9))
+            binding.hint.setPadding(dp(10), 0, dp(10), 0)
         } else {
             guideLp.bottomMargin = bars.bottom + dp(36)
             guideLp.leftMargin = guideLeftMargin()
@@ -401,6 +419,7 @@ class CameraActivity : AppCompatActivity() {
             hintLp.rightMargin = dp(24)
             hintLp.bottomMargin = bars.bottom + dp(206)
             hintLp.width = FrameLayout.LayoutParams.WRAP_CONTENT
+            hintLp.height = FrameLayout.LayoutParams.WRAP_CONTENT
             binding.hint.maxWidth = dp(320)
             binding.hint.textSize = 13f
             binding.hint.setPadding(dp(16), dp(9), dp(16), dp(9))

@@ -18,3 +18,5 @@ build-debug.bat
 # Python 工具留下的缓存
 __pycache__/
 *.pyc
+
+build.log
