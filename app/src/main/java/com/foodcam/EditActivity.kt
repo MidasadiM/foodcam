@@ -17,7 +17,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.GridLayoutManager
 import com.foodcam.databinding.ActivityEditBinding
 import com.foodcam.ui.PresetAdapter
-import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.max
 
@@ -49,7 +48,12 @@ class EditActivity : AppCompatActivity() {
     private val presetAdapter = PresetAdapter { pick(it) }
 
     private var original: Bitmap? = null
+
+    @Volatile
     private var rendered: Bitmap? = null
+
+    /** 预览用的两块画布，轮着画。 */
+    private val buffers = ArrayList<Bitmap>(2)
 
     private var preset: FoodPreset = FoodPreset.ALL.first()
     private var strength: Float = 0.7f
@@ -128,6 +132,13 @@ class EditActivity : AppCompatActivity() {
         } else {
             loadPreview(path)
         }
+
+        // 保存被打断就白拍了：转屏重建的一瞬间也不能让「保存」再按一次
+        if (vm.saving) {
+            saving = true
+            binding.save.isEnabled = false
+            binding.save.text = getString(R.string.edit_saving)
+        }
     }
 
     override fun onStop() {
@@ -145,11 +156,10 @@ class EditActivity : AppCompatActivity() {
         // 用 shutdown 不用 shutdownNow：保存正在压缩一张 2048 的大图，
         // 这时候中断会留下半截文件或者干脆丢照片
         io.shutdown()
-        // 源图只是拍摄/导入时的缓存，没用处了；保存途中先别删，免得读到一半
+        // 源图只是拍摄/导入时的缓存，没用处了；保存途中先别删，免得读到一半，
+        // 它跑完会自己收（见 save()）。only-owned：只删这个 App 自己生成的临时文件
         if (isFinishing && !saving) {
-            intent.getStringExtra(EXTRA_PATH)?.let { path ->
-                runCatching { File(path).delete() }
-            }
+            TempFiles.delete(TempFiles.owned(this, intent.getStringExtra(EXTRA_PATH)))
         }
         super.onDestroy()
     }
@@ -184,7 +194,9 @@ class EditActivity : AppCompatActivity() {
 
     private fun renderLoop() {
         val source = original
-        if (source == null || !dirty) {
+        // 页面退出去以后线程池已经关了，这时候再 execute 会抛 RejectedExecutionException
+        // 直接把 App 崩掉——拖完滑杆立刻按返回就能撞上
+        if (source == null || !dirty || io.isShutdown) {
             rendering = false
             return
         }
@@ -193,7 +205,7 @@ class EditActivity : AppCompatActivity() {
 
         val adjust = ColorPipeline.blend(preset.adjust, strength)
         io.execute {
-            val out = ColorPipeline.apply(source, adjust)
+            val out = ColorPipeline.apply(source, adjust, nextBuffer(source.width, source.height))
             main.post {
                 rendered = out
                 vm.rendered = out
@@ -202,6 +214,30 @@ class EditActivity : AppCompatActivity() {
                 renderLoop()
             }
         }
+    }
+
+    /**
+     * 找一块能复用的画布：两块轮着用，一块在屏幕上显示，另一块正好可以往里画。
+     * 拖强度滑杆时每帧都要一张 5MB 的图，不复用的话 GC 一直抖。
+     * 绝不能返回正在显示的、或者原图本身——前者会画花正在看的画，后者直接把原图毁了。
+     */
+    private fun nextBuffer(width: Int, height: Int): Bitmap {
+        val shown = rendered
+        val reusable = buffers.firstOrNull {
+            it !== shown && it !== original && !it.isRecycled &&
+                it.width == width && it.height == height
+        }
+        if (reusable != null) return reusable
+
+        val created = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val victim = buffers.indexOfFirst { it !== shown && it !== original }
+        if (victim >= 0) {
+            buffers[victim].recycle()
+            buffers[victim] = created
+        } else {
+            buffers.add(created)
+        }
+        return created
     }
 
     /** 按住看原图，松手回滤镜。 */
@@ -251,6 +287,7 @@ class EditActivity : AppCompatActivity() {
 
     private fun save() {
         val path = intent.getStringExtra(EXTRA_PATH) ?: return
+        if (saving) return
         binding.save.isEnabled = false
         binding.save.text = getString(R.string.edit_saving)
 
@@ -258,11 +295,13 @@ class EditActivity : AppCompatActivity() {
         prefs.strength = (strength * 100).toInt()
         val adjust = ColorPipeline.blend(preset.adjust, strength)
         saving = true
+        vm.saving = true
 
         io.execute {
             val full = decode(path, SAVE_MAX)
             if (full == null) {
                 saving = false
+                vm.saving = false
                 main.post {
                     binding.save.isEnabled = true
                     binding.save.text = getString(R.string.edit_save)
@@ -272,14 +311,22 @@ class EditActivity : AppCompatActivity() {
             }
 
             val out = ColorPipeline.apply(full, adjust)
+            full.recycle()
             val uri = ImageStore.saveJpeg(
-                this,
+                applicationContext,
                 out,
                 "shiguang_${System.currentTimeMillis()}.jpg"
             )
+            out.recycle()
 
             main.post {
                 saving = false
+                vm.saving = false
+                // 压缩那 1–2 秒里用户可能已经退出去了：只把临时文件收掉，别再动控件
+                if (isDestroyed) {
+                    TempFiles.delete(TempFiles.owned(this, path))
+                    return@post
+                }
                 if (uri != null) {
                     toast(getString(R.string.edit_saved))
                     finish()
@@ -310,16 +357,21 @@ class EditActivity : AppCompatActivity() {
             BitmapFactory.Options().apply { inSampleSize = sample }
         ) ?: return null
 
+        // 中间那几张用完就放：导入的大图转个方向，峰值能多出一整张 4:3 的位图
         val oriented = applyExif(decoded, path)
+        if (oriented !== decoded) decoded.recycle()
+
         val scale = maxSize.toFloat() / max(oriented.width, oriented.height)
         if (scale >= 1f) return oriented
 
-        return Bitmap.createScaledBitmap(
+        val scaled = Bitmap.createScaledBitmap(
             oriented,
             (oriented.width * scale).toInt().coerceAtLeast(1),
             (oriented.height * scale).toInt().coerceAtLeast(1),
             true
         )
+        if (scaled !== oriented) oriented.recycle()
+        return scaled
     }
 
     /** 相机的 JPEG 用 EXIF 记方向，像素本身没转，这里补上。 */

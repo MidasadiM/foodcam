@@ -1,6 +1,7 @@
 package com.foodcam
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -20,6 +21,7 @@ import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.Surface
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -50,7 +52,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.foodcam.databinding.ActivityCameraBinding
 import com.foodcam.ui.CompositionOverlay
 import com.foodcam.ui.FilterMenuAdapter
-import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -215,6 +216,9 @@ class CameraActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         applyLayout()
+        // 这页声明了 configChanges，转屏不重建 Activity，ImageCapture 也不会重绑；
+        // 不手动同步的话 targetRotation 一直停在进页面时那个方向，转过去拍就横竖颠倒
+        syncTargetRotation()
     }
 
     // ---------- 布局 ----------
@@ -857,6 +861,7 @@ class CameraActivity : AppCompatActivity() {
                 )
                 imageCapture = capture
                 binding.preparing.visibility = View.GONE
+                syncTargetRotation()
                 bindExposure()
                 buildZoomChips()
             } catch (t: Throwable) {
@@ -866,7 +871,34 @@ class CameraActivity : AppCompatActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
-    /** 把所有后摄列出来，换算成 35mm 等效焦距（全画幅对角线 43.27mm）。 */
+    /**
+     * 当前的显示方向，写进 ImageCapture 的 targetRotation 用。
+     * Activity.getDisplay() 是 API 30 才有的，29 只能在 windowManager 上拿。
+     */
+    @Suppress("DEPRECATION")
+    private fun displayRotation(): Int {
+        val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.rotation
+        } else {
+            windowManager.defaultDisplay.rotation
+        }
+        return rotation ?: Surface.ROTATION_0
+    }
+
+    /** ImageCapture 的 targetRotation 决定成片 EXIF 的方向，转屏后要跟着改。 */
+    private fun syncTargetRotation() {
+        val capture = imageCapture ?: return
+        val rotation = displayRotation()
+        if (capture.targetRotation != rotation) capture.targetRotation = rotation
+    }
+
+    /**
+     * 把所有后摄列出来，换算成 35mm 等效焦距（全画幅对角线 43.27mm）。
+     *
+     * 用的是 Camera2 互操作接口，它被标成实验性的；但读镜头焦距只此一条路，
+     * CameraX 自己的 CameraInfo 不暴露传感器尺寸。枚举失败也只是少几个档位。
+     */
+    @SuppressLint("UnsafeOptInUsageError")
     private fun collectBackLenses(provider: ProcessCameraProvider): List<PhysicalLens> =
         provider.availableCameraInfos.mapNotNull { info ->
             val c2 = Camera2CameraInfo.from(info)
@@ -973,7 +1005,7 @@ class CameraActivity : AppCompatActivity() {
             toast(getString(R.string.camera_not_ready))
             return
         }
-        val file = File(cacheDir, "shot_${System.currentTimeMillis()}.jpg")
+        val file = TempFiles.newShot(this)
         val options = ImageCapture.OutputFileOptions.Builder(file).build()
 
         binding.shutter.isEnabled = false
@@ -993,6 +1025,8 @@ class CameraActivity : AppCompatActivity() {
 
                 override fun onError(exception: ImageCaptureException) {
                     binding.shutter.isEnabled = true
+                    // 没拍成的话 cache 里可能留了半个文件
+                    TempFiles.delete(file)
                     toast(getString(R.string.camera_failed, exception.message ?: ""))
                 }
             }

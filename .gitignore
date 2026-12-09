@@ -11,6 +11,9 @@ build-debug.bat
 # 产物
 *.apk
 *.aab
+# 签名文件永远不进仓库（dist/ 里那份 debug.keystore 是给朋友对齐签名用的）
+*.keystore
+*.jks
 
 # Python 工具留下的缓存
 __pycache__/

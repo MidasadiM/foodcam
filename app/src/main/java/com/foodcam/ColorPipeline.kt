@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.PorterDuff
 import android.graphics.RadialGradient
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
@@ -244,9 +245,24 @@ object ColorPipeline {
 
     // ---------- 成片（CPU） ----------
 
-    /** 应用到新 Bitmap，原图不动。 */
-    fun apply(source: Bitmap, adjust: Adjust): Bitmap {
-        val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    /**
+     * 应用到新 Bitmap，原图不动。
+     *
+     * [into] 给一块大小正好一样的空位就画进去，不再分配。调色页拖强度滑杆每帧都要
+     * 一张 5MB 的图，不复用的话 GC 一直在抖。传进来的不能是 source 自己。
+     */
+    fun apply(source: Bitmap, adjust: Adjust, into: Bitmap? = null): Bitmap {
+        val reuse = into != null && into !== source && !into.isRecycled &&
+            into.width == source.width && into.height == source.height
+
+        val out = if (reuse) {
+            // 复用的位图里还压着上一帧，先清干净，免得半透明的边角叠两次
+            Canvas(into!!).drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            into
+        } else {
+            Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        }
+
         if (!isActive(adjust)) {
             Canvas(out).drawBitmap(source, 0f, 0f, null)
         } else {
