@@ -330,7 +330,65 @@ class CameraActivity : AppCompatActivity() {
         binding.filterList.layoutParams = listLp
         binding.filterPanel.layoutParams = panelLp
         applyPanelOffset()
+        // 上面这套是竖屏基准；横着拿的时候在它上面再叠一层覆盖（见 applyOrientation）
+        applyOrientation(glyphRotation)
     }
+
+    /**
+     * 手机横着拿时，除了旋转之外还要改的那几处布局。
+     *
+     * 位置基准仍然是竖屏那套（窗口锁竖屏，不重排），这里只改三样：
+     *   1. 滤镜入口胶囊加高、拆两行；
+     *   2. 提示词挪到引导图右边；
+     *   3. 焦段那行允许子控件转出边界。
+     * 转回竖屏时全部还原。
+     */
+    private fun applyOrientation(degrees: Float) {
+        val landscape = degrees != 0f
+
+        // 1. 滤镜入口：竖屏一行"滤镜 · 酱色"，横屏两行，胶囊加高
+        val entryLp = binding.filterEntry.layoutParams as LinearLayout.LayoutParams
+        entryLp.height = dp(if (landscape) 64 else 36)
+        binding.filterEntry.layoutParams = entryLp
+        binding.filterEntry.minWidth = dp(if (landscape) 52 else 96)
+        binding.filterEntry.setPadding(
+            dp(if (landscape) 10 else 14),
+            0,
+            dp(if (landscape) 10 else 14),
+            0
+        )
+        binding.filterEntry.textSize = if (landscape) 12f else 13f
+        binding.filterEntry.maxLines = if (landscape) 2 else 1
+        binding.filterEntry.setLineSpacing(dp(if (landscape) 2 else 0).toFloat(), 1f)
+        applyChipLabel()
+
+        // 2. 提示词：竖屏居中在底部上方 206dp；横屏贴到引导图右下角
+        val hintLp = binding.hint.layoutParams as FrameLayout.LayoutParams
+        if (landscape) {
+            hintLp.gravity = Gravity.BOTTOM or Gravity.START
+            hintLp.leftMargin = guideLeftMargin() + dp(88) + dp(8)
+            hintLp.rightMargin = 0
+            hintLp.bottomMargin = bars.bottom + dp(40)
+            binding.hint.maxWidth = dp(220)
+        } else {
+            hintLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            hintLp.leftMargin = dp(24)
+            hintLp.rightMargin = dp(24)
+            hintLp.bottomMargin = bars.bottom + dp(206)
+            binding.hint.maxWidth = dp(320)
+        }
+        binding.hint.layoutParams = hintLp
+
+        // 3. 焦段每个按钮各自转，行本身不转，行高只有 30dp，得放开裁剪
+        binding.zoomRow.clipChildren = false
+        binding.zoomRow.clipToPadding = false
+
+        setUiRotation(degrees)
+    }
+
+    /** 引导图左边距，和 applyLayout 里那条公式保持一致。 */
+    private fun guideLeftMargin(): Int =
+        (resources.displayMetrics.widthPixels / 2 - dp(143)).coerceAtLeast(dp(8))
 
     /**
      * 界面上所有东西整体转 [degrees] 度：胶囊背景、文字、滑块一起转，位置一律不动。
@@ -340,17 +398,18 @@ class CameraActivity : AppCompatActivity() {
      * pivot 用默认的正中心，View 自己会跟着尺寸取中心，不用管。
      */
     private fun setUiRotation(degrees: Float) {
+        // 亮度条按需求不转：它横屏下保持水平
         val targets = listOf(
             binding.filterEntry,
             binding.levelBadge,
             binding.composeButton,
             binding.zoomBadge,
             binding.hint,
-            binding.zoomRow,
-            binding.exposureRow,
             binding.guide
         )
         for (view in targets) view.rotation = degrees
+        // 焦段三个按钮各自绕自己中心转，不是整行一起转
+        for (chip in zoomChips) chip.rotation = degrees
     }
 
     /** 面板收起时该停在哪：屏幕下沿外面。 */
@@ -383,7 +442,13 @@ class CameraActivity : AppCompatActivity() {
 
     /** 只刷新入口胶囊上的字。 */
     private fun applyChipLabel() {
-        binding.filterEntry.text = getString(R.string.camera_filter_entry, preset.label)
+        // 横屏胶囊加高、拆两行：上「滤镜」下滤镜名；竖屏还是一行
+        binding.filterEntry.text =
+            if (glyphRotation != 0f) {
+                getString(R.string.camera_filter_title) + "\n" + preset.label
+            } else {
+                getString(R.string.camera_filter_entry, preset.label)
+            }
     }
 
     private fun selectPreset(picked: FoodPreset) {
@@ -593,7 +658,7 @@ class CameraActivity : AppCompatActivity() {
                 }
                 if (glyph == glyphRotation) return
                 glyphRotation = glyph
-                setUiRotation(glyph)
+                applyOrientation(glyph)
             }
         }
     }
@@ -795,6 +860,7 @@ class CameraActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.chip_bg)
                 glyphRotation = this@CameraActivity.glyphRotation
+                rotation = this@CameraActivity.glyphRotation
                 tag = step
                 setOnClickListener { setZoomStep(step) }
                 setOnLongClickListener {
