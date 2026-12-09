@@ -72,7 +72,7 @@ data class FoodPreset(
                 imageRes = R.drawable.preset_braise
             ),
             FoodPreset(
-                id = "caramel", label = "焦糖",
+                id = "caramel", label = "焦香",
                 examples = listOf("烤鸡翅", "蛋挞", "可颂"),
                 shootTipRes = R.string.preset_tip_caramel,
                 editTipRes = R.string.preset_edit_caramel,
