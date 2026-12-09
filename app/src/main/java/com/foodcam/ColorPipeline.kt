@@ -96,35 +96,83 @@ object ColorPipeline {
     /**
      * 旧的 4x5 矩阵，只留给没有 RuntimeShader 的机器（API 31–32）兜底。
      * 它做不出高光压制，预览会比成片亮一点，这是硬件能力造成的不对称。
+     *
+     * 顺序必须和 CPU / AGSL 一致：色温 → 对比 → 饱和。
+     * 不用 ColorMatrix 的 postConcat，是因为它的合成方向依赖实现细节，
+     * 这里自己乘 4x5 矩阵（隐式第 5 行是 0,0,0,1），顺序是确定的：
+     * 右乘的那个矩阵先作用。
      */
     fun matrixOf(adjust: Adjust): ColorMatrix {
-        val result = ColorMatrix()
-        val step = ColorMatrix()
-
-        // 1. 色温 + 色调：三个通道各自增益
         val warm = adjust.warmth.coerceIn(-1f, 1f)
         val tint = adjust.tint.coerceIn(-1f, 1f)
-        step.setScale(1f + warm * WARM_GAIN, 1f - tint * TINT_GAIN, 1f - warm * WARM_GAIN, 1f)
-        result.postConcat(step)
-
-        // 2. 饱和度
-        step.setSaturation(adjust.saturation.coerceIn(0f, 2f))
-        result.postConcat(step)
-
-        // 3. 对比度：绕中灰缩放。
-        // ColorMatrix 没有 postTranslate，平移那一列要直接改数组：
-        // 4x5 矩阵的第 5 列（下标 4 / 9 / 14 / 19）就是 RGB 的偏移量。
         val c = adjust.contrast.coerceIn(0.5f, 1.5f)
-        val shift = (1f - c) * 127.5f
-        step.setScale(c, c, c, 1f)
-        val array = step.getArray()
-        array[4] = shift
-        array[9] = shift
-        array[14] = shift
-        step.set(array)
-        result.postConcat(step)
+        val saturation = adjust.saturation.coerceIn(0f, 2f)
 
-        return result
+        val warmMatrix = diag(
+            1f + warm * WARM_GAIN,
+            1f - tint * TINT_GAIN,
+            1f - warm * WARM_GAIN
+        )
+        // 对比绕中灰：0..255 空间里偏移 (1-c)*127.5
+        val contrastMatrix = diag(c, c, c).also {
+            val shift = (1f - c) * 127.5f
+            it[4] = shift
+            it[9] = shift
+            it[14] = shift
+        }
+        val saturationMatrix = saturationMatrix(saturation)
+
+        // 先色温、再对比、最后饱和
+        return ColorMatrix(concat(saturationMatrix, concat(contrastMatrix, warmMatrix)))
+    }
+
+    /** 4x5 对角矩阵；第 5 列留给 RGB 偏移。 */
+    private fun diag(r: Float, g: Float, b: Float): FloatArray {
+        val m = FloatArray(20)
+        m[0] = r
+        m[6] = g
+        m[12] = b
+        m[18] = 1f
+        return m
+    }
+
+    /** 饱和度矩阵，系数和 ColorMatrix.setSaturation 同一套亮度权重。 */
+    private fun saturationMatrix(s: Float): FloatArray {
+        val lumR = 0.213f
+        val lumG = 0.715f
+        val lumB = 0.072f
+        val inv = 1f - s
+        val m = FloatArray(20)
+        m[0] = lumR * inv + s
+        m[1] = lumG * inv
+        m[2] = lumB * inv
+        m[5] = lumR * inv
+        m[6] = lumG * inv + s
+        m[7] = lumB * inv
+        m[10] = lumR * inv
+        m[11] = lumG * inv
+        m[12] = lumB * inv + s
+        m[18] = 1f
+        return m
+    }
+
+    /**
+     * 两个 4x5 矩阵相乘：a 作用在 b 之后（b 先作用于颜色）。
+     * 隐式第 5 行恒为 0,0,0,1，所以第 5 列要带上 a 自己的偏移。
+     */
+    private fun concat(a: FloatArray, b: FloatArray): FloatArray {
+        val out = FloatArray(20)
+        for (row in 0 until 4) {
+            for (col in 0 until 4) {
+                var sum = 0f
+                for (k in 0 until 4) sum += a[row * 5 + k] * b[k * 5 + col]
+                out[row * 5 + col] = sum
+            }
+            var offset = a[row * 5 + 4]
+            for (k in 0 until 4) offset += a[row * 5 + k] * b[k * 5 + 4]
+            out[row * 5 + 4] = offset
+        }
+        return out
     }
 
     // ---------- 预览（AGSL） ----------

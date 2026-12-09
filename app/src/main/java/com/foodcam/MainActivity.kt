@@ -71,6 +71,7 @@ class MainActivity : AppCompatActivity() {
             when (val result = PhotoRepository.load(this)) {
                 is PhotoRepository.Result.Ok -> {
                     val photos = result.photos
+                    val total = result.total
                     main.post {
                         // 内容没变就别再 diff 一遍。从相机页回来会重新 onResume，
                         // 每次都提交一遍列表会让整格重新走一次绑定。
@@ -80,7 +81,7 @@ class MainActivity : AppCompatActivity() {
                         binding.empty.visibility =
                             if (photos.isEmpty()) View.VISIBLE else View.GONE
                         binding.empty.text = getString(R.string.main_empty)
-                        binding.count.text = getString(R.string.main_count, photos.size)
+                        binding.count.text = getString(R.string.main_count, total)
                     }
                 }
 

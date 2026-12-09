@@ -17,6 +17,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.GridLayoutManager
 import com.foodcam.databinding.ActivityEditBinding
 import com.foodcam.ui.PresetAdapter
+import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.max
 
@@ -58,6 +59,14 @@ class EditActivity : AppCompatActivity() {
 
     @Volatile
     private var dirty = false
+
+    /** 手指正按着看原图。渲染完成的那一刻不能把画面抢回去。 */
+    @Volatile
+    private var comparing = false
+
+    /** 正在保存。保存途中退出不能删源文件，也不能把任务打断。 */
+    @Volatile
+    private var saving = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,7 +142,15 @@ class EditActivity : AppCompatActivity() {
             vm.original = null
             vm.rendered = null
         }
-        io.shutdownNow()
+        // 用 shutdown 不用 shutdownNow：保存正在压缩一张 2048 的大图，
+        // 这时候中断会留下半截文件或者干脆丢照片
+        io.shutdown()
+        // 源图只是拍摄/导入时的缓存，没用处了；保存途中先别删，免得读到一半
+        if (isFinishing && !saving) {
+            intent.getStringExtra(EXTRA_PATH)?.let { path ->
+                runCatching { File(path).delete() }
+            }
+        }
         super.onDestroy()
     }
 
@@ -180,7 +197,8 @@ class EditActivity : AppCompatActivity() {
             main.post {
                 rendered = out
                 vm.rendered = out
-                binding.preview.setImageBitmap(out)
+                // 手指还按着在比原图，就别把画面换成处理版
+                if (!comparing) binding.preview.setImageBitmap(out)
                 renderLoop()
             }
         }
@@ -192,11 +210,13 @@ class EditActivity : AppCompatActivity() {
             val imageView = view as ImageView
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    comparing = true
                     imageView.setImageBitmap(original)
                     true
                 }
 
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    comparing = false
                     imageView.setImageBitmap(rendered ?: original)
                     true
                 }
@@ -237,10 +257,12 @@ class EditActivity : AppCompatActivity() {
         prefs.presetId = preset.id
         prefs.strength = (strength * 100).toInt()
         val adjust = ColorPipeline.blend(preset.adjust, strength)
+        saving = true
 
         io.execute {
             val full = decode(path, SAVE_MAX)
             if (full == null) {
+                saving = false
                 main.post {
                     binding.save.isEnabled = true
                     binding.save.text = getString(R.string.edit_save)
@@ -257,6 +279,7 @@ class EditActivity : AppCompatActivity() {
             )
 
             main.post {
+                saving = false
                 if (uri != null) {
                     toast(getString(R.string.edit_saved))
                     finish()
@@ -310,6 +333,16 @@ class EditActivity : AppCompatActivity() {
                 ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
                 ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
                 ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                // 剩下四种 flip/transpose 是"旋转 + 镜像"的组合，导入的图里真的会出现
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    matrix.postRotate(90f)
+                    matrix.postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    matrix.postRotate(270f)
+                    matrix.postScale(-1f, 1f)
+                }
                 else -> return bitmap
             }
             Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)

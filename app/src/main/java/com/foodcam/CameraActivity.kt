@@ -45,8 +45,11 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import com.foodcam.databinding.ActivityCameraBinding
 import com.foodcam.ui.CompositionOverlay
+import com.foodcam.ui.FilterMenuAdapter
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -105,7 +108,16 @@ class CameraActivity : AppCompatActivity() {
     private var camera: Camera? = null
     private var preset: FoodPreset = FoodPreset.ALL.first()
 
-    /** 滤镜条展开了没有。收起态只留顶部那一个入口胶囊。 */
+    /** 滤镜面板里的选项：竖屏 4 列网格、横屏单列竖排，同一份数据。 */
+    private val filterAdapter = FilterMenuAdapter { selectPreset(it) }
+
+    /**
+     * 用户手调过的曝光档位。切镜头会重绑相机，不能把用户调的值弹回默认。
+     * null 表示还没动过，按 -0.5EV 的默认。
+     */
+    private var exposureIndexOverride: Int? = null
+
+    /** 滤镜面板展开了没有。收起态只留顶部那一个入口胶囊。 */
     private var filtersExpanded = false
 
     /** 展开时拦返回键，先收起再说。 */
@@ -160,8 +172,10 @@ class CameraActivity : AppCompatActivity() {
         }
 
         setupInsets()
-        buildPresetChips()
+        setupFilterPanel()
         binding.filterEntry.setOnClickListener { setFiltersExpanded(!filtersExpanded) }
+        binding.filterClose.setOnClickListener { setFiltersExpanded(false) }
+        binding.filterScrim.setOnClickListener { setFiltersExpanded(false) }
         onBackPressedDispatcher.addCallback(this, collapseOnBack)
         binding.shutter.setOnClickListener { shoot() }
         binding.exposureSeek.setOnSeekBarChangeListener(exposureListener)
@@ -235,7 +249,8 @@ class CameraActivity : AppCompatActivity() {
         val levelLp = binding.levelBadge.layoutParams as LinearLayout.LayoutParams
         val stepsLp = binding.zoomRow.layoutParams as FrameLayout.LayoutParams
         val guideLp = binding.guide.layoutParams as FrameLayout.LayoutParams
-        val stripLp = binding.filterStrip.layoutParams as FrameLayout.LayoutParams
+        val panelLp = binding.filterPanel.layoutParams as FrameLayout.LayoutParams
+        val listLp = binding.filterList.layoutParams as LinearLayout.LayoutParams
 
         zoomLp.topMargin = bars.top + dp(34)
 
@@ -270,10 +285,24 @@ class CameraActivity : AppCompatActivity() {
             guideLp.rightMargin = bars.right + dp(24)
             guideLp.bottomMargin = bars.bottom + dp(106)
 
-            stripLp.gravity = Gravity.BOTTOM
-            stripLp.leftMargin = bars.left + dp(12)
-            stripLp.rightMargin = bars.right + dp(12)
-            stripLp.bottomMargin = bars.bottom + dp(16)
+            // 滤镜面板贴左侧整条：单列竖排，宽 240dp + 状态栏挤出的那一块
+            panelLp.gravity = Gravity.START or Gravity.TOP
+            panelLp.width = dp(240) + bars.left
+            panelLp.height = FrameLayout.LayoutParams.MATCH_PARENT
+            panelLp.leftMargin = 0
+            panelLp.bottomMargin = 0
+            binding.filterPanel.setPadding(
+                bars.left + dp(12),
+                bars.top + dp(12),
+                dp(12),
+                bars.bottom + dp(12)
+            )
+            listLp.height = 0
+            listLp.weight = 1f
+            if (binding.filterList.layoutManager !is LinearLayoutManager) {
+                binding.filterList.layoutManager =
+                    LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false)
+            }
         } else {
             // 竖屏：提示、焦段、曝光、快门从下往上排
             hintLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
@@ -305,10 +334,23 @@ class CameraActivity : AppCompatActivity() {
             val screenWidth = resources.displayMetrics.widthPixels
             guideLp.leftMargin = (screenWidth / 2 - dp(143)).coerceAtLeast(dp(8))
 
-            stripLp.gravity = Gravity.BOTTOM
-            stripLp.leftMargin = dp(12)
-            stripLp.rightMargin = dp(12)
-            stripLp.bottomMargin = bars.bottom + dp(16)
+            // 滤镜面板贴底：4 列网格，两行就能放下八档，不挡取景也不挡快门
+            panelLp.gravity = Gravity.BOTTOM
+            panelLp.width = FrameLayout.LayoutParams.MATCH_PARENT
+            panelLp.height = FrameLayout.LayoutParams.WRAP_CONTENT
+            panelLp.leftMargin = 0
+            panelLp.bottomMargin = 0
+            binding.filterPanel.setPadding(
+                dp(12),
+                dp(12),
+                dp(12),
+                bars.bottom + dp(12)
+            )
+            listLp.height = LinearLayout.LayoutParams.WRAP_CONTENT
+            listLp.weight = 0f
+            if (binding.filterList.layoutManager !is GridLayoutManager) {
+                binding.filterList.layoutManager = GridLayoutManager(this, 4)
+            }
         }
 
         binding.hint.layoutParams = hintLp
@@ -318,29 +360,38 @@ class CameraActivity : AppCompatActivity() {
         binding.zoomBadge.layoutParams = zoomLp
         binding.levelBadge.layoutParams = levelLp
         binding.guide.layoutParams = guideLp
-        binding.filterStrip.layoutParams = stripLp
+        binding.filterList.layoutParams = listLp
+        binding.filterPanel.layoutParams = panelLp
+        applyPanelOffset()
+    }
+
+    /** 面板收起时该停在哪：竖屏在屏幕下沿外面，横屏在左侧外面。转屏后要重新摆一次。 */
+    private fun applyPanelOffset() {
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        binding.filterPanel.animate().cancel()
+        when {
+            filtersExpanded -> {
+                binding.filterPanel.translationX = 0f
+                binding.filterPanel.translationY = 0f
+            }
+
+            landscape -> {
+                binding.filterPanel.translationX = -dp(240).toFloat()
+                binding.filterPanel.translationY = 0f
+            }
+
+            else -> {
+                binding.filterPanel.translationX = 0f
+                binding.filterPanel.translationY = dp(220).toFloat()
+            }
+        }
     }
 
     // ---------- 选项 ----------
 
-    private fun buildPresetChips() {
-        binding.filterRow.removeAllViews()
-
-        for (p in FoodPreset.ALL) {
-            val chip = TextView(this).apply {
-                text = p.label
-                textSize = 13f
-                gravity = Gravity.CENTER
-                background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.chip_bg)
-                isSelected = p.id == preset.id
-                setOnClickListener { selectPreset(p) }
-            }
-            val params = LinearLayout.LayoutParams(dp(72), dp(40)).apply {
-                marginStart = dp(4)
-                marginEnd = dp(4)
-            }
-            binding.filterRow.addView(chip, params)
-        }
+    private fun setupFilterPanel() {
+        binding.filterList.adapter = filterAdapter
+        filterAdapter.submit(FoodPreset.ALL, preset.id)
         updateChipStates()
         updateHeader()
         applyPreviewEffect()
@@ -348,17 +399,7 @@ class CameraActivity : AppCompatActivity() {
     }
 
     private fun updateChipStates() {
-        for (i in 0 until binding.filterRow.childCount) {
-            val chip = binding.filterRow.getChildAt(i) as TextView
-            val selected = FoodPreset.ALL[i].id == preset.id
-            chip.isSelected = selected
-            chip.setTextColor(
-                ContextCompat.getColor(
-                    this,
-                    if (selected) android.R.color.white else R.color.text_primary
-                )
-            )
-        }
+        filterAdapter.select(preset.id)
         binding.filterEntry.text = getString(R.string.camera_filter_entry, preset.label)
     }
 
@@ -370,10 +411,8 @@ class CameraActivity : AppCompatActivity() {
         updateLevelBadge()
         applyPreviewEffect()
         updateGuide()
-        // 选中就收起，留 240ms 让人看清点的是哪一个
-        if (filtersExpanded) {
-            binding.filterStrip.postDelayed({ setFiltersExpanded(false) }, 240)
-        }
+        // 选完立刻收起：面板盖着取景器的时候，用户看不到自己刚选的效果
+        if (filtersExpanded) setFiltersExpanded(false)
     }
 
     /**
@@ -438,9 +477,10 @@ class CameraActivity : AppCompatActivity() {
     }
 
     /**
-     * 滤镜条收起 / 展开。
+     * 滤镜面板收起 / 展开。
      *
-     * 展开时那条会盖住快门，所以快门、曝光、焦段一起淡下去并且禁掉点击，
+     * 竖屏从底部升起、横屏从左侧滑出，方向跟着当前朝向走。
+     * 展开时面板会盖住底部控件（横屏是左侧那一列），所以快门、曝光、焦段、提示一起淡下去并禁掉点击，
      * 不然按到的是被盖住的控件。收起来再恢复。
      */
     private fun setFiltersExpanded(expand: Boolean) {
@@ -449,24 +489,39 @@ class CameraActivity : AppCompatActivity() {
         binding.filterEntry.isSelected = expand
         collapseOnBack.isEnabled = expand
 
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
         if (expand) {
-            binding.filterStrip.visibility = View.VISIBLE
-            binding.filterStrip.alpha = 0f
-            binding.filterStrip.translationY = dp(24).toFloat()
-            binding.filterStrip.animate()
+            binding.filterScrim.visibility = View.VISIBLE
+            binding.filterScrim.alpha = 0f
+            binding.filterScrim.animate().alpha(1f).setDuration(180).start()
+
+            binding.filterPanel.visibility = View.VISIBLE
+            binding.filterPanel.alpha = 0f
+            binding.filterPanel.translationX = if (landscape) -dp(240).toFloat() else 0f
+            binding.filterPanel.translationY = if (landscape) 0f else dp(220).toFloat()
+            binding.filterPanel.animate()
                 .alpha(1f)
+                .translationX(0f)
                 .translationY(0f)
-                .setDuration(160)
+                .setDuration(200)
                 .start()
             fadeBackground(0.2f, false)
         } else {
-            binding.filterStrip.animate()
+            binding.filterScrim.animate()
                 .alpha(0f)
-                .translationY(dp(24).toFloat())
-                .setDuration(260)
+                .setDuration(200)
+                .withEndAction { binding.filterScrim.visibility = View.GONE }
+                .start()
+
+            binding.filterPanel.animate()
+                .alpha(0f)
+                .translationX(if (landscape) -dp(240).toFloat() else 0f)
+                .translationY(if (landscape) 0f else dp(220).toFloat())
+                .setDuration(200)
                 .withEndAction {
-                    binding.filterStrip.visibility = View.GONE
-                    binding.filterStrip.translationY = 0f
+                    binding.filterPanel.visibility = View.GONE
+                    applyPanelOffset()
                 }
                 .start()
             fadeBackground(1f, true)
@@ -475,6 +530,7 @@ class CameraActivity : AppCompatActivity() {
 
     private fun fadeBackground(alpha: Float, enabled: Boolean) {
         val views = listOf<View>(
+            binding.hint,
             binding.shutter,
             binding.exposureRow,
             binding.zoomRow,
@@ -512,7 +568,9 @@ class CameraActivity : AppCompatActivity() {
             if (!fromUser) return
             val cam = camera ?: return
             val range = cam.cameraInfo.exposureState.exposureCompensationRange
-            cam.cameraControl.setExposureCompensationIndex(range.lower + progress)
+            val index = range.lower + progress
+            exposureIndexOverride = index
+            cam.cameraControl.setExposureCompensationIndex(index)
         }
 
         override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
@@ -591,9 +649,14 @@ class CameraActivity : AppCompatActivity() {
         binding.exposureSeek.alpha = 1f
         binding.exposureSeek.max = range.upper - range.lower
 
-        // 默认降半档：食物高光（油光、汤面）最容易一片死白，先压一点留着
-        val defaultIndex = if (step > 0f) (-0.5f / step).roundToInt() else 0
-        val index = defaultIndex.coerceIn(range.lower, range.upper)
+        // 默认降半档：食物高光（油光、汤面）最容易一片死白，先压一点留着。
+        // 用户自己调过就沿用他调的值——切镜头重绑相机不该把曝光弹回默认。
+        val index = exposureIndexOverride
+            ?.coerceIn(range.lower, range.upper)
+            ?: run {
+                val defaultIndex = if (step > 0f) (-0.5f / step).roundToInt() else 0
+                defaultIndex.coerceIn(range.lower, range.upper)
+            }
         binding.exposureSeek.progress = index - range.lower
         cam.cameraControl.setExposureCompensationIndex(index)
     }
@@ -609,7 +672,8 @@ class CameraActivity : AppCompatActivity() {
                         .coerceIn(zoomState.minZoomRatio, zoomState.maxZoomRatio)
                     cam.cameraControl.setZoomRatio(next)
                     updateZoomChips()
-                    showZoom(next)
+                    // 角标显示的是"看起来几倍"，要含镜头本身的等效焦距，不能只报 zoomRatio
+                    showZoom(next * (currentLensEquiv / baseEquiv))
                     return true
                 }
             }
@@ -700,6 +764,8 @@ class CameraActivity : AppCompatActivity() {
         zoomChips.clear()
 
         for (step in zoomSteps) {
+            // 设备到不了的档位不显示：点了只会被 clamp 回去，档位也不会亮
+            if (step > state.maxZoomRatio * 1.05f) continue
             if (pickLensFor(step) == null) continue
 
             val chip = TextView(this).apply {
@@ -712,7 +778,7 @@ class CameraActivity : AppCompatActivity() {
                 setOnLongClickListener {
                     toast(
                         lenses.joinToString("  ") {
-                            getString(R.string.camera_zoom, it.equiv / 26f)
+                            getString(R.string.camera_zoom, it.equiv / baseEquiv)
                         }
                     )
                     true
@@ -794,6 +860,7 @@ class CameraActivity : AppCompatActivity() {
                 bindExposure()
                 buildZoomChips()
             } catch (t: Throwable) {
+                binding.preparing.visibility = View.GONE
                 toast(getString(R.string.camera_failed, t.message ?: ""))
             }
         }, ContextCompat.getMainExecutor(this))
@@ -901,7 +968,11 @@ class CameraActivity : AppCompatActivity() {
     }
 
     private fun shoot() {
-        val capture = imageCapture ?: return
+        val capture = imageCapture ?: run {
+            // 相机还在绑，按了快门不能一点反应都没有
+            toast(getString(R.string.camera_not_ready))
+            return
+        }
         val file = File(cacheDir, "shot_${System.currentTimeMillis()}.jpg")
         val options = ImageCapture.OutputFileOptions.Builder(file).build()
 

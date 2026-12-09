@@ -19,6 +19,9 @@
     <string name="camera_preparing">相机准备中…</string>
     <string name="camera_exposure">亮度</string>
     <string name="camera_filter_entry">滤镜 · %1$s</string>
+    <string name="camera_filter_title">滤镜</string>
+    <string name="camera_filter_close">收起</string>
+    <string name="camera_not_ready">相机还在准备，等一下再拍</string>
     <string name="camera_guide">拍摄角度示意</string>
     <string name="camera_zoom">%1$.1f×</string>
     <string name="camera_zoom_step">%1$d×</string>

@@ -16,7 +16,8 @@ object PhotoRepository {
     data class Photo(val uri: Uri, val name: String, val dateAdded: Long)
 
     sealed class Result {
-        data class Ok(val photos: List<Photo>) : Result()
+        /** photos 最多 limit 条，total 是真实张数，计数文案要用它 */
+        data class Ok(val photos: List<Photo>, val total: Int) : Result()
         data class Denied(val reason: String) : Result()
     }
 
@@ -28,11 +29,15 @@ object PhotoRepository {
             MediaStore.Images.Media.DISPLAY_NAME,
             MediaStore.Images.Media.DATE_ADDED
         )
-        val selection = "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?"
+        // IS_PENDING=1 是"还没写完"的行，正常看不到，但进程被杀会留下半截记录，别列出来
+        val selection = "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?" +
+            " AND (${MediaStore.Images.Media.IS_PENDING} = 0" +
+            " OR ${MediaStore.Images.Media.IS_PENDING} IS NULL)"
         val args = arrayOf("$FOLDER%")
         val sort = "${MediaStore.Images.Media.DATE_ADDED} DESC"
 
         val photos = ArrayList<Photo>()
+        var total = 0
 
         return try {
             val cursor = context.contentResolver.query(
@@ -44,7 +49,9 @@ object PhotoRepository {
             ) ?: return Result.Denied("查询相册返回空")
 
             cursor.use { c ->
-                while (c.moveToNext() && photos.size < limit) {
+                while (c.moveToNext()) {
+                    total++
+                    if (photos.size >= limit) continue
                     val id = c.getLong(0)
                     photos += Photo(
                         uri = ContentUris.withAppendedId(
@@ -56,7 +63,7 @@ object PhotoRepository {
                     )
                 }
             }
-            Result.Ok(photos)
+            Result.Ok(photos, total)
         } catch (t: SecurityException) {
             Result.Denied("没有读取相册的权限")
         } catch (t: Throwable) {
