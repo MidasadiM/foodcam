@@ -20,6 +20,7 @@ import android.os.Looper
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.OrientationEventListener
 import android.view.ScaleGestureDetector
 import android.view.Surface
 import android.view.View
@@ -48,10 +49,10 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.foodcam.databinding.ActivityCameraBinding
 import com.foodcam.ui.CompositionOverlay
 import com.foodcam.ui.FilterMenuAdapter
+import com.foodcam.ui.RotatingLabel
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -88,7 +89,7 @@ class CameraActivity : AppCompatActivity() {
 
     /** 焦段档位。按设备能到的最大变焦往上加，超出就不显示。 */
     private val zoomSteps = listOf(1f, 2f, 3f)
-    private val zoomChips = mutableListOf<TextView>()
+    private val zoomChips = mutableListOf<RotatingLabel>()
 
     /** 后摄的物理镜头，按 35mm 等效焦距排好。切镜头要靠它。
      *  CameraX 的 zoomRatio 在多数国产机上只是裁切，不会真的换镜头。 */
@@ -120,6 +121,10 @@ class CameraActivity : AppCompatActivity() {
 
     /** 滤镜面板展开了没有。收起态只留顶部那一个入口胶囊。 */
     private var filtersExpanded = false
+
+    /** 手机现在是横着拿的吗。窗口锁了竖屏，只能靠姿态传感器判断。 */
+    @Volatile
+    private var glyphRotation = 0f
 
     /** 展开时拦返回键，先收起再说。 */
     private val collapseOnBack = object : OnBackPressedCallback(false) {
@@ -200,10 +205,12 @@ class CameraActivity : AppCompatActivity() {
         rotationSensor?.let {
             sensorManager.registerListener(levelListener, it, SensorManager.SENSOR_DELAY_UI)
         }
+        if (orientationListener.canDetectOrientation()) orientationListener.enable()
     }
 
     override fun onPause() {
         sensorManager.unregisterListener(levelListener)
+        orientationListener.disable()
         super.onPause()
     }
 
@@ -215,10 +222,8 @@ class CameraActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        // 窗口锁了竖屏，这里只会在系统栏/字体这类变化时进来
         applyLayout()
-        // 这页声明了 configChanges，转屏不重建 Activity，ImageCapture 也不会重绑；
-        // 不手动同步的话 targetRotation 一直停在进页面时那个方向，转过去拍就横竖颠倒
-        syncTargetRotation()
     }
 
     // ---------- 布局 ----------
@@ -237,15 +242,24 @@ class CameraActivity : AppCompatActivity() {
      * 这么做是为了转屏时 Activity 不重建（清单里加了 configChanges），
      * PreviewView 的 surface 不销毁，相机就不用重新绑定，也就不会黑一下。
      */
+    /**
+     * 位置只在竖屏这一套里算，横屏不重排。
+     *
+     * 拍摄页锁了竖屏（清单里 screenOrientation="portrait"）：手机横过去时窗口不转，
+     * 只有取景画面跟着手机转，界面一个像素都不挪——系统相机就是这么做的。
+     * 四个角落控件按手机朝向把"字"转 90°，见 setUiRotation。
+     */
     private fun applyLayout() {
-        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-
+        // 字躺下以后会比这一行高，默认 clipChildren 会把探出去的部分切掉
+        binding.topBar.clipChildren = false
+        binding.topBar.clipToPadding = false
         binding.topBar.setPadding(
             dp(16) + bars.left,
             bars.top + dp(6),
             dp(16) + bars.right,
             dp(4)
         )
+
         val hintLp = binding.hint.layoutParams as FrameLayout.LayoutParams
         val expLp = binding.exposureRow.layoutParams as FrameLayout.LayoutParams
         val shutterLp = binding.shutter.layoutParams as FrameLayout.LayoutParams
@@ -258,103 +272,52 @@ class CameraActivity : AppCompatActivity() {
 
         zoomLp.topMargin = bars.top + dp(34)
 
-        if (landscape) {
-            // 横屏：所有控件贴边，中间整块留给取景。
-            // 底边从下往上：曝光(18) → 焦段(62) → 提示(102)，快门独占右下角。
-            hintLp.gravity = Gravity.BOTTOM or Gravity.START
-            hintLp.topMargin = 0
-            hintLp.bottomMargin = bars.bottom + dp(102)
-            hintLp.leftMargin = bars.left + dp(20)
-            hintLp.rightMargin = 0
-            binding.hint.maxWidth = dp(260)
+        // 提示、焦段、曝光、快门从下往上排
+        hintLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        hintLp.topMargin = 0
+        hintLp.bottomMargin = bars.bottom + dp(206)
+        hintLp.leftMargin = dp(24)
+        hintLp.rightMargin = dp(24)
+        binding.hint.maxWidth = dp(320)
 
-            stepsLp.gravity = Gravity.BOTTOM or Gravity.START
-            stepsLp.leftMargin = bars.left + dp(16)
-            stepsLp.bottomMargin = bars.bottom + dp(62)
+        stepsLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        stepsLp.leftMargin = 0
+        stepsLp.bottomMargin = bars.bottom + dp(162)
 
-            expLp.gravity = Gravity.BOTTOM or Gravity.START
-            expLp.leftMargin = bars.left + dp(20)
-            expLp.bottomMargin = bars.bottom + dp(18)
+        expLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        expLp.leftMargin = 0
+        expLp.bottomMargin = bars.bottom + dp(120)
 
-            shutterLp.gravity = Gravity.BOTTOM or Gravity.END
-            shutterLp.leftMargin = 0
-            shutterLp.rightMargin = bars.right + dp(24)
-            shutterLp.bottomMargin = bars.bottom + dp(16)
+        shutterLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        shutterLp.leftMargin = 0
+        shutterLp.rightMargin = 0
+        shutterLp.bottomMargin = bars.bottom + dp(36)
 
-            // 引导图摞在快门上方，右边缘对齐。16 底距 + 78 快门 + 12 间隙
-            guideLp.width = dp(96)
-            guideLp.height = dp(96)
-            guideLp.gravity = Gravity.BOTTOM or Gravity.END
-            guideLp.leftMargin = 0
-            guideLp.rightMargin = bars.right + dp(24)
-            guideLp.bottomMargin = bars.bottom + dp(106)
+        // 引导图靠快门左边、底边对齐。143 = 快门半宽 39 + 间隙 16 + 图宽 88
+        guideLp.width = dp(88)
+        guideLp.height = dp(88)
+        guideLp.gravity = Gravity.BOTTOM or Gravity.START
+        guideLp.rightMargin = 0
+        guideLp.bottomMargin = bars.bottom + dp(36)
+        val screenWidth = resources.displayMetrics.widthPixels
+        guideLp.leftMargin = (screenWidth / 2 - dp(143)).coerceAtLeast(dp(8))
 
-            // 滤镜面板贴左侧整条：单列竖排，宽 240dp + 状态栏挤出的那一块
-            panelLp.gravity = Gravity.START or Gravity.TOP
-            panelLp.width = dp(240) + bars.left
-            panelLp.height = FrameLayout.LayoutParams.MATCH_PARENT
-            panelLp.leftMargin = 0
-            panelLp.bottomMargin = 0
-            binding.filterPanel.setPadding(
-                bars.left + dp(12),
-                bars.top + dp(12),
-                dp(12),
-                bars.bottom + dp(12)
-            )
-            listLp.height = 0
-            listLp.weight = 1f
-            if (binding.filterList.layoutManager !is LinearLayoutManager) {
-                binding.filterList.layoutManager =
-                    LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false)
-            }
-        } else {
-            // 竖屏：提示、焦段、曝光、快门从下往上排
-            hintLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            hintLp.topMargin = 0
-            hintLp.bottomMargin = bars.bottom + dp(206)
-            hintLp.leftMargin = dp(24)
-            hintLp.rightMargin = dp(24)
-            binding.hint.maxWidth = dp(320)
-
-            stepsLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            stepsLp.leftMargin = 0
-            stepsLp.bottomMargin = bars.bottom + dp(162)
-
-            expLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            expLp.leftMargin = 0
-            expLp.bottomMargin = bars.bottom + dp(120)
-
-            shutterLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            shutterLp.leftMargin = 0
-            shutterLp.rightMargin = 0
-            shutterLp.bottomMargin = bars.bottom + dp(36)
-
-            // 引导图靠快门左边、底边对齐。143 = 快门半宽 39 + 间隙 16 + 图宽 88
-            guideLp.width = dp(88)
-            guideLp.height = dp(88)
-            guideLp.gravity = Gravity.BOTTOM or Gravity.START
-            guideLp.rightMargin = 0
-            guideLp.bottomMargin = bars.bottom + dp(36)
-            val screenWidth = resources.displayMetrics.widthPixels
-            guideLp.leftMargin = (screenWidth / 2 - dp(143)).coerceAtLeast(dp(8))
-
-            // 滤镜面板贴底：4 列网格，两行就能放下八档，不挡取景也不挡快门
-            panelLp.gravity = Gravity.BOTTOM
-            panelLp.width = FrameLayout.LayoutParams.MATCH_PARENT
-            panelLp.height = FrameLayout.LayoutParams.WRAP_CONTENT
-            panelLp.leftMargin = 0
-            panelLp.bottomMargin = 0
-            binding.filterPanel.setPadding(
-                dp(12),
-                dp(12),
-                dp(12),
-                bars.bottom + dp(12)
-            )
-            listLp.height = LinearLayout.LayoutParams.WRAP_CONTENT
-            listLp.weight = 0f
-            if (binding.filterList.layoutManager !is GridLayoutManager) {
-                binding.filterList.layoutManager = GridLayoutManager(this, 4)
-            }
+        // 滤镜面板贴底：4 列网格，两行就能放下八档，不挡取景也不挡快门
+        panelLp.gravity = Gravity.BOTTOM
+        panelLp.width = FrameLayout.LayoutParams.MATCH_PARENT
+        panelLp.height = FrameLayout.LayoutParams.WRAP_CONTENT
+        panelLp.leftMargin = 0
+        panelLp.bottomMargin = 0
+        binding.filterPanel.setPadding(
+            dp(12),
+            dp(12),
+            dp(12),
+            bars.bottom + dp(12)
+        )
+        listLp.height = LinearLayout.LayoutParams.WRAP_CONTENT
+        listLp.weight = 0f
+        if (binding.filterList.layoutManager !is GridLayoutManager) {
+            binding.filterList.layoutManager = GridLayoutManager(this, 4)
         }
 
         binding.hint.layoutParams = hintLp
@@ -369,25 +332,36 @@ class CameraActivity : AppCompatActivity() {
         applyPanelOffset()
     }
 
-    /** 面板收起时该停在哪：竖屏在屏幕下沿外面，横屏在左侧外面。转屏后要重新摆一次。 */
+    /**
+     * 界面上所有东西整体转 [degrees] 度：胶囊背景、文字、滑块一起转，位置一律不动。
+     *
+     * 只转文字的话，横的胶囊装不下竖的字，会露到背景外面去（上一版就是这样）。
+     * 所以这里转整个 View，背景跟着一起走，文字永远在框里。
+     * pivot 用默认的正中心，View 自己会跟着尺寸取中心，不用管。
+     */
+    private fun setUiRotation(degrees: Float) {
+        val targets = listOf(
+            binding.filterEntry,
+            binding.levelBadge,
+            binding.composeButton,
+            binding.zoomBadge,
+            binding.hint,
+            binding.zoomRow,
+            binding.exposureRow,
+            binding.guide
+        )
+        for (view in targets) view.rotation = degrees
+    }
+
+    /** 面板收起时该停在哪：屏幕下沿外面。 */
     private fun applyPanelOffset() {
-        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         binding.filterPanel.animate().cancel()
-        when {
-            filtersExpanded -> {
-                binding.filterPanel.translationX = 0f
-                binding.filterPanel.translationY = 0f
-            }
-
-            landscape -> {
-                binding.filterPanel.translationX = -dp(240).toFloat()
-                binding.filterPanel.translationY = 0f
-            }
-
-            else -> {
-                binding.filterPanel.translationX = 0f
-                binding.filterPanel.translationY = dp(220).toFloat()
-            }
+        if (filtersExpanded) {
+            binding.filterPanel.translationX = 0f
+            binding.filterPanel.translationY = 0f
+        } else {
+            binding.filterPanel.translationX = 0f
+            binding.filterPanel.translationY = dp(220).toFloat()
         }
     }
 
@@ -404,6 +378,11 @@ class CameraActivity : AppCompatActivity() {
 
     private fun updateChipStates() {
         filterAdapter.select(preset.id)
+        applyChipLabel()
+    }
+
+    /** 只刷新入口胶囊上的字。 */
+    private fun applyChipLabel() {
         binding.filterEntry.text = getString(R.string.camera_filter_entry, preset.label)
     }
 
@@ -579,6 +558,44 @@ class CameraActivity : AppCompatActivity() {
 
         override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
         override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+    }
+
+    /**
+     * 手机现在横着还是竖着。
+     *
+     * 拍摄页锁了竖屏，窗口不会转，所以 configuration.orientation 永远是竖的，
+     * 只能听姿态。两个用处：
+     *   1. 四个角落控件的字要不要躺下（跟屏幕反着转）；
+     *   2. 成片的 EXIF 方向。窗口锁竖屏以后 ImageCapture 的 targetRotation
+     *      不会再自己更新，不手动同步的话横着拍出来是躺倒的。
+     *
+     * 用 by lazy：OrientationEventListener 的构造里要 getSystemService，
+     * 而字段初始化发生在 Activity 的构造阶段（onCreate 之前），那时候
+     * Activity.getSystemService() 会抛 IllegalStateException，直接崩在启动。
+     */
+    private val orientationListener by lazy {
+        object : OrientationEventListener(this, SensorManager.SENSOR_DELAY_NORMAL) {
+            override fun onOrientationChanged(orientation: Int) {
+                if (orientation == ORIENTATION_UNKNOWN) return
+                val rotation = when (orientation) {
+                    in 45..134 -> Surface.ROTATION_270
+                    in 135..224 -> Surface.ROTATION_180
+                    in 225..314 -> Surface.ROTATION_90
+                    else -> Surface.ROTATION_0
+                }
+                imageCapture?.let { if (it.targetRotation != rotation) it.targetRotation = rotation }
+
+                // 字跟屏幕反着倒：手机逆时针转 90°（ROTATION_90），字就顺时针躺 90°
+                val glyph = when (rotation) {
+                    Surface.ROTATION_90 -> 90f
+                    Surface.ROTATION_270 -> 270f
+                    else -> 0f
+                }
+                if (glyph == glyphRotation) return
+                glyphRotation = glyph
+                setUiRotation(glyph)
+            }
+        }
     }
 
     /**
@@ -772,11 +789,12 @@ class CameraActivity : AppCompatActivity() {
             if (step > state.maxZoomRatio * 1.05f) continue
             if (pickLensFor(step) == null) continue
 
-            val chip = TextView(this).apply {
+            val chip = RotatingLabel(this).apply {
                 text = getString(R.string.camera_zoom_step, step.toInt())
                 textSize = 12f
                 gravity = Gravity.CENTER
                 background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.chip_bg)
+                glyphRotation = this@CameraActivity.glyphRotation
                 tag = step
                 setOnClickListener { setZoomStep(step) }
                 setOnLongClickListener {
@@ -861,7 +879,8 @@ class CameraActivity : AppCompatActivity() {
                 )
                 imageCapture = capture
                 binding.preparing.visibility = View.GONE
-                syncTargetRotation()
+                // 成片方向交给 orientationListener：窗口锁了竖屏，
+                // 显示方向永远是 0°，拿它当基准横着拍就躺倒了
                 bindExposure()
                 buildZoomChips()
             } catch (t: Throwable) {
@@ -869,27 +888,6 @@ class CameraActivity : AppCompatActivity() {
                 toast(getString(R.string.camera_failed, t.message ?: ""))
             }
         }, ContextCompat.getMainExecutor(this))
-    }
-
-    /**
-     * 当前的显示方向，写进 ImageCapture 的 targetRotation 用。
-     * Activity.getDisplay() 是 API 30 才有的，29 只能在 windowManager 上拿。
-     */
-    @Suppress("DEPRECATION")
-    private fun displayRotation(): Int {
-        val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            display?.rotation
-        } else {
-            windowManager.defaultDisplay.rotation
-        }
-        return rotation ?: Surface.ROTATION_0
-    }
-
-    /** ImageCapture 的 targetRotation 决定成片 EXIF 的方向，转屏后要跟着改。 */
-    private fun syncTargetRotation() {
-        val capture = imageCapture ?: return
-        val rotation = displayRotation()
-        if (capture.targetRotation != rotation) capture.targetRotation = rotation
     }
 
     /**

@@ -33,11 +33,17 @@
           拍摄页自己处理转屏（configChanges），布局在代码里调，这样相机不用重绑、不会黑一下；
           调色页靠 layout-land 换布局，图存在 ViewModel 里，重建也不重解码。
         -->
+        <!--
+          拍摄页锁竖屏：手机横过来时窗口不转，界面位置一个像素都不挪，
+          只有取景画面跟着手机转、各个控件自己转 90° 让字立起来
+          （跟视频里那个系统相机一样）。成片 EXIF 方向由姿态传感器给。
+          调色页还是跟随机身方向，靠 layout-land 换布局。
+        -->
         <activity
             android:name=".CameraActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|screenLayout"
-            android:screenOrientation="sensor" />
+            android:screenOrientation="portrait" />
 
         <activity
             android:name=".EditActivity"
