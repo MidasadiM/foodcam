@@ -362,20 +362,31 @@ class CameraActivity : AppCompatActivity() {
         binding.filterEntry.setLineSpacing(dp(if (landscape) 2 else 0).toFloat(), 1f)
         applyChipLabel()
 
-        // 2. 提示词：竖屏居中在底部上方 206dp；横屏放到引导图正下方（同左边缘）
+        // 2. 提示词：竖屏居中在底部上方 206dp；横屏放到引导图正下方、左边缘对齐
+        //
+        //    横屏时提示词整体转了 90°，视觉上是一根竖长条：宽 = 原来那行字的高（约 36dp），
+        //    半高 = 原来那行字的宽的一半。所以要它「完整可见 + 不压到引导图」，得同时满足：
+        //      ① 底边不出去：  bottomMargin + 半高(h/2) - 宽度一半(w/2) >= 0
+        //      ② 顶上不压图：  bottomMargin + h/2 + w/2 <= 引导图的 bottomMargin
+        //    下面这三个数就是按 ①② 挑的，改任何一个都要重新算。
         val hintLp = binding.hint.layoutParams as FrameLayout.LayoutParams
         val guideLp = binding.guide.layoutParams as FrameLayout.LayoutParams
         if (landscape) {
-            // 引导图从 36dp 抬到 186dp 给提示词腾地方：提示词转 90° 后是一根
-            // 竖长条，半高约等于它自己的宽度（限到 150dp），站不下就会顶到引导图上沿
-            guideLp.bottomMargin = bars.bottom + dp(186)
+            // 引导图抬到 210dp（可调 200–240），给提示词腾出下方空间
+            guideLp.bottomMargin = bars.bottom + dp(210)
             binding.guide.layoutParams = guideLp
 
             hintLp.gravity = Gravity.BOTTOM or Gravity.START
+            // 与引导图左边缘对齐（可改成居中：leftMargin = guideLeftMargin() - dp(31)）
             hintLp.leftMargin = guideLeftMargin()
             hintLp.rightMargin = 0
-            hintLp.bottomMargin = bars.bottom + dp(44)
-            binding.hint.maxWidth = dp(150)
+            // 88dp = 让竖长条正好落在 5..205dp：屏幕底边留 5、引导图下沿 210 也留 5
+            hintLp.bottomMargin = bars.bottom + dp(88)
+            // 200dp 是「转完不高又不截字」的折中值（可调 180–220，调大要同步抬引导图）
+            binding.hint.maxWidth = dp(200)
+            // 横屏缩到 12sp + 左右 padding 收到 10dp，整句才塞得进 200dp 不省略
+            binding.hint.textSize = 12f
+            binding.hint.setPadding(dp(10), dp(9), dp(10), dp(9))
         } else {
             guideLp.bottomMargin = bars.bottom + dp(36)
             binding.guide.layoutParams = guideLp
@@ -385,6 +396,8 @@ class CameraActivity : AppCompatActivity() {
             hintLp.rightMargin = dp(24)
             hintLp.bottomMargin = bars.bottom + dp(206)
             binding.hint.maxWidth = dp(320)
+            binding.hint.textSize = 13f
+            binding.hint.setPadding(dp(16), dp(9), dp(16), dp(9))
         }
         binding.hint.layoutParams = hintLp
 
