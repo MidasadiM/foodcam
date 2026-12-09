@@ -42,7 +42,7 @@
         android:paddingEnd="16dp"
         android:paddingBottom="6dp">
 
-        <com.foodcam.ui.RotatingLabel
+        <TextView
             android:id="@+id/filterEntry"
             android:layout_width="wrap_content"
             android:layout_height="36dp"
@@ -60,7 +60,7 @@
             android:layout_weight="1" />
 
         <!-- 俯角：到建议角度变橙，并加"正好" -->
-        <com.foodcam.ui.RotatingLabel
+        <TextView
             android:id="@+id/levelBadge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -77,7 +77,7 @@
             android:visibility="gone" />
 
         <!-- 和滤镜条里那排选项同一套卡片样式，开了构图就变实心 -->
-        <com.foodcam.ui.RotatingLabel
+        <TextView
             android:id="@+id/composeButton"
             android:layout_width="wrap_content"
             android:layout_height="36dp"
@@ -92,7 +92,7 @@
     </LinearLayout>
 
     <!-- 当前的变焦倍数，只在捏合时冒出来 -->
-    <com.foodcam.ui.RotatingLabel
+    <TextView
         android:id="@+id/zoomBadge"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
