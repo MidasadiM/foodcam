@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  拍摄页只有这一套布局。横竖屏的差别（选项列数、快门和提示的位置）
-  在 CameraActivity.applyOrientation() 里调，这样转屏不用重建 Activity，
+  拍摄页只有这一套布局。横竖屏的差别（子控件位置、快门和提示的落点）
+  在 CameraActivity.applyLayout() 里调，这样转屏不用重建 Activity，
   相机也不用重新绑定，不会闪。
+
+  滤镜默认收起：顶部只留一个入口胶囊，点开才从底部升起一条横滑滤镜条。
+  这样顶部省掉整整一行，横屏取景高度能多出 40dp 左右。
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
@@ -27,71 +30,65 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- 顶部：这盘是什么 + 8 个选项。paddingTop 由代码按状态栏高度补 -->
+    <!-- 顶部一行：滤镜入口 + 俯角 + 构图。padding 由代码按状态栏高度补 -->
     <LinearLayout
         android:id="@+id/topBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
-        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
         android:paddingStart="16dp"
         android:paddingEnd="16dp"
-        android:paddingBottom="4dp">
+        android:paddingBottom="6dp">
 
-        <LinearLayout
-            android:layout_width="match_parent"
+        <TextView
+            android:id="@+id/filterEntry"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:background="@drawable/chip_bg"
+            android:gravity="center"
+            android:minWidth="96dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <!-- 俯角：到建议角度变橙，并加"正好" -->
+        <TextView
+            android:id="@+id/levelBadge"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_level_badge"
+            android:gravity="center"
+            android:minWidth="58dp"
+            android:paddingStart="8dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="4dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp"
+            android:visibility="gone" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/camera_pick_hint"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:background="#66000000"
-                android:paddingStart="8dp"
-                android:paddingTop="2dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="2dp"
-                android:text="@string/camera_auto_apply"
-                android:textColor="@color/text_secondary"
-                android:textSize="10sp" />
-
-            <Space
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
-
-            <!-- 和下面那排滤镜选项同一套卡片样式，开了构图就变实心 -->
-            <TextView
-                android:id="@+id/composeButton"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:background="@drawable/chip_bg"
-                android:gravity="center"
-                android:minWidth="76dp"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:text="@string/compose_off"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <GridLayout
-            android:id="@+id/presetGrid"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:columnCount="4"
-            android:orientation="horizontal" />
+        <!-- 和滤镜条里那排选项同一套卡片样式，开了构图就变实心 -->
+        <TextView
+            android:id="@+id/composeButton"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:background="@drawable/chip_bg"
+            android:gravity="center"
+            android:minWidth="76dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:text="@string/compose_off"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp" />
     </LinearLayout>
 
     <!-- 当前的变焦倍数，只在捏合时冒出来 -->
@@ -111,24 +108,6 @@
         android:textSize="12sp"
         android:visibility="gone" />
 
-    <!-- 俯角：到建议角度变橙，并加"正好" -->
-    <TextView
-        android:id="@+id/levelBadge"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_vertical|end"
-        android:layout_marginEnd="10dp"
-        android:background="@drawable/bg_level_badge"
-        android:gravity="center"
-        android:minWidth="58dp"
-        android:paddingStart="8dp"
-        android:paddingTop="4dp"
-        android:paddingEnd="8dp"
-        android:paddingBottom="4dp"
-        android:textColor="@color/text_secondary"
-        android:textSize="11sp"
-        android:visibility="gone" />
-
     <!-- 点按对焦，落点闪一下 -->
     <View
         android:id="@+id/focusRing"
@@ -138,7 +117,7 @@
         android:background="@drawable/focus_ring"
         android:visibility="gone" />
 
-    <!-- 底部：当前滤镜的拍摄提示 -->
+    <!-- 底部：当前滤镜的拍摄提示，单行，太长就省略 -->
     <TextView
         android:id="@+id/hint"
         android:layout_width="wrap_content"
@@ -148,8 +127,9 @@
         android:layout_marginEnd="24dp"
         android:layout_marginBottom="206dp"
         android:background="@drawable/bg_hint"
+        android:ellipsize="end"
         android:gravity="center"
-        android:lineSpacingExtra="3dp"
+        android:maxLines="1"
         android:paddingStart="16dp"
         android:paddingTop="9dp"
         android:paddingEnd="16dp"
@@ -213,6 +193,29 @@
         android:layout_gravity="bottom|start"
         android:contentDescription="@string/camera_guide"
         android:visibility="gone" />
+
+    <!-- 滤镜条：默认收起，点顶部入口升起。展开时底部的快门、曝光、焦段一起淡下去 -->
+    <HorizontalScrollView
+        android:id="@+id/filterStrip"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="16dp"
+        android:background="@drawable/bg_filter_strip"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/filterRow"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp" />
+    </HorizontalScrollView>
 
     <TextView
         android:id="@+id/preparing"

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 滤镜条底板：比卡片底再透一点，压在取景画面上不显得糊 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#CC12100E" />
+    <corners android:radius="28dp" />
+</shape>
