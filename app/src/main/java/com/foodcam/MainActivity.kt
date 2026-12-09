@@ -14,7 +14,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.GridLayoutManager
 import com.foodcam.databinding.ActivityMainBinding
 import com.foodcam.ui.PhotoAdapter
-import java.io.File
 import java.util.concurrent.Executors
 
 /**
@@ -59,6 +58,9 @@ class MainActivity : AppCompatActivity() {
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
             )
         }
+
+        // 上次要是拍到一半进程被杀，cache 里会留一张几兆的孤儿图
+        io.execute { TempFiles.sweep(applicationContext) }
     }
 
     override fun onResume() {
@@ -80,7 +82,7 @@ class MainActivity : AppCompatActivity() {
                         binding.empty.visibility =
                             if (photos.isEmpty()) View.VISIBLE else View.GONE
                         binding.empty.text = getString(R.string.main_empty)
-                        binding.count.text = getString(R.string.main_count, photos.size)
+                        binding.count.text = getString(R.string.main_count, result.total)
                     }
                 }
 
@@ -102,7 +104,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun importAndEdit(uri: Uri) {
         io.execute {
-            val file = File(cacheDir, "import_${System.currentTimeMillis()}.jpg")
+            val file = TempFiles.newImport(this)
             val ok = try {
                 contentResolver.openInputStream(uri)?.use { input ->
                     file.outputStream().use { output -> input.copyTo(output) }
@@ -111,6 +113,7 @@ class MainActivity : AppCompatActivity() {
             } catch (t: Throwable) {
                 false
             }
+            if (!ok) TempFiles.delete(file)
 
             main.post {
                 if (ok) {

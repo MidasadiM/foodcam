@@ -16,4 +16,7 @@ class EditViewModel : ViewModel() {
     var rendered: Bitmap? = null
     var presetId: String? = null
     var strength: Float = -1f
+
+    /** 保存中。转屏重建后新页面要知道这件事，不然「保存」能再按一次。 */
+    var saving: Boolean = false
 }

@@ -1,6 +1,7 @@
 package com.foodcam
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -20,6 +21,7 @@ import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.Surface
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -47,7 +49,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.foodcam.databinding.ActivityCameraBinding
 import com.foodcam.ui.CompositionOverlay
-import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -104,6 +105,9 @@ class CameraActivity : AppCompatActivity() {
     private var imageCapture: ImageCapture? = null
     private var camera: Camera? = null
     private var preset: FoodPreset = FoodPreset.ALL.first()
+
+    /** 用户手调过的曝光档位。换镜头重绑时要照这个恢复，不能被默认值冲掉。 */
+    private var exposureIndex: Int? = null
 
     /** 滤镜条展开了没有。收起态只留顶部那一个入口胶囊。 */
     private var filtersExpanded = false
@@ -201,6 +205,9 @@ class CameraActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         applyLayout()
+        // 这页声明了 configChanges，转屏不重建 Activity，ImageCapture 也不会重绑；
+        // 不手动同步的话 targetRotation 会一直停在进页面时那个方向，转过去拍照片就横竖颠倒
+        syncTargetRotation()
     }
 
     // ---------- 布局 ----------
@@ -482,7 +489,18 @@ class CameraActivity : AppCompatActivity() {
         )
         for (view in views) {
             view.animate().alpha(alpha).setDuration(160).start()
-            view.isEnabled = enabled
+            // 容器自己的 isEnabled 管不住子 View，曝光条和焦段按钮得递归禁掉，
+            // 不然滤镜条只盖住它们下半截，露出来的那点还能按
+            setEnabledDeep(view, enabled)
+        }
+        // 恢复时按硬件实际支持情况重新算一遍曝光的可用状态，别把不支持的机器也点亮
+        if (enabled) bindExposure()
+    }
+
+    private fun setEnabledDeep(view: View, enabled: Boolean) {
+        view.isEnabled = enabled
+        if (view is android.view.ViewGroup) {
+            for (i in 0 until view.childCount) setEnabledDeep(view.getChildAt(i), enabled)
         }
     }
 
@@ -512,7 +530,9 @@ class CameraActivity : AppCompatActivity() {
             if (!fromUser) return
             val cam = camera ?: return
             val range = cam.cameraInfo.exposureState.exposureCompensationRange
-            cam.cameraControl.setExposureCompensationIndex(range.lower + progress)
+            val index = range.lower + progress
+            exposureIndex = index
+            cam.cameraControl.setExposureCompensationIndex(index)
         }
 
         override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
@@ -591,12 +611,19 @@ class CameraActivity : AppCompatActivity() {
         binding.exposureSeek.alpha = 1f
         binding.exposureSeek.max = range.upper - range.lower
 
-        // 默认降半档：食物高光（油光、汤面）最容易一片死白，先压一点留着
-        val defaultIndex = if (step > 0f) (-0.5f / step).roundToInt() else 0
-        val index = defaultIndex.coerceIn(range.lower, range.upper)
+        // 第一次绑默认降半档：食物高光（油光、汤面）最容易一片死白，先压一点留着。
+        // 之后是换镜头重绑，沿用手调过的档位——以前每次重绑都写回默认值，
+        // 你把亮度拉到 +1，点一下 2× 就弹回 -0.5 了
+        val index = (exposureIndex ?: defaultExposureIndex(step))
+            .coerceIn(range.lower, range.upper)
+        exposureIndex = index
         binding.exposureSeek.progress = index - range.lower
         cam.cameraControl.setExposureCompensationIndex(index)
     }
+
+    /** 默认降半档，换算成这颗镜头的档位数。 */
+    private fun defaultExposureIndex(step: Float): Int =
+        if (step > 0f) (-0.5f / step).roundToInt() else 0
 
     private fun setupZoomGesture() {
         scaleDetector = ScaleGestureDetector(
@@ -609,7 +636,9 @@ class CameraActivity : AppCompatActivity() {
                         .coerceIn(zoomState.minZoomRatio, zoomState.maxZoomRatio)
                     cam.cameraControl.setZoomRatio(next)
                     updateZoomChips()
-                    showZoom(next)
+                    // 报的是「看起来几倍」，不是 zoomRatio。切到长焦以后
+                    // zoomRatio 从 1 起算，直接显示会变成「1.0×」
+                    showZoom(next * (currentLensEquiv / baseEquiv))
                     return true
                 }
             }
@@ -639,7 +668,8 @@ class CameraActivity : AppCompatActivity() {
     }
 
     /** 点哪儿对哪儿，同时测光也跟着走，不然对焦准了亮度还是错的。 */
-    private fun focusAt(x: Float, y: Float) {        val cam = camera ?: return
+    private fun focusAt(x: Float, y: Float) {
+        val cam = camera ?: return
         val point = binding.cameraPreview.meteringPointFactory.createPoint(x, y)
         val action = FocusMeteringAction
             .Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
@@ -700,7 +730,11 @@ class CameraActivity : AppCompatActivity() {
         zoomChips.clear()
 
         for (step in zoomSteps) {
-            if (pickLensFor(step) == null) continue
+            // 折到这个档位要多少数字变焦。只有 2× 数码变焦的机器上，
+            // 3× 档点了会被 clamp 回 2×、档位还高亮不上，不如不显示
+            val lens = pickLensFor(step) ?: continue
+            val needed = (baseEquiv * step / lens.equiv).coerceAtLeast(1f)
+            if (needed > state.maxZoomRatio + 0.05f) continue
 
             val chip = TextView(this).apply {
                 text = getString(R.string.camera_zoom_step, step.toInt())
@@ -710,9 +744,11 @@ class CameraActivity : AppCompatActivity() {
                 tag = step
                 setOnClickListener { setZoomStep(step) }
                 setOnLongClickListener {
+                    // 长按报一下这台机器实际有几颗后摄。基准是实测出来的主摄，
+                    // 以前这里写死 26mm，主摄不是 26 的机器读数是错的
                     toast(
                         lenses.joinToString("  ") {
-                            getString(R.string.camera_zoom, it.equiv / 26f)
+                            getString(R.string.camera_zoom, it.equiv / baseEquiv)
                         }
                     )
                     true
@@ -791,15 +827,45 @@ class CameraActivity : AppCompatActivity() {
                 )
                 imageCapture = capture
                 binding.preparing.visibility = View.GONE
+                syncTargetRotation()
                 bindExposure()
                 buildZoomChips()
             } catch (t: Throwable) {
+                // 起不来就把「准备中」收掉：一直挂着这行字，用户以为还在转圈
+                binding.preparing.visibility = View.GONE
                 toast(getString(R.string.camera_failed, t.message ?: ""))
             }
         }, ContextCompat.getMainExecutor(this))
     }
 
-    /** 把所有后摄列出来，换算成 35mm 等效焦距（全画幅对角线 43.27mm）。 */
+    /**
+     * 当前的显示方向，写进 ImageCapture 的 targetRotation 用。
+     * Activity.getDisplay() 是 API 30 才有的，29 只能在 windowManager 上拿。
+     */
+    @Suppress("DEPRECATION")
+    private fun displayRotation(): Int {
+        val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.rotation
+        } else {
+            windowManager.defaultDisplay.rotation
+        }
+        return rotation ?: Surface.ROTATION_0
+    }
+
+    /** ImageCapture 的 targetRotation 决定成片 EXIF 的方向，转屏后要跟着改。 */
+    private fun syncTargetRotation() {
+        val capture = imageCapture ?: return
+        val rotation = displayRotation()
+        if (capture.targetRotation != rotation) capture.targetRotation = rotation
+    }
+
+    /**
+     * 把所有后摄列出来，换算成 35mm 等效焦距（全画幅对角线 43.27mm）。
+     *
+     * 用的是 Camera2 互操作接口——它被标成实验性的，但读镜头焦距只此一条路，
+     * CameraX 自己的 CameraInfo 不暴露物理尺寸。相机枚举失败也只是少几个档位，不影响拍照。
+     */
+    @SuppressLint("UnsafeOptInUsageError")
     private fun collectBackLenses(provider: ProcessCameraProvider): List<PhysicalLens> =
         provider.availableCameraInfos.mapNotNull { info ->
             val c2 = Camera2CameraInfo.from(info)
@@ -901,8 +967,14 @@ class CameraActivity : AppCompatActivity() {
     }
 
     private fun shoot() {
-        val capture = imageCapture ?: return
-        val file = File(cacheDir, "shot_${System.currentTimeMillis()}.jpg")
+        val capture = imageCapture
+        if (capture == null) {
+            // 相机还没绑上（首次进页面、或者启动失败）。以前这里是静默 return，
+            // 按下去一点反应都没有，以为卡死了
+            toast(getString(R.string.camera_not_ready))
+            return
+        }
+        val file = TempFiles.newShot(this)
         val options = ImageCapture.OutputFileOptions.Builder(file).build()
 
         binding.shutter.isEnabled = false
@@ -922,6 +994,8 @@ class CameraActivity : AppCompatActivity() {
 
                 override fun onError(exception: ImageCaptureException) {
                     binding.shutter.isEnabled = true
+                    // 没拍成的话 cache 里可能留了半个文件
+                    TempFiles.delete(file)
                     toast(getString(R.string.camera_failed, exception.message ?: ""))
                 }
             }

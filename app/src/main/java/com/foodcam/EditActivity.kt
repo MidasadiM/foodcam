@@ -48,16 +48,29 @@ class EditActivity : AppCompatActivity() {
     private val presetAdapter = PresetAdapter { pick(it) }
 
     private var original: Bitmap? = null
+
+    @Volatile
     private var rendered: Bitmap? = null
 
-    private var preset: FoodPreset = FoodPreset.ALL.first()
-    private var strength: Float = 0.7f
+    /** 调色页自己的两块画布，轮着画。拖强度滑杆时不再每帧新建一张 5MB 的位图。 */
+    private val buffers = ArrayList<Bitmap>(2)
+
+    /** 手指按着看原图的时候，后到的渲染结果不能往上盖。 */
+    @Volatile
+    private var holding = false
+
+    /** 保存中。这时候退出别掐线程，让它写完。 */
+    @Volatile
+    private var saving = false
 
     @Volatile
     private var rendering = false
 
     @Volatile
     private var dirty = false
+
+    private var preset: FoodPreset = FoodPreset.ALL.first()
+    private var strength: Float = 0.7f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -119,6 +132,13 @@ class EditActivity : AppCompatActivity() {
         } else {
             loadPreview(path)
         }
+
+        // 保存被打断就白拍了，转屏重建的一瞬间也不能让「保存」再按一次
+        if (vm.saving) {
+            saving = true
+            binding.save.isEnabled = false
+            binding.save.text = getString(R.string.edit_saving)
+        }
     }
 
     override fun onStop() {
@@ -129,11 +149,18 @@ class EditActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         // 真正退出才丢图；转屏重建留着，不然又要重新解码
-        if (!isChangingConfigurations) {
+        val leaving = !isChangingConfigurations
+        if (leaving) {
             vm.original = null
             vm.rendered = null
         }
-        io.shutdownNow()
+        // 保存正在跑就只是关掉入口，别 interrupt：compress 被打断的话
+        // ImageStore 会把刚写了一半的条目删掉，那 1–2 秒里退出等于白拍一张
+        if (saving) io.shutdown() else io.shutdownNow()
+        // 临时文件用到这一刻。保存还在跑就先留着，等它写完了自己删
+        if (leaving && !saving) {
+            TempFiles.delete(TempFiles.owned(this, intent.getStringExtra(EXTRA_PATH)))
+        }
         super.onDestroy()
     }
 
@@ -167,7 +194,9 @@ class EditActivity : AppCompatActivity() {
 
     private fun renderLoop() {
         val source = original
-        if (source == null || !dirty) {
+        // 页面已经退出、线程池关了就不再往下排。以前这里会接着 execute，
+        // 抛 RejectedExecutionException 直接把 App 崩掉
+        if (source == null || !dirty || io.isShutdown) {
             rendering = false
             return
         }
@@ -176,14 +205,40 @@ class EditActivity : AppCompatActivity() {
 
         val adjust = ColorPipeline.blend(preset.adjust, strength)
         io.execute {
-            val out = ColorPipeline.apply(source, adjust)
+            val out = ColorPipeline.apply(source, adjust, nextBuffer(source.width, source.height))
             main.post {
                 rendered = out
                 vm.rendered = out
-                binding.preview.setImageBitmap(out)
+                // 按着看原图的时候别翻，松手那一刻自然会换成新的
+                if (!holding) binding.preview.setImageBitmap(out)
                 renderLoop()
             }
         }
+    }
+
+    /**
+     * 找一块能复用的画布。
+     *
+     * 两块轮着用：一块在屏幕上显示，另一块正好可以往里画。
+     * 绝不能返回正在显示的、或者原图本身——前者会画花正在看的画，后者直接把原图毁了。
+     */
+    private fun nextBuffer(width: Int, height: Int): Bitmap {
+        val shown = rendered
+        val reusable = buffers.firstOrNull {
+            it !== shown && it !== original && !it.isRecycled &&
+                it.width == width && it.height == height
+        }
+        if (reusable != null) return reusable
+
+        val created = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val victim = buffers.indexOfFirst { it !== shown && it !== original }
+        if (victim >= 0) {
+            buffers[victim].recycle()
+            buffers[victim] = created
+        } else {
+            buffers.add(created)
+        }
+        return created
     }
 
     /** 按住看原图，松手回滤镜。 */
@@ -192,11 +247,13 @@ class EditActivity : AppCompatActivity() {
             val imageView = view as ImageView
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    holding = true
                     imageView.setImageBitmap(original)
                     true
                 }
 
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    holding = false
                     imageView.setImageBitmap(rendered ?: original)
                     true
                 }
@@ -231,6 +288,9 @@ class EditActivity : AppCompatActivity() {
 
     private fun save() {
         val path = intent.getStringExtra(EXTRA_PATH) ?: return
+        if (saving) return
+        saving = true
+        vm.saving = true
         binding.save.isEnabled = false
         binding.save.text = getString(R.string.edit_saving)
 
@@ -241,32 +301,44 @@ class EditActivity : AppCompatActivity() {
         io.execute {
             val full = decode(path, SAVE_MAX)
             if (full == null) {
-                main.post {
-                    binding.save.isEnabled = true
-                    binding.save.text = getString(R.string.edit_save)
-                    toast(getString(R.string.edit_save_failed))
-                }
+                main.post { saveFailed() }
                 return@execute
             }
 
             val out = ColorPipeline.apply(full, adjust)
+            full.recycle()
             val uri = ImageStore.saveJpeg(
-                this,
+                applicationContext,
                 out,
                 "shiguang_${System.currentTimeMillis()}.jpg"
             )
+            out.recycle()
 
             main.post {
+                saving = false
+                vm.saving = false
+                // 保存那 1–2 秒里用户可能已经退出去了，那就只把临时文件收掉
+                if (isDestroyed) {
+                    TempFiles.delete(TempFiles.owned(this, path))
+                    return@post
+                }
                 if (uri != null) {
                     toast(getString(R.string.edit_saved))
                     finish()
                 } else {
-                    binding.save.isEnabled = true
-                    binding.save.text = getString(R.string.edit_save)
-                    toast(getString(R.string.edit_save_failed))
+                    saveFailed()
                 }
             }
         }
+    }
+
+    private fun saveFailed() {
+        saving = false
+        vm.saving = false
+        if (isDestroyed) return
+        binding.save.isEnabled = true
+        binding.save.text = getString(R.string.edit_save)
+        toast(getString(R.string.edit_save_failed))
     }
 
     // ---------- 图片解码 ----------
@@ -287,29 +359,50 @@ class EditActivity : AppCompatActivity() {
             BitmapFactory.Options().apply { inSampleSize = sample }
         ) ?: return null
 
+        // 中间那几张用完就放：导入的大图转一下方向，峰值能多出一整张 4:3 的位图
         val oriented = applyExif(decoded, path)
+        if (oriented !== decoded) decoded.recycle()
+
         val scale = maxSize.toFloat() / max(oriented.width, oriented.height)
         if (scale >= 1f) return oriented
 
-        return Bitmap.createScaledBitmap(
+        val scaled = Bitmap.createScaledBitmap(
             oriented,
             (oriented.width * scale).toInt().coerceAtLeast(1),
             (oriented.height * scale).toInt().coerceAtLeast(1),
             true
         )
+        if (scaled !== oriented) oriented.recycle()
+        return scaled
     }
 
-    /** 相机的 JPEG 用 EXIF 记方向，像素本身没转，这里补上。 */
+    /**
+     * 相机的 JPEG 用 EXIF 记方向，像素本身没转，这里补上。
+     *
+     * 八种都得管，不能只认 90/180/270：相机直出基本只有 6 和 8，
+     * 但从照片选择器导入的图，镜像和转置这两种（2/4/5/7）会倒过来或者翻面。
+     */
     private fun applyExif(bitmap: Bitmap, path: String): Bitmap {
         return try {
             val orientation = ExifInterface(path)
                 .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
             val matrix = Matrix()
             when (orientation) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    matrix.setRotate(90f)
+                    matrix.postScale(-1f, 1f)
+                }
+
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+                ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    matrix.setRotate(-90f)
+                    matrix.postScale(-1f, 1f)
+                }
+
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(-90f)
                 else -> return bitmap
             }
             Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)

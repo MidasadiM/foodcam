@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.PorterDuff
 import android.graphics.RadialGradient
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
@@ -96,6 +97,10 @@ object ColorPipeline {
     /**
      * 旧的 4x5 矩阵，只留给没有 RuntimeShader 的机器（API 31–32）兜底。
      * 它做不出高光压制，预览会比成片亮一点，这是硬件能力造成的不对称。
+     *
+     * 顺序必须跟 CPU / AGSL 一样：色温 → 对比 → 饱和。
+     * 这里以前是饱和在前、对比在后，跟成片正好反着——饱和和对比不可交换，
+     * 31–32 的机器上预览的浓淡和偏色都跟成片对不上。
      */
     fun matrixOf(adjust: Adjust): ColorMatrix {
         val result = ColorMatrix()
@@ -107,11 +112,7 @@ object ColorPipeline {
         step.setScale(1f + warm * WARM_GAIN, 1f - tint * TINT_GAIN, 1f - warm * WARM_GAIN, 1f)
         result.postConcat(step)
 
-        // 2. 饱和度
-        step.setSaturation(adjust.saturation.coerceIn(0f, 2f))
-        result.postConcat(step)
-
-        // 3. 对比度：绕中灰缩放。
+        // 2. 对比度：绕中灰缩放。
         // ColorMatrix 没有 postTranslate，平移那一列要直接改数组：
         // 4x5 矩阵的第 5 列（下标 4 / 9 / 14 / 19）就是 RGB 的偏移量。
         val c = adjust.contrast.coerceIn(0.5f, 1.5f)
@@ -122,6 +123,10 @@ object ColorPipeline {
         array[9] = shift
         array[14] = shift
         step.set(array)
+        result.postConcat(step)
+
+        // 3. 饱和度：往亮度混合
+        step.setSaturation(adjust.saturation.coerceIn(0f, 2f))
         result.postConcat(step)
 
         return result
@@ -196,9 +201,25 @@ object ColorPipeline {
 
     // ---------- 成片（CPU） ----------
 
-    /** 应用到新 Bitmap，原图不动。 */
-    fun apply(source: Bitmap, adjust: Adjust): Bitmap {
-        val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    /**
+     * 应用到新 Bitmap，原图不动。
+     *
+     * [into] 给一块大小正好一样的空位的话就画进去，不用再分配。
+     * 调色页拖强度滑杆每帧都要一张 5MB 的图，不复用的话 GC 会一直抖。
+     * 传进来的位图不能是 source 自己。
+     */
+    fun apply(source: Bitmap, adjust: Adjust, into: Bitmap? = null): Bitmap {
+        val reuse = into != null && into !== source && !into.isRecycled &&
+            into.width == source.width && into.height == source.height
+
+        val out = if (reuse) {
+            // 复用的位图里还留着上一帧，先清干净，免得半透明的地方叠着两次
+            Canvas(into!!).drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            into
+        } else {
+            Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        }
+
         if (!isActive(adjust)) {
             Canvas(out).drawBitmap(source, 0f, 0f, null)
         } else {
