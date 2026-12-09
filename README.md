@@ -2,7 +2,7 @@
 
 拍完照立刻调成"能看"的食物照片。开 App 先看自己拍过的，再决定拍不拍。
 
-**下载**：[最新安装包](https://github.com/MidasadiM/foodcam/releases/latest)（debug 包，装的时候系统会拦一下，选「仍要安装」）
+**下载**：[最新安装包](https://github.com/MidasadiM/foodcam/releases/latest/download/app-debug.apk)（debug 包，装的时候系统会拦一下，选「仍要安装」）。这个链接永远指向最新一版，不用管 tag。
 
 **想帮忙测？** 看 [TESTING.md](TESTING.md)，那里面只列模拟器验不出来的东西。
 
