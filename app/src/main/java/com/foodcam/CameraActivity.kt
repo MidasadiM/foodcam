@@ -362,15 +362,24 @@ class CameraActivity : AppCompatActivity() {
         binding.filterEntry.setLineSpacing(dp(if (landscape) 2 else 0).toFloat(), 1f)
         applyChipLabel()
 
-        // 2. 提示词：竖屏居中在底部上方 206dp；横屏贴到引导图右下角
+        // 2. 提示词：竖屏居中在底部上方 206dp；横屏放到引导图正下方（同左边缘）
         val hintLp = binding.hint.layoutParams as FrameLayout.LayoutParams
+        val guideLp = binding.guide.layoutParams as FrameLayout.LayoutParams
         if (landscape) {
+            // 引导图从 36dp 抬到 186dp 给提示词腾地方：提示词转 90° 后是一根
+            // 竖长条，半高约等于它自己的宽度（限到 150dp），站不下就会顶到引导图上沿
+            guideLp.bottomMargin = bars.bottom + dp(186)
+            binding.guide.layoutParams = guideLp
+
             hintLp.gravity = Gravity.BOTTOM or Gravity.START
-            hintLp.leftMargin = guideLeftMargin() + dp(88) + dp(8)
+            hintLp.leftMargin = guideLeftMargin()
             hintLp.rightMargin = 0
-            hintLp.bottomMargin = bars.bottom + dp(40)
-            binding.hint.maxWidth = dp(220)
+            hintLp.bottomMargin = bars.bottom + dp(44)
+            binding.hint.maxWidth = dp(150)
         } else {
+            guideLp.bottomMargin = bars.bottom + dp(36)
+            binding.guide.layoutParams = guideLp
+
             hintLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             hintLp.leftMargin = dp(24)
             hintLp.rightMargin = dp(24)
@@ -639,7 +648,7 @@ class CameraActivity : AppCompatActivity() {
      * Activity.getSystemService() 会抛 IllegalStateException，直接崩在启动。
      */
     private val orientationListener by lazy {
-        object : OrientationEventListener(this, SensorManager.SENSOR_DELAY_NORMAL) {
+        object : OrientationEventListener(this, SensorManager.SENSOR_DELAY_UI) {
             override fun onOrientationChanged(orientation: Int) {
                 if (orientation == ORIENTATION_UNKNOWN) return
                 val rotation = when (orientation) {
