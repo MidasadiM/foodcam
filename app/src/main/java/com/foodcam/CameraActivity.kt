@@ -559,8 +559,12 @@ class CameraActivity : AppCompatActivity() {
      *   1. 四个角落控件的字要不要躺下（跟屏幕反着转）；
      *   2. 成片的 EXIF 方向。窗口锁竖屏以后 ImageCapture 的 targetRotation
      *      不会再自己更新，不手动同步的话横着拍出来是躺倒的。
+     *
+     * 用 by lazy：OrientationEventListener 的构造里要 getSystemService，
+     * 而字段初始化发生在 Activity 的构造阶段（onCreate 之前），那时候
+     * Activity.getSystemService() 会抛 IllegalStateException，直接崩在启动。
      */
-    private val orientationListener =
+    private val orientationListener by lazy {
         object : OrientationEventListener(this, SensorManager.SENSOR_DELAY_NORMAL) {
             override fun onOrientationChanged(orientation: Int) {
                 if (orientation == ORIENTATION_UNKNOWN) return
@@ -583,6 +587,7 @@ class CameraActivity : AppCompatActivity() {
                 setCornerGlyphs(glyph)
             }
         }
+    }
 
     /**
      * 俯角：手机竖直拿着是 0°，镜头朝下是 90°。
