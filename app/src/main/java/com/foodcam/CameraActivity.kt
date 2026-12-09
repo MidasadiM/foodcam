@@ -374,27 +374,33 @@ class CameraActivity : AppCompatActivity() {
         if (landscape) {
             // 引导图抬到 210dp（可调 200–240），给提示词腾出下方空间
             guideLp.bottomMargin = bars.bottom + dp(210)
+            // 引导图往右挪 56dp：让它的水平中心落在提示词那根竖条的中心上。
+            // 56 = 提示词定宽的一半(100) - 引导图半宽(44)。
+            // 不挪的话竖条会偏到引导图右边，看着就不在"正下方"。
+            guideLp.leftMargin = guideLeftMargin() + dp(56)
             binding.guide.layoutParams = guideLp
 
             hintLp.gravity = Gravity.BOTTOM or Gravity.START
-            // 与引导图左边缘对齐（可改成居中：leftMargin = guideLeftMargin() - dp(31)）
             hintLp.leftMargin = guideLeftMargin()
             hintLp.rightMargin = 0
             // 88dp = 让竖长条正好落在 5..205dp：屏幕底边留 5、引导图下沿 210 也留 5
             hintLp.bottomMargin = bars.bottom + dp(88)
-            // 200dp 是「转完不高又不截字」的折中值（可调 180–220，调大要同步抬引导图）
+            // 定宽 200dp：宽了转完更高会更早顶到引导图，窄了字要截断（可调 180–220）
+            hintLp.width = dp(200)
             binding.hint.maxWidth = dp(200)
             // 横屏缩到 12sp + 左右 padding 收到 10dp，整句才塞得进 200dp 不省略
             binding.hint.textSize = 12f
             binding.hint.setPadding(dp(10), dp(9), dp(10), dp(9))
         } else {
             guideLp.bottomMargin = bars.bottom + dp(36)
+            guideLp.leftMargin = guideLeftMargin()
             binding.guide.layoutParams = guideLp
 
             hintLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             hintLp.leftMargin = dp(24)
             hintLp.rightMargin = dp(24)
             hintLp.bottomMargin = bars.bottom + dp(206)
+            hintLp.width = FrameLayout.LayoutParams.WRAP_CONTENT
             binding.hint.maxWidth = dp(320)
             binding.hint.textSize = 13f
             binding.hint.setPadding(dp(16), dp(9), dp(16), dp(9))
