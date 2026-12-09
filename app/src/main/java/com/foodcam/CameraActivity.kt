@@ -121,6 +121,20 @@ class CameraActivity : AppCompatActivity() {
     /** 滤镜面板展开了没有。收起态只留顶部那一个入口胶囊。 */
     private var filtersExpanded = false
 
+    /** 横屏只转不挪的那四个角落控件：滤镜入口、俯角、构图、变焦倍数。 */
+    private val cornerViews by lazy {
+        listOf(binding.filterEntry, binding.levelBadge, binding.composeButton, binding.zoomBadge)
+    }
+
+    /** 已经挂过 pivot 跟随监听的控件，别重复挂。 */
+    private val pivotHooked = mutableSetOf<View>()
+
+    /** 竖屏时顶部那一行的 padding（left/top/right/bottom），横屏照抄这份坐标。 */
+    private var portraitTopPadding: IntArray? = null
+
+    /** 竖屏时 zoomBadge 的上边距，横屏照抄。-1 表示还没量过。 */
+    private var portraitZoomTop = -1
+
     /** 展开时拦返回键，先收起再说。 */
     private val collapseOnBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -240,12 +254,12 @@ class CameraActivity : AppCompatActivity() {
     private fun applyLayout() {
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-        binding.topBar.setPadding(
-            dp(16) + bars.left,
-            bars.top + dp(6),
-            dp(16) + bars.right,
-            dp(4)
-        )
+        // 转了 90° 的入口胶囊比原来高一截（宽高对调），而这一行的行高还是按没转的时候
+        // 算的，默认 clipChildren 会把探出去的上半截切掉。只放开这一层的裁剪就够了：
+        // 上面只剩 root，它是整屏，胶囊转完仍落在屏内，再往上没有别的容器。
+        binding.topBar.clipChildren = false
+        binding.topBar.clipToPadding = false
+
         val hintLp = binding.hint.layoutParams as FrameLayout.LayoutParams
         val expLp = binding.exposureRow.layoutParams as FrameLayout.LayoutParams
         val shutterLp = binding.shutter.layoutParams as FrameLayout.LayoutParams
@@ -256,10 +270,13 @@ class CameraActivity : AppCompatActivity() {
         val panelLp = binding.filterPanel.layoutParams as FrameLayout.LayoutParams
         val listLp = binding.filterList.layoutParams as LinearLayout.LayoutParams
 
-        zoomLp.topMargin = bars.top + dp(34)
-
         if (landscape) {
-            // 横屏：所有控件贴边，中间整块留给取景。
+            // 角落那四个不挪位置，只把自身转 90°：横屏拿在手里时字是正的，
+            // 位置又跟竖屏一模一样，转来转去不跳
+            applyTopBarMetrics(portrait = false, zoomLp)
+            rotateCorners(90f)
+
+            // 横屏：底部那排全部贴边，中间整块留给取景。
             // 底边从下往上：曝光(18) → 焦段(62) → 提示(102)，快门独占右下角。
             hintLp.gravity = Gravity.BOTTOM or Gravity.START
             hintLp.topMargin = 0
@@ -308,6 +325,9 @@ class CameraActivity : AppCompatActivity() {
                     LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false)
             }
         } else {
+            applyTopBarMetrics(portrait = true, zoomLp)
+            rotateCorners(0f)
+
             // 竖屏：提示、焦段、曝光、快门从下往上排
             hintLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             hintLp.topMargin = 0
@@ -367,6 +387,60 @@ class CameraActivity : AppCompatActivity() {
         binding.filterList.layoutParams = listLp
         binding.filterPanel.layoutParams = panelLp
         applyPanelOffset()
+    }
+
+    /**
+     * 顶部那一行的坐标。
+     *
+     * 横屏时这四个角落控件只转不改位置，所以横屏也必须沿用竖屏算出来的那套边距：
+     * 直接拿横屏的 insets 算（左右可能是导航栏、上边可能变矮）坐标就跟着变了，
+     * 转来转去会跳。所以竖屏时把算好的值记下来，横屏照抄。
+     * 冷启动直接就是横屏时没有竖屏的值可抄，先用当前 insets 兜一次。
+     */
+    private fun applyTopBarMetrics(portrait: Boolean, zoomLp: FrameLayout.LayoutParams) {
+        val fresh = intArrayOf(dp(16) + bars.left, bars.top + dp(6), dp(16) + bars.right, dp(4))
+        val freshZoomTop = bars.top + dp(34)
+        if (portrait) {
+            portraitTopPadding = fresh
+            portraitZoomTop = freshZoomTop
+        }
+        val pad = portraitTopPadding ?: fresh
+        binding.topBar.setPadding(pad[0], pad[1], pad[2], pad[3])
+        zoomLp.topMargin = if (portraitZoomTop >= 0) portraitZoomTop else freshZoomTop
+    }
+
+    /**
+     * 四个角落控件原地转 [degrees]，位置和宽高都不动。
+     *
+     * rotation 是绘制期的变换，不参与测量和布局，所以 LayoutParams 一点不用碰，
+     * 中心点也不会挪。pivot 显式钉在正中心（按约束，不用默认值）。
+     */
+    private fun rotateCorners(degrees: Float) {
+        for (view in cornerViews) {
+            view.rotation = degrees
+            pinPivotToCenter(view)
+        }
+    }
+
+    /**
+     * 把 pivot 钉在这块 View 的正中心。
+     *
+     * 一旦显式设过 pivot，View 就不再自动跟着尺寸取中心了（默认行为是"没设过就用中心"）。
+     * 这几个控件的宽高会变——比如切滤镜时入口胶囊上的名字长短不一样——所以挂一个
+     * layout 监听，每次排完版重新钉一次，免得转轴跟着跑偏。
+     */
+    private fun pinPivotToCenter(view: View) {
+        if (view.width > 0 && view.height > 0) {
+            view.pivotX = view.width / 2f
+            view.pivotY = view.height / 2f
+        }
+        if (!pivotHooked.add(view)) return
+        view.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            if (v.width > 0 && v.height > 0) {
+                v.pivotX = v.width / 2f
+                v.pivotY = v.height / 2f
+            }
+        }
     }
 
     /** 面板收起时该停在哪：竖屏在屏幕下沿外面，横屏在左侧外面。转屏后要重新摆一次。 */
