@@ -121,14 +121,6 @@ class CameraActivity : AppCompatActivity() {
     /** 滤镜面板展开了没有。收起态只留顶部那一个入口胶囊。 */
     private var filtersExpanded = false
 
-    /** 横屏只转不挪的那四个角落控件：滤镜入口、俯角、构图、变焦倍数。 */
-    private val cornerViews by lazy {
-        listOf(binding.filterEntry, binding.levelBadge, binding.composeButton, binding.zoomBadge)
-    }
-
-    /** 已经挂过 pivot 跟随监听的控件，别重复挂。 */
-    private val pivotHooked = mutableSetOf<View>()
-
     /** 竖屏时顶部那一行的 padding（left/top/right/bottom），横屏照抄这份坐标。 */
     private var portraitTopPadding: IntArray? = null
 
@@ -274,7 +266,9 @@ class CameraActivity : AppCompatActivity() {
             // 角落那四个不挪位置，只把自身转 90°：横屏拿在手里时字是正的，
             // 位置又跟竖屏一模一样，转来转去不跳
             applyTopBarMetrics(portrait = false, zoomLp)
-            rotateCorners(90f)
+            setCornerGlyphs(landscape = true)
+            applyChipLabel()
+            updateLevelBadge()
 
             // 横屏：底部那排全部贴边，中间整块留给取景。
             // 底边从下往上：曝光(18) → 焦段(62) → 提示(102)，快门独占右下角。
@@ -326,7 +320,9 @@ class CameraActivity : AppCompatActivity() {
             }
         } else {
             applyTopBarMetrics(portrait = true, zoomLp)
-            rotateCorners(0f)
+            setCornerGlyphs(landscape = false)
+            applyChipLabel()
+            updateLevelBadge()
 
             // 竖屏：提示、焦段、曝光、快门从下往上排
             hintLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
@@ -392,55 +388,36 @@ class CameraActivity : AppCompatActivity() {
     /**
      * 顶部那一行的坐标。
      *
-     * 横屏时这四个角落控件只转不改位置，所以横屏也必须沿用竖屏算出来的那套边距：
-     * 直接拿横屏的 insets 算（左右可能是导航栏、上边可能变矮）坐标就跟着变了，
-     * 转来转去会跳。所以竖屏时把算好的值记下来，横屏照抄。
-     * 冷启动直接就是横屏时没有竖屏的值可抄，先用当前 insets 兜一次。
+     * 横屏时这四个角落控件只转字、不改位置，所以横屏必须沿用竖屏那套边距：
+     * 直接拿横屏的 insets 算，左右会混进导航栏和挖孔挤出来的边（实测偏了 40dp），
+     * 整行就往里挪了。竖屏时把算好的值记下来，横屏照抄。
      */
     private fun applyTopBarMetrics(portrait: Boolean, zoomLp: FrameLayout.LayoutParams) {
-        val fresh = intArrayOf(dp(16) + bars.left, bars.top + dp(6), dp(16) + bars.right, dp(4))
-        val freshZoomTop = bars.top + dp(34)
         if (portrait) {
-            portraitTopPadding = fresh
-            portraitZoomTop = freshZoomTop
+            portraitTopPadding = intArrayOf(
+                dp(16) + bars.left, bars.top + dp(6), dp(16) + bars.right, dp(4)
+            )
+            portraitZoomTop = bars.top + dp(34)
         }
-        val pad = portraitTopPadding ?: fresh
+        // 冷启动直接就是横屏、还没跑过竖屏时没有值可抄：左右只留 16dp。
+        // 这里绝不能回退到横屏的 bars.left/right —— 那正是坐标偏移的来源
+        val pad = portraitTopPadding ?: intArrayOf(dp(16), bars.top + dp(6), dp(16), dp(4))
         binding.topBar.setPadding(pad[0], pad[1], pad[2], pad[3])
-        zoomLp.topMargin = if (portraitZoomTop >= 0) portraitZoomTop else freshZoomTop
+        zoomLp.topMargin = if (portraitZoomTop >= 0) portraitZoomTop else bars.top + dp(34)
     }
 
     /**
-     * 四个角落控件原地转 [degrees]，位置和宽高都不动。
+     * 四个角落控件横屏时"字侧躺"，框不动。
      *
-     * rotation 是绘制期的变换，不参与测量和布局，所以 LayoutParams 一点不用碰，
-     * 中心点也不会挪。pivot 显式钉在正中心（按约束，不用默认值）。
+     * 不能直接转 View：那会把 chip_bg 背景一起转，96×36 的胶囊变成 36×96 的竖条，
+     * 挂在左上方挡取景。RotatingLabel 只在 onDraw 里转画布，背景照旧横着。
      */
-    private fun rotateCorners(degrees: Float) {
-        for (view in cornerViews) {
-            view.rotation = degrees
-            pinPivotToCenter(view)
-        }
-    }
-
-    /**
-     * 把 pivot 钉在这块 View 的正中心。
-     *
-     * 一旦显式设过 pivot，View 就不再自动跟着尺寸取中心了（默认行为是"没设过就用中心"）。
-     * 这几个控件的宽高会变——比如切滤镜时入口胶囊上的名字长短不一样——所以挂一个
-     * layout 监听，每次排完版重新钉一次，免得转轴跟着跑偏。
-     */
-    private fun pinPivotToCenter(view: View) {
-        if (view.width > 0 && view.height > 0) {
-            view.pivotX = view.width / 2f
-            view.pivotY = view.height / 2f
-        }
-        if (!pivotHooked.add(view)) return
-        view.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            if (v.width > 0 && v.height > 0) {
-                v.pivotX = v.width / 2f
-                v.pivotY = v.height / 2f
-            }
-        }
+    private fun setCornerGlyphs(landscape: Boolean) {
+        val degrees = if (landscape) 90f else 0f
+        binding.filterEntry.glyphRotation = degrees
+        binding.levelBadge.glyphRotation = degrees
+        binding.composeButton.glyphRotation = degrees
+        binding.zoomBadge.glyphRotation = degrees
     }
 
     /** 面板收起时该停在哪：竖屏在屏幕下沿外面，横屏在左侧外面。转屏后要重新摆一次。 */
@@ -478,8 +455,20 @@ class CameraActivity : AppCompatActivity() {
 
     private fun updateChipStates() {
         filterAdapter.select(preset.id)
-        binding.filterEntry.text = getString(R.string.camera_filter_entry, preset.label)
+        applyChipLabel()
     }
+
+    /** 只刷新入口胶囊上的字。转屏时单独调，免得在布局过程中去 notify 列表。 */
+    private fun applyChipLabel() {
+        // 横屏字是躺着的，"滤镜 · 酱色"转过来有 60dp 高，比胶囊高出一大截，
+        // 只留滤镜名（两个字），躺下来才装得进 36dp
+        binding.filterEntry.text =
+            if (isLandscape()) preset.label
+            else getString(R.string.camera_filter_entry, preset.label)
+    }
+
+    private fun isLandscape(): Boolean =
+        resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     private fun selectPreset(picked: FoodPreset) {
         preset = picked
@@ -701,8 +690,9 @@ class CameraActivity : AppCompatActivity() {
         val hit = target >= 0 && abs(currentTilt - target) <= 5.0
 
         binding.levelBadge.visibility = View.VISIBLE
+        // 横屏字躺着，"90° 正好"太长装不下，只留度数，靠颜色表示到位
         binding.levelBadge.text =
-            if (hit) getString(R.string.camera_level_hit, lastTilt)
+            if (hit && !isLandscape()) getString(R.string.camera_level_hit, lastTilt)
             else getString(R.string.camera_level, lastTilt)
         binding.levelBadge.setTextColor(
             ContextCompat.getColor(
