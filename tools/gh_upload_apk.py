@@ -10,7 +10,9 @@
 import json
 import os
 import ssl
+import subprocess
 import sys
+import time
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -72,6 +74,34 @@ def main():
         timeout=600,
     )
     print("已上传 %s  %.1f MB" % (info["name"], info["size"] / 1024 / 1024))
+
+    # Release 页面顶部写的是"发布于"那天，换资产不会改它，看的人容易以为没更新。
+    # 所以每次上传都把时间和对应提交写进描述，打开页面第一眼就能看到。
+    stamp = time.strftime("%Y-%m-%d %H:%M")
+    head = ""
+    try:
+        head = subprocess.check_output(
+            ["git", "-C", ROOT, "rev-parse", "--short", "HEAD"],
+            stderr=subprocess.DEVNULL,
+        ).decode().strip()
+    except Exception:
+        pass
+
+    lines = ["**最后更新：%s**" % stamp]
+    if head:
+        lines.append("对应提交 `%s`" % head)
+    lines += [
+        "",
+        "debug 包，装的时候系统会拦一下，选「仍要安装」。",
+        "本地构建产物同名，取最新那个就行。",
+    ]
+    call(
+        "https://api.github.com/repos/%s/releases/%d" % (REPO, rel_id),
+        method="PATCH",
+        data=json.dumps({"body": "\n".join(lines)}).encode(),
+        ctype="application/json",
+    )
+    print("描述已更新：%s" % stamp)
     print(info["browser_download_url"])
     return 0
 
