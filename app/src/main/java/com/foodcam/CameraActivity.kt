@@ -339,7 +339,7 @@ class CameraActivity : AppCompatActivity() {
      *
      * 位置基准仍然是竖屏那套（窗口锁竖屏，不重排），这里只改三样：
      *   1. 滤镜入口胶囊加高、拆两行；
-     *   2. 提示词跟着引导图走（用户看到的"正下方"）；
+     *   2. 引导图 + 提示词组成「快门下方」的说明块（横过来时镜像到快门那一侧）；
      *   3. 焦段那行允许子控件转出边界。
      * 转回竖屏时全部还原。
      */
@@ -362,48 +362,36 @@ class CameraActivity : AppCompatActivity() {
         binding.filterEntry.setLineSpacing(dp(if (landscape) 2 else 0).toFloat(), 1f)
         applyChipLabel()
 
-        // 2. 提示词：竖屏居中在底部上方 206dp；横屏落到引导图正下方——注意是「用户看到的那个下」
+        // 2. 引导图 + 提示词：竖屏各回原位（37/36、居中 206）；横屏组成一块「快门正下方」的说明块
         //
         //    手机横过去时窗口不转，用户眼里这整块界面是转过来的：
-        //      · 提示词框的 y（上下）→ 屏幕上的左右
-        //      · 提示词框的 x（左右）→ 屏幕上的上下
-        //    所以两条要求要换到框坐标系里算：
-        //      ① 跟引导图横向居中对齐  →  框的 y 中心 == 引导图的 y 中心
-        //      ② 落在引导图下方        →  整根条待在引导图左侧或右侧（哪边看手机往哪边转）
-        //    具体：
-        //      ① bottomMargin + h/2 = 引导图 bottomMargin + 44   →  bottomMargin = 引导图 + 27
-        //      ② leftMargin + w/2 = 引导图左边(或右边) ∓ (6 + h/2)  →  见下面 hintCx
-        //    h = 34（转完就是那根条的厚度）、w = 200（那根条的长度）、缝 6dp。
-        //    改 w / h 就得重算这两个式子。
+        //      · 控件的 y（上下）→ 屏幕上的左右
+        //      · 控件的 x（左右）→ 屏幕上的上下
+        //    快门在竖屏坐标里是 x 141–219、底边 36，所以「快门下面一行」在竖屏坐标里
+        //    就是 x 再往下加：引导图 x 37–125（贴着快门左边），提示词条 x 再往外一条。
+        //    手机反着转 180° 时整块镜像到另一侧，用户看到的还是"快门下面"。
         val hintLp = binding.hint.layoutParams as FrameLayout.LayoutParams
         val guideLp = binding.guide.layoutParams as FrameLayout.LayoutParams
         if (landscape) {
-            // 引导图位置完全不动：左 93dp（37 + 56）、底 210dp。
-            // 56 是 v0.1.17 加的，留着正好给提示词腾出左边 93dp 的空位。
-            guideLp.bottomMargin = bars.bottom + dp(210)
-            guideLp.leftMargin = guideLeftMargin() + dp(56)
-            binding.guide.layoutParams = guideLp
-
-            val hintH = dp(34)
+            val flipped = degrees == 270f
+            val screenWidth = resources.displayMetrics.widthPixels
             val hintW = dp(200)
-            // 8 而不是 6：条子右端再让开 2dp，免得太贴曝光条（曝光条 x 612–648，
-            // 条子的 x 到头是 610，刚好不碰）
-            val gap = dp(8)
+            val hintH = dp(30)
+            val edge = dp(3)   // 条子离屏幕底边（翻转时顶边）留 3dp，两端不切
+
+            // 引导图：贴底 36（跟快门同一条底线）、左边 37，正好落在快门那一条的下方
+            guideLp.bottomMargin = bars.bottom + dp(36)
+            guideLp.leftMargin = if (flipped) screenWidth - guideLp.width - dp(37) else dp(37)
+            binding.guide.layoutParams = guideLp
 
             hintLp.gravity = Gravity.BOTTOM or Gravity.START
             hintLp.rightMargin = 0
             hintLp.width = hintW
             hintLp.height = hintH
-            // ① y 中心对齐：27 = 引导图半宽 44 - 条厚一半 17
-            hintLp.bottomMargin = guideLp.bottomMargin + dp(27)
-            // ② 手机逆时针转（ROTATION_90 → 90°）时，用户看到的"下"在框的 -x 方向；
-            //    顺时针转（270°）时反过来。两边都按 6dp 缝贴住引导图。
-            val belowIsLeft = degrees == 90f
-            val hintCx = if (belowIsLeft) {
-                guideLp.leftMargin - gap - hintH / 2
-            } else {
-                guideLp.leftMargin + dp(88) + gap + hintH / 2
-            }
+            // 条子的长轴跟引导图同一条线：两者 y 中心差 = w/2 - h/2 = 85
+            hintLp.bottomMargin = guideLp.bottomMargin + (hintW - hintH) / 2
+            // 条子贴在引导图外侧，缝 4dp（引导图 37 让出 37，条 30 厚，正好剩 4）
+            val hintCx = if (flipped) screenWidth - edge - hintH / 2 else edge + hintH / 2
             hintLp.leftMargin = hintCx - hintW / 2
             binding.hint.maxWidth = hintW
             // 12sp + 左右 10dp：最长那句「手机放平，0°，背景干净才清爽」正好塞进 200dp 不省略
