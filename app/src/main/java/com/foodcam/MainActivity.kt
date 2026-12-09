@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.GridLayoutManager
 import com.foodcam.databinding.ActivityMainBinding
 import com.foodcam.ui.PhotoAdapter
+import java.io.File
 import java.util.concurrent.Executors
 
 /**
@@ -58,9 +59,6 @@ class MainActivity : AppCompatActivity() {
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
             )
         }
-
-        // 上次要是拍到一半进程被杀，cache 里会留一张几兆的孤儿图
-        io.execute { TempFiles.sweep(applicationContext) }
     }
 
     override fun onResume() {
@@ -73,6 +71,7 @@ class MainActivity : AppCompatActivity() {
             when (val result = PhotoRepository.load(this)) {
                 is PhotoRepository.Result.Ok -> {
                     val photos = result.photos
+                    val total = result.total
                     main.post {
                         // 内容没变就别再 diff 一遍。从相机页回来会重新 onResume，
                         // 每次都提交一遍列表会让整格重新走一次绑定。
@@ -82,7 +81,7 @@ class MainActivity : AppCompatActivity() {
                         binding.empty.visibility =
                             if (photos.isEmpty()) View.VISIBLE else View.GONE
                         binding.empty.text = getString(R.string.main_empty)
-                        binding.count.text = getString(R.string.main_count, result.total)
+                        binding.count.text = getString(R.string.main_count, total)
                     }
                 }
 
@@ -104,7 +103,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun importAndEdit(uri: Uri) {
         io.execute {
-            val file = TempFiles.newImport(this)
+            val file = File(cacheDir, "import_${System.currentTimeMillis()}.jpg")
             val ok = try {
                 contentResolver.openInputStream(uri)?.use { input ->
                     file.outputStream().use { output -> input.copyTo(output) }
@@ -113,7 +112,6 @@ class MainActivity : AppCompatActivity() {
             } catch (t: Throwable) {
                 false
             }
-            if (!ok) TempFiles.delete(file)
 
             main.post {
                 if (ok) {
