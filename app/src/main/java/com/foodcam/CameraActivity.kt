@@ -247,7 +247,7 @@ class CameraActivity : AppCompatActivity() {
      *
      * 拍摄页锁了竖屏（清单里 screenOrientation="portrait"）：手机横过去时窗口不转，
      * 只有取景画面跟着手机转，界面一个像素都不挪——系统相机就是这么做的。
-     * 四个角落控件按手机朝向把"字"转 90°，见 setUiGlyphs。
+     * 四个角落控件按手机朝向把"字"转 90°，见 setUiRotation。
      */
     private fun applyLayout() {
         // 字躺下以后会比这一行高，默认 clipChildren 会把探出去的部分切掉
@@ -333,20 +333,24 @@ class CameraActivity : AppCompatActivity() {
     }
 
     /**
-     * 界面上所有"带字的东西"把字转 [degrees] 度，框和位置都不动。
+     * 界面上所有东西整体转 [degrees] 度：胶囊背景、文字、滑块一起转，位置一律不动。
      *
-     * 不能直接转 View：那会把 chip_bg 背景一起转，96×36 的胶囊变成 36×96 的竖条。
-     * RotatingLabel 只在 onDraw 里转画布，背景照旧横着。
-     * 跟着手机横过来以后，整个界面的位置一点不挪，只有字侧躺——跟系统相机一个做法。
+     * 只转文字的话，横的胶囊装不下竖的字，会露到背景外面去（上一版就是这样）。
+     * 所以这里转整个 View，背景跟着一起走，文字永远在框里。
+     * pivot 用默认的正中心，View 自己会跟着尺寸取中心，不用管。
      */
-    private fun setUiGlyphs(degrees: Float) {
-        binding.filterEntry.glyphRotation = degrees
-        binding.levelBadge.glyphRotation = degrees
-        binding.composeButton.glyphRotation = degrees
-        binding.zoomBadge.glyphRotation = degrees
-        binding.hint.glyphRotation = degrees
-        // 焦段按钮是运行时建的，重建时也要按当前朝向转
-        for (chip in zoomChips) chip.glyphRotation = degrees
+    private fun setUiRotation(degrees: Float) {
+        val targets = listOf(
+            binding.filterEntry,
+            binding.levelBadge,
+            binding.composeButton,
+            binding.zoomBadge,
+            binding.hint,
+            binding.zoomRow,
+            binding.exposureRow,
+            binding.guide
+        )
+        for (view in targets) view.rotation = degrees
     }
 
     /** 面板收起时该停在哪：屏幕下沿外面。 */
@@ -589,7 +593,7 @@ class CameraActivity : AppCompatActivity() {
                 }
                 if (glyph == glyphRotation) return
                 glyphRotation = glyph
-                setUiGlyphs(glyph)
+                setUiRotation(glyph)
             }
         }
     }

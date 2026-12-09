@@ -38,7 +38,7 @@
             android:name=".CameraActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|screenLayout"
-            android:screenOrientation="portrait" />
+            android:screenOrientation="sensor" />
 
         <activity
             android:name=".EditActivity"
