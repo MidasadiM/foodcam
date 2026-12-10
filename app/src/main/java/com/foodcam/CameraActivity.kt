@@ -126,6 +126,12 @@ class CameraActivity : AppCompatActivity() {
     @Volatile
     private var glyphRotation = 0f
 
+    /** 上一次判定的屏幕方向（Surface.ROTATION_*），分界线死区靠它维持原判。 */
+    private var lastRotation = Surface.ROTATION_0
+
+    /** 姿态监听开了没有：onCreate 先开一次，onResume 再调不重复注册。 */
+    private var orientationOn = false
+
     /** 展开时拦返回键，先收起再说。 */
     private val collapseOnBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -191,6 +197,13 @@ class CameraActivity : AppCompatActivity() {
         sensorManager = getSystemService(SensorManager::class.java)
         rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
 
+        // 姿态越早开越好：onResume 比 onCreate 晚一步，相机一启动主线程就忙，
+        // 那会儿才注册的话，刚打开时头几次转屏要等半天才动。
+        enableOrientation()
+        // 横屏那套布局启动时从没量过，第一次转过去要现算文字/重新排版，会卡一下。
+        // 趁第一帧还没画先跑一遍再摆回去，用户看不见，但 measure 和排版都热了。
+        main.post { warmUpRotationLayout() }
+
         val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
         if (granted) {
@@ -205,12 +218,15 @@ class CameraActivity : AppCompatActivity() {
         rotationSensor?.let {
             sensorManager.registerListener(levelListener, it, SensorManager.SENSOR_DELAY_UI)
         }
-        if (orientationListener.canDetectOrientation()) orientationListener.enable()
+        enableOrientation()
     }
 
     override fun onPause() {
         sensorManager.unregisterListener(levelListener)
-        orientationListener.disable()
+        if (orientationOn) {
+            orientationListener.disable()
+            orientationOn = false
+        }
         super.onPause()
     }
 
@@ -218,6 +234,29 @@ class CameraActivity : AppCompatActivity() {
         main.removeCallbacks(hideZoom)
         main.removeCallbacks(hideFocus)
         super.onDestroy()
+    }
+
+    /** 姿态监听只开一次：onCreate 先开、onResume 兜底，重复调用不会重复注册。 */
+    private fun enableOrientation() {
+        if (orientationOn) return
+        if (!orientationListener.canDetectOrientation()) return
+        orientationListener.enable()
+        orientationOn = true
+    }
+
+    /**
+     * 先把横屏那套布局跑一遍，再立刻摆回现状。
+     *
+     * 两次调用在同一个消息里完成，中间不出帧，所以用户看不到任何变化；
+     * 但文字测量、控件整体转 90°、胶囊换高这些冷路径都走过了。
+     * 不做这一步的话，刚打开时第一次转屏要当场把整棵树量一遍，会明显卡一下，
+     * 之后就快了——这正是"刚打开那会儿迟钝"的来源。
+     */
+    private fun warmUpRotationLayout() {
+        if (isFinishing || isDestroyed) return
+        val keep = glyphRotation
+        applyOrientation(if (keep == 0f) 90f else 0f)
+        applyOrientation(keep)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -674,15 +713,13 @@ class CameraActivity : AppCompatActivity() {
      * Activity.getSystemService() 会抛 IllegalStateException，直接崩在启动。
      */
     private val orientationListener by lazy {
-        object : OrientationEventListener(this, SensorManager.SENSOR_DELAY_UI) {
+        object : OrientationEventListener(this, SensorManager.SENSOR_DELAY_GAME) {
             override fun onOrientationChanged(orientation: Int) {
                 if (orientation == ORIENTATION_UNKNOWN) return
-                val rotation = when (orientation) {
-                    in 45..134 -> Surface.ROTATION_270
-                    in 135..224 -> Surface.ROTATION_180
-                    in 225..314 -> Surface.ROTATION_90
-                    else -> Surface.ROTATION_0
-                }
+                // 分界线两侧留死区，举在 45° 附近不会来回跳（见 ScreenRotation）
+                val rotation = ScreenRotation.rotationFor(orientation, lastRotation)
+                if (rotation == lastRotation) return
+                lastRotation = rotation
                 imageCapture?.let { if (it.targetRotation != rotation) it.targetRotation = rotation }
 
                 // 字跟屏幕反着倒：手机逆时针转 90°（ROTATION_90），字就顺时针躺 90°
