@@ -11,8 +11,8 @@ android {
         applicationId = "com.foodcam"
         minSdk = 29
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 21
+        versionName = "0.1.21"
     }
 
     buildFeatures {

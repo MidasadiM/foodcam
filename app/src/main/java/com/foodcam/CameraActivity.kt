@@ -611,7 +611,7 @@ class CameraActivity : AppCompatActivity() {
         binding.filterEntry.isSelected = expand
         collapseOnBack.isEnabled = expand
 
-        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val landscape = glyphRotation != 0f
 
         if (expand) {
             binding.filterScrim.visibility = View.VISIBLE
