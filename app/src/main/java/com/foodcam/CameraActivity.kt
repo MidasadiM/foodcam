@@ -555,8 +555,8 @@ class CameraActivity : AppCompatActivity() {
      * 实时预览：把调色交给 GPU，公式和 ColorPipeline.apply 的 CPU 版逐条对应，
      * 不然预览和成片会一浓一淡。
      *
-     * API 33+ 走 AGSL（RuntimeShader），能做高光压制；
-     * 31–32 没有 RuntimeShader，退回矩阵——压不了高光，预览会比成片亮一点。
+     * API 33+ 走 AGSL（RuntimeShader），能做高光和阴影滚降；
+     * 31–32 没有 RuntimeShader，退回矩阵：tint 仍生效，但压不了高光、提不了阴影。
      * 暗角 GPU 做不出来，另盖一层 VignetteOverlay，两个加起来才是成片的样子。
      */
     private fun applyPreviewEffect() {

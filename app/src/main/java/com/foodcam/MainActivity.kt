@@ -59,8 +59,11 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // 上次要是拍到一半进程被杀，cache 里会留一张几兆的孤儿图
-        io.execute { TempFiles.sweep(applicationContext) }
+        // 上次要是拍到一半进程被杀，cache 和 MediaStore pending 记录都可能残留
+        io.execute {
+            TempFiles.sweep(applicationContext)
+            ImageStore.sweepStalePending(applicationContext)
+        }
     }
 
     override fun onResume() {
@@ -75,11 +78,9 @@ class MainActivity : AppCompatActivity() {
                     val photos = result.photos
                     val total = result.total
                     main.post {
-                        // 内容没变就别再 diff 一遍。从相机页回来会重新 onResume，
-                        // 每次都提交一遍列表会让整格重新走一次绑定。
-                        if (adapter.currentList != photos) {
-                            adapter.submitList(photos)
-                        }
+                        // 是否相同交给 DiffUtil：它按 URI 认同一张图，再比较照片内容；
+                        // List 引用每次都是新的，不能用来跳过提交。
+                        adapter.submitList(photos)
                         binding.empty.visibility =
                             if (photos.isEmpty()) View.VISIBLE else View.GONE
                         binding.empty.text = getString(R.string.main_empty)

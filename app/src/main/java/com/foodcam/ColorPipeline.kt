@@ -96,9 +96,11 @@ object ColorPipeline {
 
     /**
      * 旧的 4x5 矩阵，只留给没有 RuntimeShader 的机器（API 31–32）兜底。
-     * 它做不出高光压制，预览会比成片亮一点，这是硬件能力造成的不对称。
+     * 矩阵保留 warmth、tint、contrast、saturation；高光/阴影滚降是非线性的，
+     * 4x5 矩阵做不出来，预览会比成片亮一点，这是硬件能力造成的不对称。
+     * 暗角不在矩阵内，由预览层的 VignetteOverlay 单独叠加。
      *
-     * 顺序必须和 CPU / AGSL 一致：色温 → 对比 → 饱和。
+     * 顺序必须和 CPU / AGSL 一致：色温/tint → 对比 → 饱和。
      * 不用 ColorMatrix 的 postConcat，是因为它的合成方向依赖实现细节，
      * 这里自己乘 4x5 矩阵（隐式第 5 行是 0,0,0,1），顺序是确定的：
      * 右乘的那个矩阵先作用。

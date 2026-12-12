@@ -13,6 +13,27 @@ object ImageStore {
 
     private const val FOLDER = "Pictures/食光"
 
+    /**
+     * 删除上次进程被杀后残留的 pending 记录。
+     *
+     * 正常保存会把 IS_PENDING 改回 0；这里只清本目录、超过 [maxAgeMillis]
+     * 还没完成的记录，避免误删正在保存的图片。
+     */
+    fun sweepStalePending(context: Context, maxAgeMillis: Long = 15_000L) {
+        val cutoffSeconds = System.currentTimeMillis() / 1000 - maxAgeMillis / 1000
+        val selection = "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?" +
+            " AND ${MediaStore.Images.Media.IS_PENDING} = 1" +
+            " AND ${MediaStore.Images.Media.DATE_ADDED} < ?"
+        val args = arrayOf("$FOLDER%", cutoffSeconds.toString())
+        runCatching {
+            context.contentResolver.delete(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                selection,
+                args
+            )
+        }
+    }
+
     fun saveJpeg(context: Context, bitmap: Bitmap, displayName: String): Uri? {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
