@@ -914,7 +914,7 @@ class CameraActivity : AppCompatActivity() {
         applyAspect()
     }
 
-    /** 顶栏下箭头弹出的比例菜单。竖屏贴在下箭头下面，横屏居中弹——横着的时候顶栏是躺的，贴不住。 */
+    /** 顶栏下箭头弹出的比例菜单。竖屏贴在下箭头下面；横屏跟着整个界面一起转（见 orientedMenuPopup）。 */
     private fun showAspectMenu() {
         aspectMenu?.dismiss()
         val menu = layoutInflater.inflate(R.layout.view_aspect_menu, null)
@@ -934,25 +934,14 @@ class CameraActivity : AppCompatActivity() {
             row.setOnClickListener { pickAspect(value) }
         }
 
-        val popup = PopupWindow(
-            menu,
-            dp(200),
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            true
-        ).apply {
-            isOutsideTouchable = true
-            elevation = dp(8).toFloat()
-            setBackgroundDrawable(null)
-            setOnDismissListener { aspectMenu = null }
-        }
+        val popup = orientedMenuPopup(menu, dp(200))
+        popup.setOnDismissListener { aspectMenu = null }
         aspectMenu = popup
 
-        if (glyphRotation == 0f) {
-            val dx = (binding.aspectEntry.width - dp(200)) / 2
-            popup.showAsDropDown(binding.aspectEntry, dx, dp(6))
-        } else {
-            popup.showAtLocation(binding.root, Gravity.CENTER, 0, 0)
-        }
+        // 挂在比例胶囊下面，居中对齐。横屏时菜单元是转过来的、宽高互换过，
+        // 所以 dx 用 popup.width（旋转后的宽度）来算，视觉上仍然对准那颗胶囊。
+        val dx = (binding.aspectEntry.width - popup.width) / 2
+        popup.showAsDropDown(binding.aspectEntry, dx, dp(6))
     }
 
     // ---------- 闪光灯 ----------
@@ -983,21 +972,62 @@ class CameraActivity : AppCompatActivity() {
             row.setOnClickListener { pickFlash(mode) }
         }
 
-        val popup = PopupWindow(menu, dp(160), FrameLayout.LayoutParams.WRAP_CONTENT, true).apply {
+        val popup = orientedMenuPopup(menu, dp(160))
+        popup.setOnDismissListener { flashMenu = null }
+        flashMenu = popup
+
+        // 按钮贴着取景框底边，菜单得往上弹：抬升量 = 菜单自己的高度 + 间隙
+        val dx = (binding.flashButton.width - popup.width) / 2
+        popup.showAsDropDown(
+            binding.flashButton,
+            dx,
+            -binding.flashButton.height - popup.height - dp(6)
+        )
+    }
+
+    /**
+     * 菜单弹窗前统一过这一道：让菜单和整个界面同一个朝向。
+     *
+     * 窗口锁着竖屏，横屏时整块界面只是"画"成转过来的样子（见 setUiRotation），
+     * 而菜单是独立窗口，不跟着转就会横七竖八——上一版横屏点比例就是这个毛病。
+     *
+     * 做法：菜单装进一层 FrameLayout，窗口按菜单**旋转后**的外接矩形开（宽高互换），
+     * 菜单本身在原尺寸上绕自己中心转 [glyphRotation] 度，正好铺满这层容器，
+     * 既不会露在窗口外面被切，尺寸也和竖屏那套一模一样。
+     *
+     * @param naturalWidth 菜单在竖屏下的宽度（px）
+     * @return 尺寸和内容都定好的 PopupWindow，位置由调用方自己 showAsDropDown
+     */
+    private fun orientedMenuPopup(content: View, naturalWidth: Int): PopupWindow {
+        content.measure(
+            View.MeasureSpec.makeMeasureSpec(naturalWidth, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val w = content.measuredWidth
+        val h = content.measuredHeight
+        val deg = glyphRotation
+        content.rotation = deg
+
+        val box = FrameLayout(this)
+        box.addView(
+            content,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
+        )
+        val quarterTurn = deg == 90f || deg == 270f
+        return PopupWindow(
+            box,
+            if (quarterTurn) h else w,
+            if (quarterTurn) w else h,
+            true
+        ).apply {
             isOutsideTouchable = true
             elevation = dp(8).toFloat()
             setBackgroundDrawable(null)
-            setOnDismissListener { flashMenu = null }
         }
-        flashMenu = popup
-
-        // 按钮贴着取景框底边，菜单得往上弹（y 给负的菜单高度 + 按钮高度）
-        menu.measure(
-            View.MeasureSpec.makeMeasureSpec(dp(160), View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.UNSPECIFIED
-        )
-        val lift = menu.measuredHeight + dp(6)
-        popup.showAsDropDown(binding.flashButton, 0, -binding.flashButton.height - lift)
     }
 
     private fun pickFlash(mode: Int) {
