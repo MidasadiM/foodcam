@@ -34,6 +34,18 @@ class VignetteOverlay @JvmOverloads constructor(
             invalidate()
         }
 
+    /**
+     * 成片的「短边 / 长边」：4:3 是 0.75、16:9 是 0.5625、全屏跟着屏幕走。
+     * 跟取景框同一个数，两层的边才对得上。
+     */
+    var aspect: Float = 3f / 4f
+        set(value) {
+            val v = value.coerceIn(0.2f, 0.98f)
+            if (field == v) return
+            field = v
+            invalidate()
+        }
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(canvas: Canvas) {
@@ -42,8 +54,8 @@ class VignetteOverlay @JvmOverloads constructor(
 
         val alpha = (255f * strength.coerceIn(0f, 1f) * 0.8f).toInt().coerceIn(0, 255)
 
-        // 相机成片是 4:3；竖屏时在屏幕坐标里是 3:4
-        val photoAspect = if (height >= width) 3f / 4f else 4f / 3f
+        // 成片是竖图时宽高比 = 短边/长边，横图时正好倒过来
+        val photoAspect = if (height >= width) aspect else 1f / aspect
         val photoW: Float
         val photoH: Float
         if (width.toFloat() / height < photoAspect) {

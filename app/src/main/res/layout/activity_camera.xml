@@ -30,17 +30,23 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- 顶部一行：滤镜入口 + 俯角 + 构图。padding 由代码按状态栏高度补 -->
-    <LinearLayout
+    <!-- 顶部一行：滤镜入口 + 比例 + 俯角 + 构图。padding 由代码按状态栏高度补。
+         比例按钮要压在正中间，所以这一行套个 FrameLayout：里面那排还是原来的
+         LinearLayout，比例按钮单独居中叠上去。 -->
+    <FrameLayout
         android:id="@+id/topBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
         android:paddingStart="16dp"
         android:paddingEnd="16dp"
         android:paddingBottom="6dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
         <com.foodcam.ui.RotatingLabel
             android:id="@+id/filterEntry"
@@ -90,6 +96,24 @@
             android:textColor="@color/text_primary"
             android:textSize="13sp" />
     </LinearLayout>
+
+        <!-- 比例入口：只有一个下箭头，点了弹 4:3 / 16:9 / 全屏 -->
+        <FrameLayout
+            android:id="@+id/aspectEntry"
+            android:layout_width="44dp"
+            android:layout_height="36dp"
+            android:layout_gravity="center_horizontal|top"
+            android:background="@drawable/chip_bg"
+            android:contentDescription="@string/camera_aspect_entry">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="center"
+                android:contentDescription="@string/camera_aspect_entry"
+                android:src="@drawable/ic_chevron_down" />
+        </FrameLayout>
+    </FrameLayout>
 
     <!-- 当前的变焦倍数，只在捏合时冒出来 -->
     <com.foodcam.ui.RotatingLabel

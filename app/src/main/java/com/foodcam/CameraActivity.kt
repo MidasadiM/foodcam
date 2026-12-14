@@ -26,6 +26,7 @@ import android.view.Surface
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -110,6 +111,10 @@ class CameraActivity : AppCompatActivity() {
     private var camera: Camera? = null
     private var preset: FoodPreset = FoodPreset.ALL.first()
 
+    /** 拍照比例：影响取景框形状、暗角范围，以及成片裁多少。 */
+    private var aspect: CaptureAspect = CaptureAspect.FOUR_THREE
+    private var aspectMenu: PopupWindow? = null
+
     /** 滤镜面板里的选项：竖屏 4 列网格、横屏单列竖排，同一份数据。 */
     private val filterAdapter = FilterMenuAdapter { selectPreset(it) }
 
@@ -177,6 +182,7 @@ class CameraActivity : AppCompatActivity() {
 
         prefs = Prefs(this)
         preset = FoodPreset.byId(prefs.presetId)
+        aspect = CaptureAspect.byId(prefs.aspectId)
 
         // RenderEffect 只对 TextureView 生效，SurfaceView 不行
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -192,6 +198,8 @@ class CameraActivity : AppCompatActivity() {
         binding.shutter.setOnClickListener { shoot() }
         binding.exposureSeek.setOnSeekBarChangeListener(exposureListener)
         binding.composeButton.setOnClickListener { cycleCompose() }
+        binding.aspectEntry.setOnClickListener { showAspectMenu() }
+        applyAspect()
         setupZoomGesture()
 
         sensorManager = getSystemService(SensorManager::class.java)
@@ -222,6 +230,8 @@ class CameraActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        // 弹窗是独立窗口，页面走了要收掉，不然会飘在别的页面上
+        aspectMenu?.dismiss()
         sensorManager.unregisterListener(levelListener)
         if (orientationOn) {
             orientationListener.disable()
@@ -384,6 +394,14 @@ class CameraActivity : AppCompatActivity() {
      */
     private fun applyOrientation(degrees: Float) {
         val landscape = degrees != 0f
+        // 转屏时比例菜单的位置就废了，先收掉，让用户自己再点
+        aspectMenu?.dismiss()
+
+        // 比例按钮永远在顶栏正中间；横屏那排胶囊加高到 64dp，得跟着改成竖直居中
+        val aspectLp = binding.aspectEntry.layoutParams as FrameLayout.LayoutParams
+        aspectLp.gravity = Gravity.CENTER_HORIZONTAL or
+            (if (landscape) Gravity.CENTER_VERTICAL else Gravity.TOP)
+        binding.aspectEntry.layoutParams = aspectLp
 
         // 1. 滤镜入口：竖屏一行"滤镜 · 酱色"，横屏两行，胶囊加高
         val entryLp = binding.filterEntry.layoutParams as LinearLayout.LayoutParams
@@ -475,6 +493,7 @@ class CameraActivity : AppCompatActivity() {
         // 亮度条按需求不转：它横屏下保持水平
         val targets = listOf(
             binding.filterEntry,
+            binding.aspectEntry,
             binding.levelBadge,
             binding.composeButton,
             binding.zoomBadge,
@@ -684,6 +703,70 @@ class CameraActivity : AppCompatActivity() {
             )
         )
         updateLevelBadge()
+    }
+
+    // ---------- 拍照比例 ----------
+
+    /** 把当前比例同步给取景框和暗角层。这两层原来都写死 4:3，不跟着变的话换了比例看不出来。 */
+    private fun applyAspect() {
+        val shortOverLong = aspect.shortOverLong(
+            resources.displayMetrics.widthPixels,
+            resources.displayMetrics.heightPixels
+        )
+        binding.composeOverlay.aspect = shortOverLong
+        binding.vignetteOverlay.aspect = shortOverLong
+        binding.aspectEntry.contentDescription = getString(
+            R.string.camera_aspect_entry
+        ) + " · " + getString(aspect.labelRes)
+    }
+
+    private fun pickAspect(picked: CaptureAspect) {
+        aspectMenu?.dismiss()
+        if (picked == aspect) return
+        aspect = picked
+        prefs.aspectId = picked.id
+        applyAspect()
+    }
+
+    /** 顶栏下箭头弹出的比例菜单。竖屏贴在下箭头下面，横屏居中弹——横着的时候顶栏是躺的，贴不住。 */
+    private fun showAspectMenu() {
+        aspectMenu?.dismiss()
+        val menu = layoutInflater.inflate(R.layout.view_aspect_menu, null)
+        val rows = listOf(
+            CaptureAspect.FOUR_THREE to menu.findViewById<RotatingLabel>(R.id.aspectRow43),
+            CaptureAspect.SIXTEEN_NINE to menu.findViewById<RotatingLabel>(R.id.aspectRow169),
+            CaptureAspect.SCREEN to menu.findViewById<RotatingLabel>(R.id.aspectRowScreen)
+        )
+        for ((value, row) in rows) {
+            row.setText(value.labelRes)
+            row.setTextColor(
+                ContextCompat.getColor(
+                    this,
+                    if (value == aspect) R.color.brand else R.color.text_primary
+                )
+            )
+            row.setOnClickListener { pickAspect(value) }
+        }
+
+        val popup = PopupWindow(
+            menu,
+            dp(200),
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            true
+        ).apply {
+            isOutsideTouchable = true
+            elevation = dp(8).toFloat()
+            setBackgroundDrawable(null)
+            setOnDismissListener { aspectMenu = null }
+        }
+        aspectMenu = popup
+
+        if (glyphRotation == 0f) {
+            val dx = (binding.aspectEntry.width - dp(200)) / 2
+            popup.showAsDropDown(binding.aspectEntry, dx, dp(6))
+        } else {
+            popup.showAtLocation(binding.root, Gravity.CENTER, 0, 0)
+        }
     }
 
     // ---------- 曝光 / 变焦 ----------
@@ -1173,6 +1256,7 @@ class CameraActivity : AppCompatActivity() {
                         Intent(this@CameraActivity, EditActivity::class.java)
                             .putExtra(EditActivity.EXTRA_PATH, file.absolutePath)
                             .putExtra(EditActivity.EXTRA_PRESET, preset.id)
+                            .putExtra(EditActivity.EXTRA_ASPECT, aspect.id)
                     )
                     finish()
                 }

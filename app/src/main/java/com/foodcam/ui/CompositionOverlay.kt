@@ -56,6 +56,18 @@ class CompositionOverlay @JvmOverloads constructor(
             invalidate()
         }
 
+    /**
+     * 成片的「短边 / 长边」，0.75 = 4:3、0.5625 = 16:9、0.46 左右是全屏。
+     * 框的形状跟着它走，用户选的什么比例，框就是什么比例。
+     */
+    var aspect: Float = 3f / 4f
+        set(value) {
+            val v = value.coerceIn(0.2f, 0.98f)
+            if (abs(field - v) < 0.001f) return
+            field = v
+            invalidate()
+        }
+
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(1.2f)
@@ -81,7 +93,7 @@ class CompositionOverlay @JvmOverloads constructor(
         val portrait = h > w
         val short = min(w, h)
 
-        // 框按照片比例画（4:3），特写是正方形小框
+        // 框按照片比例画（用户选的 4:3 / 16:9 / 全屏），特写是正方形小框
         val frameW: Float
         val frameH: Float
         when {
@@ -91,19 +103,24 @@ class CompositionOverlay @JvmOverloads constructor(
             }
             portrait -> {
                 frameW = short * 0.78f
-                frameH = frameW * 4f / 3f
+                frameH = frameW / aspect
             }
             else -> {
                 frameH = short * 0.78f
-                frameW = frameH * 4f / 3f
+                frameW = frameH / aspect
             }
         }
 
+        // 比例特别竖（比如全屏在超长屏上）时框会伸出屏幕，等比缩回来看得见整圈
+        val fit = min(1f, min(w / frameW, h / frameH))
+        val fitW = frameW * fit
+        val fitH = frameH * fit
+
         val frame = RectF(
-            (w - frameW) / 2f,
-            (h - frameH) / 2f,
-            (w + frameW) / 2f,
-            (h + frameH) / 2f
+            (w - fitW) / 2f,
+            (h - fitH) / 2f,
+            (w + fitW) / 2f,
+            (h + fitH) / 2f
         )
 
         val hit = mode.targetTilt >= 0 && abs(tilt - mode.targetTilt) <= 5.0

@@ -33,6 +33,9 @@ class EditActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_PATH = "path"
         const val EXTRA_PRESET = "preset"
+
+        /** 拍摄时选的比例。相册导入的图不带这个 extra，就保持原样不裁。 */
+        const val EXTRA_ASPECT = "aspect"
         private const val PREVIEW_MAX = 1200
         private const val SAVE_MAX = 2048
     }
@@ -58,6 +61,9 @@ class EditActivity : AppCompatActivity() {
     private var preset: FoodPreset = FoodPreset.ALL.first()
     private var strength: Float = 0.7f
 
+    /** 拍摄时选的成片比例；null 表示不裁（相册导入的图走这条）。 */
+    private var aspect: CaptureAspect? = null
+
     @Volatile
     private var rendering = false
 
@@ -81,6 +87,8 @@ class EditActivity : AppCompatActivity() {
             vm.presetId ?: intent.getStringExtra(EXTRA_PRESET) ?: prefs.presetId
         )
         strength = if (vm.strength >= 0f) vm.strength else prefs.strength / 100f
+        // 拍摄页带了比例就按它裁；相册导入没带，保持原图
+        aspect = intent.getStringExtra(EXTRA_ASPECT)?.let { CaptureAspect.byId(it) }
         vm.presetId = preset.id
         vm.strength = strength
 
@@ -383,16 +391,26 @@ class EditActivity : AppCompatActivity() {
         val oriented = applyExif(decoded, path)
         if (oriented !== decoded) decoded.recycle()
 
-        val scale = maxSize.toFloat() / max(oriented.width, oriented.height)
-        if (scale >= 1f) return oriented
+        // 按拍摄时选的比例居中裁：预览和存盘都走这里，取景框看到什么就存什么
+        val cropped = aspect?.let {
+            oriented.cropToAspect(
+                it.shortOverLong(
+                    resources.displayMetrics.widthPixels,
+                    resources.displayMetrics.heightPixels
+                )
+            )
+        } ?: oriented
+
+        val scale = maxSize.toFloat() / max(cropped.width, cropped.height)
+        if (scale >= 1f) return cropped
 
         val scaled = Bitmap.createScaledBitmap(
-            oriented,
-            (oriented.width * scale).toInt().coerceAtLeast(1),
-            (oriented.height * scale).toInt().coerceAtLeast(1),
+            cropped,
+            (cropped.width * scale).toInt().coerceAtLeast(1),
+            (cropped.height * scale).toInt().coerceAtLeast(1),
             true
         )
-        if (scaled !== oriented) oriented.recycle()
+        if (scaled !== cropped) cropped.recycle()
         return scaled
     }
 

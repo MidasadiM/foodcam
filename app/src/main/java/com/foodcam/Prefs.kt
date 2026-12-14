@@ -1,8 +1,9 @@
 package com.foodcam
 
 import android.content.Context
+import android.graphics.Bitmap
 
-/** 记住上次选的预设和强度，下次打开就是这个样子。 */
+/** 记住上次选的预设、强度和拍照比例，下次打开就是这个样子。 */
 class Prefs(context: Context) {
 
     private val sp = context.getSharedPreferences("foodcam", Context.MODE_PRIVATE)
@@ -15,8 +16,28 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_PRESET, FoodPreset.ALL.first().id) ?: FoodPreset.ALL.first().id
         set(value) = sp.edit().putString(KEY_PRESET, value).apply()
 
+    /** 拍照比例，默认 4:3。 */
+    var aspectId: String
+        get() = sp.getString(KEY_ASPECT, CaptureAspect.FOUR_THREE.id) ?: CaptureAspect.FOUR_THREE.id
+        set(value) = sp.edit().putString(KEY_ASPECT, value).apply()
+
     private companion object {
         const val KEY_STRENGTH = "strength"
         const val KEY_PRESET = "preset"
+        const val KEY_ASPECT = "aspect"
     }
+}
+
+/**
+ * 把一张已经转正的位图按比例居中裁掉多余的部分。
+ *
+ * 拍摄页选的比例、调色页的预览、最后存盘的成片都走这一个函数，
+ * 三处的取景框才对得上——不然预览是 16:9、存下来还是 4:3。
+ */
+fun Bitmap.cropToAspect(shortOverLong: Float): Bitmap {
+    val r = AspectCrop.rect(width, height, shortOverLong)
+    if (r[0] == 0 && r[1] == 0 && r[2] == width && r[3] == height) return this
+    val cropped = Bitmap.createBitmap(this, r[0], r[1], r[2], r[3])
+    if (cropped !== this) recycle()
+    return cropped
 }
