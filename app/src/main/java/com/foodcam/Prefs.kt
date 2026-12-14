@@ -26,11 +26,17 @@ class Prefs(context: Context) {
         get() = sp.getInt(KEY_FLASH, 0).coerceIn(0, 2)
         set(value) = sp.edit().putInt(KEY_FLASH, value.coerceIn(0, 2)).apply()
 
+    /** 启动时自动查一次正式版，默认开。 */
+    var autoCheckUpdate: Boolean
+        get() = sp.getBoolean(KEY_AUTO_UPDATE, true)
+        set(value) = sp.edit().putBoolean(KEY_AUTO_UPDATE, value).apply()
+
     private companion object {
         const val KEY_STRENGTH = "strength"
         const val KEY_PRESET = "preset"
         const val KEY_ASPECT = "aspect"
         const val KEY_FLASH = "flash"
+        const val KEY_AUTO_UPDATE = "auto_update"
     }
 }
 

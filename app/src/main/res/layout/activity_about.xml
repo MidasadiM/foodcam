@@ -1,0 +1,455 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  关于页（长按主界面的「食光」进入）。
+  深色机身语言：纯黑底 + #121212 卡片 + 发丝边；黄色只给「当前值」。
+-->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/surface"
+    android:fillViewport="true"
+    android:scrollbars="none">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="20dp"
+        android:paddingTop="18dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="28dp">
+
+        <!-- 返回 + 标题 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/back"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="-8dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/about_back"
+                android:padding="8dp"
+                android:src="@drawable/ic_arrow_back" />
+
+            <TextView
+                style="@style/ScreenTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:text="@string/about_title" />
+        </LinearLayout>
+
+        <!-- 图标 + 名称 + 一行副题 -->
+        <ImageView
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="28dp"
+            android:background="@drawable/bg_icon_tile"
+            android:contentDescription="@string/app_name"
+            android:padding="6dp"
+            android:src="@mipmap/ic_launcher" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:text="@string/app_name"
+            android:textColor="@color/text_primary"
+            android:textSize="30sp"
+            android:fontFamily="sans-serif-light"
+            android:letterSpacing="0.08" />
+
+        <TextView
+            style="@style/EtchCN"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center"
+            android:text="@string/main_subtitle" />
+
+        <!-- 版本号 / 通道 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/versionChip"
+                style="@style/EtchValue"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:background="@drawable/chip_bg"
+                android:gravity="center"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/channelChip"
+                style="@style/EtchValue"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/chip_bg"
+                android:gravity="center"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- ABI 行 -->
+        <TextView
+            android:id="@+id/abiChip"
+            style="@style/EtchValue"
+            android:layout_width="wrap_content"
+            android:layout_height="26dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/chip_bg"
+            android:gravity="center"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:textColor="@color/text_tertiary"
+            android:textSize="10sp" />
+
+        <!-- 更新 -->
+        <TextView
+            style="@style/EtchCN"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="26dp"
+            android:layout_marginBottom="8dp"
+            android:layout_marginStart="2dp"
+            android:text="@string/about_section_update" />
+
+        <LinearLayout
+            android:id="@+id/updateRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingTop="14dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="14dp">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@string/about_update"
+                android:src="@drawable/ic_update" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/about_update"
+                    android:textColor="@color/text_primary"
+                    android:textSize="15sp" />
+
+                <TextView
+                    style="@style/Body"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="@string/about_update_sub"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="@string/about_update"
+                android:src="@drawable/ic_chevron_right" />
+        </LinearLayout>
+
+        <!-- 构建信息 -->
+        <TextView
+            style="@style/EtchCN"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:layout_marginBottom="8dp"
+            android:layout_marginStart="2dp"
+            android:text="@string/about_section_build" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingTop="16dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="6dp">
+
+            <TextView
+                style="@style/EtchCN"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/about_build_version" />
+
+            <TextView
+                android:id="@+id/buildVersion"
+                style="@style/EtchValue"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="14dp"
+                android:background="@color/divider" />
+
+            <TextView
+                style="@style/EtchCN"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="@string/about_build_uuid" />
+
+            <TextView
+                android:id="@+id/buildUuid"
+                style="@style/EtchValue"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingExtra="3dp"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="14dp"
+                android:background="@color/divider" />
+
+            <TextView
+                style="@style/EtchCN"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="@string/about_build_time" />
+
+            <TextView
+                android:id="@+id/buildTime"
+                style="@style/EtchValue"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="14dp"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/divider" />
+
+            <TextView
+                style="@style/EtchCN"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="@string/about_build_package" />
+
+            <TextView
+                android:id="@+id/buildPackage"
+                style="@style/EtchValue"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="14dp"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <!-- 项目链接 -->
+        <TextView
+            style="@style/EtchCN"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:layout_marginBottom="8dp"
+            android:layout_marginStart="2dp"
+            android:text="@string/about_section_project" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp">
+
+            <LinearLayout
+                android:id="@+id/rowSource"
+                style="@style/AboutRow">
+
+                <LinearLayout style="@style/AboutRowText">
+
+                    <TextView
+                        style="@style/AboutRowTitle"
+                        android:text="@string/about_source" />
+
+                    <TextView
+                        style="@style/AboutRowSub"
+                        android:text="@string/about_source_sub" />
+                </LinearLayout>
+
+                <ImageView
+                    style="@style/AboutRowChevron"
+                    android:contentDescription="@string/about_source" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:background="@color/divider" />
+
+            <LinearLayout
+                android:id="@+id/rowReleases"
+                style="@style/AboutRow">
+
+                <LinearLayout style="@style/AboutRowText">
+
+                    <TextView
+                        style="@style/AboutRowTitle"
+                        android:text="@string/about_releases" />
+
+                    <TextView
+                        style="@style/AboutRowSub"
+                        android:text="@string/about_releases_sub" />
+                </LinearLayout>
+
+                <ImageView
+                    style="@style/AboutRowChevron"
+                    android:contentDescription="@string/about_releases" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:background="@color/divider" />
+
+            <LinearLayout
+                android:id="@+id/rowIssues"
+                style="@style/AboutRow">
+
+                <LinearLayout style="@style/AboutRowText">
+
+                    <TextView
+                        style="@style/AboutRowTitle"
+                        android:text="@string/about_issues" />
+
+                    <TextView
+                        style="@style/AboutRowSub"
+                        android:text="@string/about_issues_sub" />
+                </LinearLayout>
+
+                <ImageView
+                    style="@style/AboutRowChevron"
+                    android:contentDescription="@string/about_issues" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:background="@color/divider" />
+
+            <LinearLayout
+                android:id="@+id/rowLicense"
+                style="@style/AboutRow">
+
+                <LinearLayout style="@style/AboutRowText">
+
+                    <TextView
+                        style="@style/AboutRowTitle"
+                        android:text="@string/about_license" />
+
+                    <TextView
+                        style="@style/AboutRowSub"
+                        android:text="@string/about_license_sub" />
+                </LinearLayout>
+
+                <ImageView
+                    style="@style/AboutRowChevron"
+                    android:contentDescription="@string/about_license" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:background="@color/divider" />
+
+            <LinearLayout
+                android:id="@+id/rowThirdParty"
+                style="@style/AboutRow">
+
+                <LinearLayout style="@style/AboutRowText">
+
+                    <TextView
+                        style="@style/AboutRowTitle"
+                        android:text="@string/about_third_party" />
+
+                    <TextView
+                        style="@style/AboutRowSub"
+                        android:text="@string/about_third_party_sub" />
+                </LinearLayout>
+
+                <ImageView
+                    style="@style/AboutRowChevron"
+                    android:contentDescription="@string/about_third_party" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            style="@style/Etch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:gravity="center"
+            android:text="@string/about_footer"
+            android:textColor="@color/text_tertiary" />
+
+        <TextView
+            style="@style/EtchCN"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:text="@string/about_copyright"
+            android:textColor="@color/text_tertiary" />
+    </LinearLayout>
+</ScrollView>

@@ -5,10 +5,13 @@
     <uses-feature android:name="android.hardware.camera" android:required="true" />
 
     <!--
-      不声明 INTERNET：调色全本地。
+      调色全本地，但「设置 → 关于 → 软件更新」要查 GitHub Releases 并下安装包，所以需要联网；
+      下载完从应用内直接拉起安装器，还要 REQUEST_INSTALL_PACKAGES 权限。
       也刻意不声明 READ_MEDIA_IMAGES：主界面只读本 App 自己写进
       Pictures/食光 的照片，读不到就显示空状态（见 PhotoRepository）。
     -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"
@@ -49,6 +52,28 @@
             android:name=".EditActivity"
             android:exported="false"
             android:screenOrientation="sensor" />
+
+        <!-- 关于页（长按主界面的「食光」进入）和软件更新页，都是竖屏深色，不开转屏 -->
+        <activity
+            android:name=".AboutActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".UpdateActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <!-- 更新包下载到 cache/update，装的时候靠它给安装器一个可读的 content:// -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

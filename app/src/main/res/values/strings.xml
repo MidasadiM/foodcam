@@ -4,7 +4,6 @@
 
     <!-- 主界面 -->
     <string name="main_subtitle">拍下来，才好吃</string>
-    <string name="main_etch_log">拍摄记录</string>
     <string name="main_count">已拍 %1$d 张</string>
     <string name="main_count_partial">已拍 %1$d 张 · 只列最近 %2$d 张</string>
     <string name="main_empty">还没有照片。\n点下面的相机，拍第一张。</string>
@@ -83,4 +82,60 @@
     <string name="flash_off">关闭</string>
     <string name="flash_auto">自动</string>
     <string name="flash_on">常亮</string>
+
+    <!-- 关于页（长按主界面的「食光」进） -->
+    <string name="about_title">关于</string>
+    <string name="about_back">返回</string>
+    <string name="about_version_chip">%1$s · %2$d</string>
+    <string name="about_channel_debug">Debug</string>
+    <string name="about_channel_release">正式版</string>
+    <string name="about_section_update">更新</string>
+    <string name="about_update">软件更新</string>
+    <string name="about_update_sub">检查新版本 · 正式版</string>
+    <string name="about_section_build">构建信息</string>
+    <string name="about_build_version">版本</string>
+    <string name="about_build_uuid">构建 UUID</string>
+    <string name="about_build_time">编译时间</string>
+    <string name="about_build_package">包名</string>
+    <string name="about_section_project">项目</string>
+    <string name="about_source">源代码</string>
+    <string name="about_source_sub">github.com/MidasadiM/foodcam</string>
+    <string name="about_releases">发布与更新日志</string>
+    <string name="about_releases_sub">所有正式版</string>
+    <string name="about_issues">问题反馈</string>
+    <string name="about_issues_sub">在 GitHub 提交问题或建议</string>
+    <string name="about_license">开源许可</string>
+    <string name="about_license_sub">MIT License</string>
+    <string name="about_third_party">第三方许可</string>
+    <string name="about_third_party_sub">应用使用的开源组件及其许可</string>
+    <string name="about_footer">食光 · MIT · Kotlin</string>
+    <string name="about_copyright">© 2026 FoodCam</string>
+    <string name="about_no_browser">没有能打开链接的应用</string>
+
+    <!-- 第三方组件清单（弹窗正文） -->
+    <string name="about_third_party_body">AndroidX Core / AppCompat / RecyclerView / Activity\nApache License 2.0\n\nKotlin 标准库\nApache License 2.0\n\nAndroid CameraX\nApache License 2.0\n\n本应用自身代码\nMIT License</string>
+
+    <!-- 软件更新页 -->
+    <string name="update_title">软件更新</string>
+    <string name="update_check_title">检查新版本</string>
+    <string name="update_current">当前 %1$s</string>
+    <string name="update_channel">正式版</string>
+    <string name="update_source_note">更新包来自 GitHub Releases，安装前会校验 SHA-256</string>
+    <string name="update_check">检查更新</string>
+    <string name="update_checking">正在检查…</string>
+    <string name="update_up_to_date">已是最新版本（%1$s）</string>
+    <string name="update_failed">检查失败：%1$s</string>
+    <string name="update_found">发现新版本 %1$s</string>
+    <string name="update_download">下载并安装</string>
+    <string name="update_downloading">下载中 %1$d%%</string>
+    <string name="update_verifying">校验中…</string>
+    <string name="update_download_failed">下载失败：%1$s</string>
+    <string name="update_hash_failed">安装包校验没通过，已丢弃</string>
+    <string name="update_install_failed">打不开安装程序，去系统设置里允许安装应用</string>
+    <string name="update_auto">自动检查更新</string>
+    <string name="update_auto_sub">启动时检查正式版并提醒；关闭后仍可随时手动检查</string>
+    <string name="update_auto_found">有新版本 %1$s</string>
+    <string name="update_auto_go">去更新</string>
+    <string name="update_auto_later">以后再说</string>
+    <string name="update_notes_label">更新说明</string>
 </resources>

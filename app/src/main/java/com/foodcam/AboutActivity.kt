@@ -1,0 +1,66 @@
+package com.foodcam
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import com.foodcam.databinding.ActivityAboutBinding
+
+/**
+ * 关于页：长按主界面的「食光」进来。
+ *
+ * 这里只有一个能走进去的动作——「软件更新」；其余都是跳浏览器的项目链接或一个组件清单弹窗。
+ * 所有版本/构建信息都取真值（BuildConfig + PackageManager），不写死。
+ */
+class AboutActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityAboutBinding
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityAboutBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        binding.back.setOnClickListener { finish() }
+
+        binding.versionChip.text =
+            getString(R.string.about_version_chip, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+        binding.channelChip.text =
+            getString(if (BuildConfig.DEBUG) R.string.about_channel_debug else R.string.about_channel_release)
+        binding.abiChip.text = Build.SUPPORTED_ABIS.joinToString(" · ")
+
+        binding.buildVersion.text = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+        binding.buildUuid.text = BuildConfig.BUILD_UUID
+        binding.buildTime.text = BuildConfig.BUILD_TIME
+        binding.buildPackage.text = packageName
+
+        binding.updateRow.setOnClickListener {
+            startActivity(Intent(this, UpdateActivity::class.java))
+        }
+        binding.rowSource.setOnClickListener { openLink(UpdateChecker.SOURCE_PAGE) }
+        binding.rowReleases.setOnClickListener { openLink(UpdateChecker.RELEASES_PAGE) }
+        binding.rowIssues.setOnClickListener { openLink(UpdateChecker.ISSUES_PAGE) }
+        binding.rowLicense.setOnClickListener { openLink(UpdateChecker.LICENSE_PAGE) }
+        binding.rowThirdParty.setOnClickListener { showThirdParty() }
+    }
+
+    private fun openLink(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (t: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.about_no_browser, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showThirdParty() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.about_third_party)
+            .setMessage(R.string.about_third_party_body)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只放行更新包这一个目录：cache/update 下的文件才能给安装器读到 -->
+<paths>
+    <cache-path name="update" path="update/" />
+</paths>

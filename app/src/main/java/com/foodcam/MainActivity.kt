@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.GridLayoutManager
 import com.foodcam.databinding.ActivityMainBinding
@@ -59,6 +60,14 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
+        // 长按「食光」进关于页（软件更新也在里面）
+        binding.appTitle.setOnLongClickListener {
+            startActivity(Intent(this, AboutActivity::class.java))
+            true
+        }
+
+        if (Prefs(this).autoCheckUpdate) maybePromptUpdate()
+
         // 上次要是拍到一半进程被杀，cache 和 MediaStore pending 记录都可能残留
         io.execute {
             TempFiles.sweep(applicationContext)
@@ -69,6 +78,28 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refresh()
+    }
+
+    /**
+     * 启动时静默查一次正式版，有新版本才弹一句「去更新」。
+     * 查不到（没网、被限流）就当没这回事，不打扰人——相机 App 一进门就报错最烦。
+     */
+    private fun maybePromptUpdate() {
+        io.execute {
+            val release = runCatching { UpdateChecker.latest() }.getOrNull() ?: return@execute
+            if (!UpdateChecker.isNewer(release.version, BuildConfig.VERSION_NAME)) return@execute
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                AlertDialog.Builder(this)
+                    .setTitle(getString(R.string.update_auto_found, release.tag))
+                    .setMessage(release.notes.ifBlank { null })
+                    .setPositiveButton(R.string.update_auto_go) { _, _ ->
+                        startActivity(Intent(this, UpdateActivity::class.java))
+                    }
+                    .setNegativeButton(R.string.update_auto_later, null)
+                    .show()
+            }
+        }
     }
 
     private fun refresh() {

@@ -1,7 +1,16 @@
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+// 关于页「构建信息」用的两个值：这一次配置的时间，和这一包唯一的 UUID
+val buildTime: String = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+val buildUuid: String = UUID.randomUUID().toString()
 
 android {
     namespace = "com.foodcam"
@@ -11,12 +20,17 @@ android {
         applicationId = "com.foodcam"
         minSdk = 29
         targetSdk = 34
-        versionCode = 34
+        versionCode = 35
         versionName = "0.1.25"
+
+        buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
+        buildConfigField("String", "BUILD_UUID", "\"$buildUuid\"")
     }
 
     buildFeatures {
         viewBinding = true
+        // 关于页要显示真实的编译时间和这一包的 UUID，走 BuildConfig 注入
+        buildConfig = true
     }
 
     compileOptions {
