@@ -155,7 +155,7 @@
         android:paddingBottom="0dp"
         android:fontFamily="monospace"
         android:includeFontPadding="false"
-        android:letterSpacing="0.08"
+        android:letterSpacing="0"
         android:textColor="@color/text_secondary"
         android:textSize="11sp"
         android:visibility="gone" />

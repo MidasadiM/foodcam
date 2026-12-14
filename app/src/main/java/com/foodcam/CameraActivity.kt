@@ -810,9 +810,9 @@ class CameraActivity : AppCompatActivity() {
         }
 
         // 闪光灯按钮贴在取景框内左下角，跟右下角的俯角读数对称。
-        // 直径 = 提示语那条胶囊的高度，两个是一样高，看着才是一条基准线上的一排
+        // 直径 = 右边那枚俯角读数胶囊的高度，左右两颗矮控件对齐成一条线
         run {
-            val size = binding.hint.height.takeIf { it > 0 } ?: dp(34)
+            val size = binding.levelBadge.height.takeIf { it > 0 } ?: dp(28)
             val flashLp = binding.flashButton.layoutParams as FrameLayout.LayoutParams
             val pad = ((size - dp(18)) / 2).coerceAtLeast(0)
             if (flashLp.width != size || flashLp.height != size ||
