@@ -56,4 +56,40 @@ class PhotoRectTest {
             PhotoRect.fit(0f, 0f, 3f / 4f)
         )
     }
+
+    /** 4:3 黑区 900 够大：底部留 665 给操作区，剩下 235 归顶部，成片整体上移。 */
+    @Test
+    fun anchorPushesPhotoUpWhenBarsAreTall() {
+        assertRect(
+            floatArrayOf(0f, 235f, 1080f, 1675f),
+            PhotoRect.anchor(1080f, 2340f, 3f / 4f, 665f)
+        )
+    }
+
+    /** 16:9 只留 210 的黑区，装不下 665 的操作区，那就别动，仍然居中。 */
+    @Test
+    fun anchorKeepsCenteredWhenBarsAreSmall() {
+        assertRect(
+            floatArrayOf(0f, 210f, 1080f, 2130f),
+            PhotoRect.anchor(1080f, 2340f, 9f / 16f, 665f)
+        )
+    }
+
+    /** 全屏没有黑区，anchor 不该把画面推出屏幕。 */
+    @Test
+    fun anchorIgnoresFullscreen() {
+        assertRect(
+            floatArrayOf(0f, 0f, 1080f, 2340f),
+            PhotoRect.anchor(1080f, 2340f, 1080f / 2340f, 665f)
+        )
+    }
+
+    /** 横屏 4:3 是左右留黑，上下没有黑区可让，anchor 保持原样。 */
+    @Test
+    fun anchorLeavesLandscapeAlone() {
+        assertRect(
+            floatArrayOf(450f, 0f, 1890f, 1080f),
+            PhotoRect.anchor(2340f, 1080f, 3f / 4f, 665f)
+        )
+    }
 }

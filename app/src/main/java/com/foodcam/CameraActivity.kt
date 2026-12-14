@@ -53,6 +53,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import com.foodcam.databinding.ActivityCameraBinding
 import com.foodcam.ui.CompositionOverlay
 import com.foodcam.ui.FilterMenuAdapter
+import com.foodcam.ui.PhotoRect
 import com.foodcam.ui.RotatingLabel
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -115,6 +116,9 @@ class CameraActivity : AppCompatActivity() {
     private var aspect: CaptureAspect = CaptureAspect.FOUR_THREE
     private var aspectMenu: PopupWindow? = null
 
+    /** 上一次摆好的取景窗口，尺寸没变就不重新摆（不然布局会自己循环）。 */
+    private var previewBox: IntArray? = null
+
     /** 滤镜面板里的选项：竖屏 4 列网格、横屏单列竖排，同一份数据。 */
     private val filterAdapter = FilterMenuAdapter { selectPreset(it) }
 
@@ -126,6 +130,11 @@ class CameraActivity : AppCompatActivity() {
 
     /** 滤镜面板展开了没有。收起态只留顶部那一个入口胶囊。 */
     private var filtersExpanded = false
+
+    private companion object {
+        /** 底部操作区想要的净高：提示条底边 206dp + 它自己一行，再留点余量。 */
+        const val DECK_DP = 242
+    }
 
     /** 手机现在是横着拿的吗。窗口锁了竖屏，只能靠姿态传感器判断。 */
     @Volatile
@@ -194,6 +203,8 @@ class CameraActivity : AppCompatActivity() {
         binding.cameraPreview.scaleType = PreviewView.ScaleType.FIT_CENTER
 
         setupInsets()
+        // 窗口尺寸要等量完才知道，量完再摆一次（onCreate 里 applyAspect 时还是 0×0）
+        binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layoutPreviewBox() }
         setupFilterPanel()
         binding.filterEntry.setOnClickListener { setFiltersExpanded(!filtersExpanded) }
         binding.filterClose.setOnClickListener { setFiltersExpanded(false) }
@@ -723,6 +734,46 @@ class CameraActivity : AppCompatActivity() {
         binding.aspectEntry.contentDescription = getString(
             R.string.camera_aspect_entry
         ) + " · " + getString(aspect.labelRes)
+        // 窗口大小跟着比例变，量过尺寸之后要重新摆一次
+        layoutPreviewBox()
+    }
+
+    /**
+     * 取景窗口：预览、暗角、构图框三层共用一个矩形，只占成片那一块。
+     *
+     * 不是整屏铺着留黑边——那样 4:3 会有上下各 450 的两条空黑。这里把窗口按
+     * [PhotoRect.anchor] 整体上移，底部空出一整块给快门那一列控件，顶部只剩
+     * 薄薄一条压着顶栏。三层用的是同一个矩形，所以框永远贴着真实成片边界。
+     */
+    private fun layoutPreviewBox() {
+        val w = binding.root.width
+        val h = binding.root.height
+        if (w <= 0 || h <= 0) return
+
+        val shortOverLong = aspect.shortOverLong(
+            resources.displayMetrics.widthPixels,
+            resources.displayMetrics.heightPixels
+        )
+        val r = PhotoRect.anchor(w.toFloat(), h.toFloat(), shortOverLong, dp(DECK_DP).toFloat())
+        val box = intArrayOf(
+            r[0].roundToInt(),
+            r[1].roundToInt(),
+            (r[2] - r[0]).roundToInt(),
+            (r[3] - r[1]).roundToInt()
+        )
+        if (box[2] <= 0 || box[3] <= 0) return
+        if (previewBox?.contentEquals(box) == true) return
+        previewBox = box
+
+        for (view in listOf(binding.cameraPreview, binding.vignetteOverlay, binding.composeOverlay)) {
+            val lp = view.layoutParams as FrameLayout.LayoutParams
+            lp.gravity = Gravity.TOP or Gravity.START
+            lp.leftMargin = box[0]
+            lp.topMargin = box[1]
+            lp.width = box[2]
+            lp.height = box[3]
+            view.layoutParams = lp
+        }
     }
 
     private fun pickAspect(picked: CaptureAspect) {
@@ -977,8 +1028,9 @@ class CameraActivity : AppCompatActivity() {
 
     private fun showFocusRing(x: Float, y: Float) {
         val half = dp(76) / 2f
-        binding.focusRing.x = x - half
-        binding.focusRing.y = y - half
+        // x/y 是取景窗口里的坐标，窗口不在屏幕原点，得补上它自己的位置
+        binding.focusRing.x = x + binding.cameraPreview.left - half
+        binding.focusRing.y = y + binding.cameraPreview.top - half
         binding.focusRing.visibility = View.VISIBLE
         binding.focusRing.alpha = 1f
         binding.focusRing.scaleX = 1.3f

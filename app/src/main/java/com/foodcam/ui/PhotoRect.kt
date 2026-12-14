@@ -32,4 +32,24 @@ object PhotoRect {
         val top = (viewH - h) / 2f
         return floatArrayOf(left, top, left + w, top + h)
     }
+
+    /**
+     * 同 [fit]，但把上下留出的黑区优先让给底部。
+     *
+     * 4:3 成片在 20:9 的屏上上下各留 450，居中的话这 900 全在画面上下铺着，
+     * 快门那一列控件只能压在画面上。这里把成片整体上移，底部留出一块 deck 高
+     * 的完整操作区，顶部只剩薄薄一条给顶栏——黑区一像素没少，但不再是「两条空黑边」。
+     * 黑区本来就比 deck 还小时（16:9 只留 210）不动，仍然居中，动了反而会把画面推出屏幕。
+     *
+     * @param deck 底部操作区想要的高度（px）
+     */
+    fun anchor(viewW: Float, viewH: Float, shortOverLong: Float, deck: Float): FloatArray {
+        val r = fit(viewW, viewH, shortOverLong)
+        val photoH = r[3] - r[1]
+        if (photoH <= 0f || viewH <= 0f) return r
+        val leftover = viewH - photoH
+        if (leftover <= deck) return r
+        val dy = leftover / 2f - deck
+        return floatArrayOf(r[0], r[1] + dy, r[2], r[3] + dy)
+    }
 }
