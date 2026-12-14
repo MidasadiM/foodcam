@@ -201,9 +201,13 @@ class CameraActivity : AppCompatActivity() {
             binding.cameraPreview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
 
-        // 成片要完整显示（上下留黑），不能铺满裁切：铺满的话成片左右两侧在屏幕外，
-        // 构图框和九宫格再怎么画都贴不到真实的成片边界
-        binding.cameraPreview.scaleType = PreviewView.ScaleType.FIT_CENTER
+        // 取景窗口的尺寸就是成片尺寸（见 layoutPreviewBox），所以这里必须用 FILL：
+        // 画面按「覆盖」缩放、居中裁掉多出来的部分，裁掉的正好就是成片也要裁掉的那部分。
+        // 用 FIT 的话，摄像头出的是 4:3，窗口是 16:9 或屏幕比例，画面会在窗口里再上下留一条
+        // 黑边——取景框按窗口画、画面按 4:3 画，两者对不上，还白白多出一圈黑。
+        // 3 种比例都验证过：16:9 窗口裁掉两侧各 12.5%，正好等于 16:9 成片相对 4:3 的裁切量；
+        // 全屏窗口裁掉两侧各 19.7%，也等于全屏成片的裁切量。
+        binding.cameraPreview.scaleType = PreviewView.ScaleType.FILL_CENTER
 
         setupInsets()
         // 窗口尺寸要等量完才知道，量完再摆一次（onCreate 里 applyAspect 时还是 0×0）
@@ -729,10 +733,7 @@ class CameraActivity : AppCompatActivity() {
 
     /** 把当前比例同步给取景框和暗角层。这两层原来都写死 4:3，不跟着变的话换了比例看不出来。 */
     private fun applyAspect() {
-        val shortOverLong = aspect.shortOverLong(
-            resources.displayMetrics.widthPixels,
-            resources.displayMetrics.heightPixels
-        )
+        val shortOverLong = WindowSize.shortOverLong(this, aspect)
         binding.aspectLabel.text = getString(aspect.labelRes)
         binding.composeOverlay.aspect = shortOverLong
         binding.vignetteOverlay.aspect = shortOverLong
@@ -757,10 +758,7 @@ class CameraActivity : AppCompatActivity() {
         val h = binding.root.height
         if (w <= 0 || h <= 0) return
 
-        val shortOverLong = aspect.shortOverLong(
-            resources.displayMetrics.widthPixels,
-            resources.displayMetrics.heightPixels
-        )
+        val shortOverLong = WindowSize.shortOverLong(this, aspect)
         val fitted = PhotoRect.fit(w.toFloat(), h.toFloat(), shortOverLong)
         val leftover = h - (fitted[3] - fitted[1])
 

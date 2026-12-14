@@ -393,12 +393,8 @@ class EditActivity : AppCompatActivity() {
 
         // 按拍摄时选的比例居中裁：预览和存盘都走这里，取景框看到什么就存什么
         val cropped = aspect?.let {
-            oriented.cropToAspect(
-                it.shortOverLong(
-                    resources.displayMetrics.widthPixels,
-                    resources.displayMetrics.heightPixels
-                )
-            )
+            // 和取景器同一个尺寸来源，否则「全屏」成片的比例和取景框会差几个百分点
+            oriented.cropToAspect(WindowSize.shortOverLong(this, it))
         } ?: oriented
 
         val scale = maxSize.toFloat() / max(cropped.width, cropped.height)
