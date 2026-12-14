@@ -337,15 +337,18 @@ class CameraActivity : AppCompatActivity() {
         // 字躺下以后会比这一行高，默认 clipChildren 会把探出去的部分切掉
         binding.topBar.clipChildren = false
         binding.topBar.clipToPadding = false
-        // 里面那排（滤镜 / 比例 / 构图）也一样：横屏整颗转 90° 之后，胶囊的圆头
-        // 探到 36dp 行高之外，这一层默认的裁剪照样会把两头削平（上一版「胶囊被截」就是这个）
         binding.topBarRow.clipChildren = false
         binding.topBarRow.clipToPadding = false
+        // 但 clipChildren=false 只放开"被子控件盖住"这一层，子控件超出顶层容器自身边界照样会被切。
+        // 实机量过：横屏三颗胶囊的边框一律停在 y=86dp —— 正好等于 bars.top+6 + 36 + 4
+        // （顶栏旧高度）。所以真正要给的不是"别裁"，而是"给够地方"：
+        // 胶囊转 90° 后长度是它竖屏时的宽度（提亮 2 字 ≈ 54dp），比 36dp 行高高 18dp，
+        // 上下各探出 9dp，顶栏底边必须落到 46+36+9 以下。留到 14dp，底边 96dp 收住。
         binding.topBar.setPadding(
             dp(16) + bars.left,
             bars.top + dp(6),
             dp(16) + bars.right,
-            dp(4)
+            dp(14)
         )
 
         val hintLp = binding.hint.layoutParams as FrameLayout.LayoutParams
