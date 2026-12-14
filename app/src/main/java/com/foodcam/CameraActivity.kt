@@ -422,9 +422,10 @@ class CameraActivity : AppCompatActivity() {
      * 手机横着拿时，除了旋转之外还要改的那几处布局。
      *
      * 位置基准仍然是竖屏那套（窗口锁竖屏，不重排），这里只改三样：
-     *   1. 滤镜入口胶囊加高、拆两行；
+     *   1. 比例按钮在顶栏里的竖直居中方式；
      *   2. 引导图 + 提示词组成「快门下方」的说明块（横过来时镜像到快门那一侧）；
      *   3. 焦段那行允许子控件转出边界。
+     * 顶栏三颗胶囊（滤镜 / 比例 / 构图）尺寸一律不随朝向变，只有整颗转。
      * 转回竖屏时全部还原。
      */
     private fun applyOrientation(degrees: Float) {
@@ -438,20 +439,17 @@ class CameraActivity : AppCompatActivity() {
             (if (landscape) Gravity.CENTER_VERTICAL else Gravity.TOP)
         binding.aspectEntry.layoutParams = aspectLp
 
-        // 1. 滤镜入口：只印滤镜名（提亮 / 酱色 …），竖屏一行、横屏仍是这一颗胶囊
+        // 1. 滤镜入口：和「4:3」「构图」那两颗一模一样——36dp 高、13sp、单行、同样的内边距，
+        //    横屏也不再单独加高拆两行（那样转过来会变成一条细长竖胶囊，跟旁边两颗不是一套）。
+        //    朝向变化只靠 setUiRotation 整颗转，形状一个像素都不改。
         val entryLp = binding.filterEntry.layoutParams as LinearLayout.LayoutParams
-        entryLp.height = dp(if (landscape) 64 else 36)
+        entryLp.height = dp(36)
         binding.filterEntry.layoutParams = entryLp
         binding.filterEntry.minWidth = 0
-        binding.filterEntry.setPadding(
-            dp(if (landscape) 10 else 14),
-            0,
-            dp(if (landscape) 10 else 14),
-            0
-        )
-        binding.filterEntry.textSize = if (landscape) 12f else 13f
-        binding.filterEntry.maxLines = if (landscape) 2 else 1
-        binding.filterEntry.setLineSpacing(dp(if (landscape) 2 else 0).toFloat(), 1f)
+        binding.filterEntry.setPadding(dp(14), 0, dp(14), 0)
+        binding.filterEntry.textSize = 13f
+        binding.filterEntry.maxLines = 1
+        binding.filterEntry.setLineSpacing(0f, 1f)
         applyChipLabel()
 
         // 2. 引导图 + 提示词：竖屏各回原位（37/36、居中 206）；横屏组成一块「快门正下方」的说明块
