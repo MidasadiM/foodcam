@@ -76,25 +76,7 @@
             android:layout_height="1dp"
             android:layout_weight="1" />
 
-        <!-- 俯角：到建议角度变橙，并加"正好" -->
-        <com.foodcam.ui.RotatingLabel
-            android:id="@+id/levelBadge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:background="@drawable/bg_level_badge"
-            android:gravity="center"
-            android:minWidth="58dp"
-            android:paddingStart="8dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="4dp"
-            android:fontFamily="monospace"
-            android:includeFontPadding="false"
-            android:letterSpacing="0.08"
-            android:textColor="@color/text_secondary"
-            android:textSize="11sp"
-            android:visibility="gone" />
+        <!-- 俯角读数已经搬到取景框右下角（见 layoutPreviewBox） -->
 
         <!-- 和滤镜条里那排选项同一套卡片样式，开了构图就变实心 -->
         <com.foodcam.ui.RotatingLabel
@@ -155,6 +137,27 @@
         android:paddingBottom="4dp"
         android:textColor="@color/text_primary"
         android:textSize="12sp"
+        android:visibility="gone" />
+
+    <!-- 俯角读数：贴在取景框右下角（位置由 layoutPreviewBox 按画面矩形算），
+         到建议角度变橙，并加"正好" -->
+    <com.foodcam.ui.RotatingLabel
+        android:id="@+id/levelBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:background="@drawable/bg_level_badge"
+        android:gravity="center"
+        android:minWidth="58dp"
+        android:paddingStart="8dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="4dp"
+        android:fontFamily="monospace"
+        android:includeFontPadding="false"
+        android:letterSpacing="0.08"
+        android:textColor="@color/text_secondary"
+        android:textSize="11sp"
         android:visibility="gone" />
 
     <!-- 点按对焦，落点闪一下 -->

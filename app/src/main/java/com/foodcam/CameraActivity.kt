@@ -335,7 +335,6 @@ class CameraActivity : AppCompatActivity() {
         val expLp = binding.exposureRow.layoutParams as FrameLayout.LayoutParams
         val shutterLp = binding.shutter.layoutParams as FrameLayout.LayoutParams
         val zoomLp = binding.zoomBadge.layoutParams as FrameLayout.LayoutParams
-        val levelLp = binding.levelBadge.layoutParams as LinearLayout.LayoutParams
         val stepsLp = binding.zoomRow.layoutParams as FrameLayout.LayoutParams
         val guideLp = binding.guide.layoutParams as FrameLayout.LayoutParams
         val panelLp = binding.filterPanel.layoutParams as FrameLayout.LayoutParams
@@ -396,7 +395,6 @@ class CameraActivity : AppCompatActivity() {
         binding.exposureRow.layoutParams = expLp
         binding.shutter.layoutParams = shutterLp
         binding.zoomBadge.layoutParams = zoomLp
-        binding.levelBadge.layoutParams = levelLp
         binding.guide.layoutParams = guideLp
         binding.filterList.layoutParams = listLp
         binding.filterPanel.layoutParams = panelLp
@@ -427,11 +425,11 @@ class CameraActivity : AppCompatActivity() {
             (if (landscape) Gravity.CENTER_VERTICAL else Gravity.TOP)
         binding.aspectEntry.layoutParams = aspectLp
 
-        // 1. 滤镜入口：竖屏一行"滤镜 · 酱色"，横屏两行，胶囊加高
+        // 1. 滤镜入口：只印滤镜名（提亮 / 酱色 …），竖屏一行、横屏仍是这一颗胶囊
         val entryLp = binding.filterEntry.layoutParams as LinearLayout.LayoutParams
         entryLp.height = dp(if (landscape) 64 else 36)
         binding.filterEntry.layoutParams = entryLp
-        binding.filterEntry.minWidth = dp(if (landscape) 52 else 96)
+        binding.filterEntry.minWidth = dp(if (landscape) 52 else 76)
         binding.filterEntry.setPadding(
             dp(if (landscape) 10 else 14),
             0,
@@ -560,15 +558,9 @@ class CameraActivity : AppCompatActivity() {
         applyChipLabel()
     }
 
-    /** 只刷新入口胶囊上的字。 */
+    /** 只刷新入口胶囊上的字：只显示滤镜名，不带「滤镜 ·」前缀。 */
     private fun applyChipLabel() {
-        // 横屏胶囊加高、拆两行：上「滤镜」下滤镜名；竖屏还是一行
-        binding.filterEntry.text =
-            if (glyphRotation != 0f) {
-                getString(R.string.camera_filter_title) + "\n" + preset.label
-            } else {
-                getString(R.string.camera_filter_entry, preset.label)
-            }
+        binding.filterEntry.text = preset.label
     }
 
     private fun selectPreset(picked: FoodPreset) {
@@ -796,14 +788,15 @@ class CameraActivity : AppCompatActivity() {
         )
         if (box[2] <= 0 || box[3] <= 0) return
 
-        // 拍摄角度引导图贴在取景框底部居右（横屏时仍走 applyOrientation 那一套）
+        // 俯角读数贴在取景框内右下角（横屏时仍留在顶栏那一套里不动）
         if (glyphRotation == 0f) {
-            val guideLp = binding.guide.layoutParams as FrameLayout.LayoutParams
-            guideLp.gravity = Gravity.TOP or Gravity.END
-            guideLp.leftMargin = 0
-            guideLp.rightMargin = dp(12)
-            guideLp.topMargin = box[1] + box[3] - dp(88) - dp(12)
-            binding.guide.layoutParams = guideLp
+            val badgeLp = binding.levelBadge.layoutParams as FrameLayout.LayoutParams
+            val badgeH = if (binding.levelBadge.height > 0) binding.levelBadge.height else dp(26)
+            badgeLp.gravity = Gravity.TOP or Gravity.END
+            badgeLp.leftMargin = 0
+            badgeLp.rightMargin = dp(12)
+            badgeLp.topMargin = (box[1] + box[3] - badgeH - dp(12)).coerceAtLeast(box[1])
+            binding.levelBadge.layoutParams = badgeLp
         }
 
         if (previewBox?.contentEquals(box) == true) return
