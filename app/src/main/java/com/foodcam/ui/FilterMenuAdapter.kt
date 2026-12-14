@@ -21,6 +21,7 @@ class FilterMenuAdapter(
 
     private var items: List<FoodPreset> = emptyList()
     private var selectedId: String = ""
+    private var chipHeightDp: Int = 44
 
     class Holder(val binding: ItemFilterChipBinding) : RecyclerView.ViewHolder(binding.root)
 
@@ -32,6 +33,16 @@ class FilterMenuAdapter(
 
     fun select(id: String) {
         selectedId = id
+        notifyDataSetChanged()
+    }
+
+    /**
+     * 胶囊高度（dp）。竖屏底部面板两行够宽够高，用 44；横屏变成左侧一条竖面板，
+     * 八档要一列塞进 [面板高] 里，得压到 32 才不滚。
+     */
+    fun setChipHeight(dp: Int) {
+        if (chipHeightDp == dp) return
+        chipHeightDp = dp
         notifyDataSetChanged()
     }
 
@@ -47,6 +58,10 @@ class FilterMenuAdapter(
 
         chip.text = preset.label
         chip.isSelected = selected
+        val density = holder.itemView.resources.displayMetrics.density
+        chip.layoutParams = chip.layoutParams.apply {
+            height = (chipHeightDp * density).toInt()
+        }
         chip.setTextColor(
             ContextCompat.getColor(
                 holder.itemView.context,

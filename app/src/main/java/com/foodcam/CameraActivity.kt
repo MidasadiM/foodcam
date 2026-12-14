@@ -146,10 +146,10 @@ class CameraActivity : AppCompatActivity() {
         const val TOP_BAR_DP = 46
 
         /**
-         * 横屏时滤镜面板那条竖带的厚度：内边距 12 + 标题行 ~28 + 一行 50 的胶囊 + 12。
-         * 面板撑成整条画布长再转 90°，转完就是 [厚度 × 整高]。
+         * 横屏时滤镜面板（左侧那块竖面板）的宽度。
+         * 用户眼里横屏是 792×360，这块面板占左边 200、上下占满。
          */
-        const val PANEL_THICK_DP = 106
+        const val PANEL_W_DP = 200
     }
 
     /** 手机现在是横着拿的吗。窗口锁了竖屏，只能靠姿态传感器判断。 */
@@ -497,7 +497,7 @@ class CameraActivity : AppCompatActivity() {
         binding.zoomRow.clipChildren = false
         binding.zoomRow.clipToPadding = false
 
-        // 4. 滤镜面板：竖屏贴底整宽；横屏是贴边的一条竖带，面板在里面整体转 90°
+        // 4. 滤镜面板：竖屏贴底整宽；横屏是左侧一块竖面板，面板在里面整体转 90°
         applyFilterPanelLayout(degrees)
 
         setUiRotation(degrees)
@@ -509,11 +509,11 @@ class CameraActivity : AppCompatActivity() {
      * 滤镜面板怎么摆。
      *
      * 竖屏：贴屏幕底、整宽、4 列网格，两行放下八档。
-     * 横屏：窗口锁竖屏，用户眼里「屏幕底部」其实是竖屏画布的一条竖边，
-     *      所以 panelHolder 缩成 [厚度 × 整高] 的一条竖带贴在那一侧
-     *      （90° 贴右、270° 贴左，跟提示语镜像用的是同一套判定），
-     *      面板本身撑成 [画布高 × 厚度] 再整体转 90°，转完正好填满竖带——
-     *      用户看到的就是一条横在底部的面板，字正着，8 档排一行。
+     * 横屏：用户手里的「左侧一块竖面板」。窗口锁竖屏，用户眼里的左侧边落到画布上就是
+     *      画布的顶边（90°）或底边（270°）——所以 panelHolder 是一条 [满宽 × 面板宽] 的横条贴在
+     *      那一条边上；面板本体撑成 [面板宽 × 画布宽]（画布宽 = 用户眼里的整条高度）再整体转 90°，
+     *      转完正好填满那条，八档排成一列，字正着看。
+     *      多出来的部分由 holder 的 clipChildren 切掉，不会漏到取景画面上。
      */
     private fun applyFilterPanelLayout(degrees: Float) {
         val landscape = degrees != 0f
@@ -522,29 +522,34 @@ class CameraActivity : AppCompatActivity() {
         val listLp = binding.filterList.layoutParams as LinearLayout.LayoutParams
 
         if (landscape) {
-            // 竖带厚度：上下内边距 12 + 标题行 ~28 + 一行 50 的胶囊 + 12
-            holderLp.width = dp(PANEL_THICK_DP)
-            holderLp.height = FrameLayout.LayoutParams.MATCH_PARENT
-            holderLp.gravity = if (degrees == 90f) Gravity.END else Gravity.START
+            // 用户眼里的「左侧一块竖面板」：窗口锁竖屏，这条边其实是画布的上下边——
+            // 90° 时画布顶边在用户左手，270° 时画布底边在用户左手，所以贴着哪条边分方向。
+            // holder 只有 [面板宽 × 满高] 那么一块，面板转完正好填满它，多出来的一律切掉。
+            holderLp.width = FrameLayout.LayoutParams.MATCH_PARENT
+            holderLp.height = dp(PANEL_W_DP)
+            holderLp.gravity = if (degrees == 90f) Gravity.TOP else Gravity.BOTTOM
             holderLp.leftMargin = 0
             holderLp.rightMargin = 0
             holderLp.topMargin = 0
             holderLp.bottomMargin = 0
 
-            // 面板撑成整条画布那么长，转完才是 [厚度 × 整高]
-            panelLp.width = canvasHeightPx()
-            panelLp.height = dp(PANEL_THICK_DP)
+            // 面板本体的局部尺寸：[面板宽] × 画布宽（= 用户眼里的整条高度），转 90° 正好填满 holder
+            panelLp.width = dp(PANEL_W_DP)
+            panelLp.height = canvasWidthPx()
             panelLp.gravity = Gravity.CENTER
             panelLp.leftMargin = 0
             panelLp.rightMargin = 0
             panelLp.topMargin = 0
             panelLp.bottomMargin = 0
-            binding.filterPanel.setPadding(dp(12), dp(12), dp(12), dp(12))
-            // 固定高度下让内容垂直居中，别全挤在上沿
+            binding.filterPanel.setPadding(dp(10), dp(10), dp(10), dp(10))
             binding.filterPanel.gravity = Gravity.CENTER_VERTICAL
             binding.filterPanel.rotation = degrees
-            // 一整行放八档，每档宽度和竖屏那颗差不多
-            (binding.filterList.layoutManager as? GridLayoutManager)?.spanCount = 8
+            binding.filterHeader.visibility = View.VISIBLE
+            // 贴屏幕左边那侧不圆角，朝画面那侧圆（面板本体的「右」就是用户眼里的「右」）
+            binding.filterPanel.setBackgroundResource(R.drawable.bg_filter_panel_side)
+            // 一侧边面板：八档排成一列，胶囊压矮一点才塞得进整条高度
+            (binding.filterList.layoutManager as? GridLayoutManager)?.spanCount = 1
+            filterAdapter.setChipHeight(32)
         } else {
             holderLp.width = FrameLayout.LayoutParams.MATCH_PARENT
             holderLp.height = FrameLayout.LayoutParams.MATCH_PARENT
@@ -564,14 +569,17 @@ class CameraActivity : AppCompatActivity() {
             binding.filterPanel.setPadding(dp(12), dp(12), dp(12), bars.bottom + dp(12))
             binding.filterPanel.gravity = Gravity.TOP
             binding.filterPanel.rotation = 0f
+            binding.filterHeader.visibility = View.VISIBLE
+            binding.filterPanel.setBackgroundResource(R.drawable.bg_filter_panel)
             (binding.filterList.layoutManager as? GridLayoutManager)?.spanCount = 4
+            filterAdapter.setChipHeight(44)
         }
 
         listLp.height = LinearLayout.LayoutParams.WRAP_CONTENT
         listLp.weight = 0f
         if (binding.filterList.layoutManager !is GridLayoutManager) {
             binding.filterList.layoutManager =
-                GridLayoutManager(this, if (landscape) 8 else 4)
+                GridLayoutManager(this, if (landscape) 1 else 4)
         }
 
         binding.filterList.layoutParams = listLp
@@ -580,10 +588,10 @@ class CameraActivity : AppCompatActivity() {
         applyPanelOffset()
     }
 
-    /** 竖屏画布的高（px）。横屏时它就是用户眼里的「屏幕宽度」。 */
-    private fun canvasHeightPx(): Int =
-        if (binding.root.height > 0) binding.root.height
-        else resources.displayMetrics.heightPixels
+    /** 竖屏画布的宽（px）。横屏时它就是用户眼里的「屏幕高度」，滤镜面板那条边就取它。 */
+    private fun canvasWidthPx(): Int =
+        if (binding.root.width > 0) binding.root.width
+        else resources.displayMetrics.widthPixels
 
     /** 引导图左边距，和 applyLayout 里那条公式保持一致。 */
     private fun guideLeftMargin(): Int =
@@ -626,14 +634,14 @@ class CameraActivity : AppCompatActivity() {
         binding.filterPanel.translationY = if (filtersExpanded) 0f else dy
     }
 
-    /** 面板收起位相对展开位的位移：竖屏往下挪，横屏往竖带外侧挪。 */
+    /** 面板收起位相对展开位的位移：竖屏往下挪，横屏往面板那条边外面挪。 */
     private fun panelOffsets(): Pair<Float, Float> =
         if (glyphRotation == 0f) {
             0f to dp(220).toFloat()
         } else {
-            // 竖带只 [厚度] 那么宽，挪出一个厚度就整条藏干净了
-            val out = dp(PANEL_THICK_DP + 4).toFloat()
-            (if (glyphRotation == 90f) out else -out) to 0f
+            // 横屏面板贴画布的一条边（90° 顶边、270° 底边），挪出一个面板宽就整块滑出去了
+            val out = dp(PANEL_W_DP + 8).toFloat()
+            0f to (if (glyphRotation == 90f) -out else out)
         }
 
     // ---------- 选项 ----------

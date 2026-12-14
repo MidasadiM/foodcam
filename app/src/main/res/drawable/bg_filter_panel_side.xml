@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 横屏左面板底板：贴屏幕左边那侧不圆角（和屏边齐平），朝画面那侧圆 16 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#F2121212" />
+    <stroke android:width="1dp" android:color="@color/divider" />
+    <corners
+        android:topRightRadius="16dp"
+        android:bottomRightRadius="16dp" />
+</shape>
