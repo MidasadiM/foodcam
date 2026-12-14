@@ -1300,7 +1300,7 @@ class CameraActivity : AppCompatActivity() {
                     true
                 }
             }
-            val lp = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+            val lp = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
                 marginStart = dp(8)
                 marginEnd = dp(8)
             }
