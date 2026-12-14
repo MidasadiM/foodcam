@@ -20,7 +20,7 @@ android {
         applicationId = "com.foodcam"
         minSdk = 29
         targetSdk = 34
-        versionCode = 36
+        versionCode = 37
         versionName = "0.1.26"
 
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")

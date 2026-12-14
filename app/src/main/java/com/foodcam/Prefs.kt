@@ -31,12 +31,18 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_AUTO_UPDATE, true)
         set(value) = sp.edit().putBoolean(KEY_AUTO_UPDATE, value).apply()
 
+    /** 上次查到的张数，-1 表示还没有过。只用来让首页第一帧不至于空着。 */
+    var lastPhotoCount: Int
+        get() = sp.getInt(KEY_LAST_COUNT, -1)
+        set(value) = sp.edit().putInt(KEY_LAST_COUNT, value).apply()
+
     private companion object {
         const val KEY_STRENGTH = "strength"
         const val KEY_PRESET = "preset"
         const val KEY_ASPECT = "aspect"
         const val KEY_FLASH = "flash"
         const val KEY_AUTO_UPDATE = "auto_update"
+        const val KEY_LAST_COUNT = "last_count"
     }
 }
 
