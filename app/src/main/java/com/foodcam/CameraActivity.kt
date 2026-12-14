@@ -532,11 +532,17 @@ class CameraActivity : AppCompatActivity() {
             binding.composeButton,
             binding.zoomBadge,
             binding.hint,
-            binding.guide
+            binding.guide,
+            // 闪光灯是正圆，转它不影响位置，只让里面的闪电在你眼里保持竖着
+            binding.flashButton
         )
         for (view in targets) view.rotation = degrees
-        // 焦段三个按钮各自绕自己中心转，不是整行一起转
-        for (chip in zoomChips) chip.rotation = degrees
+        // 焦段那三个是正圆：外壳一律不转（转了也只是白转，还可能把字带歪），
+        // 只让里面的「1×」自己转，横竖屏看过去才跟竖屏一模一样
+        for (chip in zoomChips) {
+            chip.rotation = 0f
+            chip.glyphRotation = degrees
+        }
     }
 
     /** 面板收起时该停在哪：屏幕下沿外面。 */
@@ -806,30 +812,31 @@ class CameraActivity : AppCompatActivity() {
             binding.levelBadge.layoutParams = badgeLp
         }
 
-        // 闪光灯按钮贴在取景框内左下角，跟右下角的俯角读数对称。
-        // 直径 = 右边那枚俯角读数胶囊的高度，左右两颗矮控件对齐成一条线
+        // 闪光灯按钮：钉死在屏幕上的一处，不跟取景框、不跟朝向走。
+        // 离屏幕左边 12dp、离画面下沿 12dp（画面下沿是常数 PHOTO_BOTTOM_DP），
+        // 换比例、转横屏都还是这同一处像素；横屏只把它整体顺时针转 90°（见 setUiRotation），
+        // 圆心不变，所以位置一点不动，只有闪电变成竖的。
         run {
             val size = binding.levelBadge.height.takeIf { it > 0 } ?: dp(28)
-            val flashLp = binding.flashButton.layoutParams as FrameLayout.LayoutParams
             val pad = ((size - dp(18)) / 2).coerceAtLeast(0)
-            if (flashLp.width != size || flashLp.height != size ||
-                binding.flashButton.paddingLeft != pad
-            ) {
-                flashLp.width = size
-                flashLp.height = size
-                binding.flashButton.layoutParams = flashLp
+            if (binding.flashButton.paddingLeft != pad) {
                 binding.flashButton.setPadding(pad, pad, pad, pad)
             }
-            val wantLeft = box[0] + dp(12)
-            val wantTop = (box[1] + box[3] - size - dp(12)).coerceAtLeast(box[1])
-            if (flashLp.gravity != (Gravity.TOP or Gravity.START) ||
-                flashLp.leftMargin != wantLeft || flashLp.topMargin != wantTop
+            val lp = binding.flashButton.layoutParams as FrameLayout.LayoutParams
+            val wantLeft = dp(12)
+            val wantBottom = dp(PHOTO_BOTTOM_DP) + dp(12)
+            if (lp.gravity != (Gravity.BOTTOM or Gravity.START) ||
+                lp.width != size || lp.height != size ||
+                lp.leftMargin != wantLeft || lp.bottomMargin != wantBottom
             ) {
-                flashLp.gravity = Gravity.TOP or Gravity.START
-                flashLp.rightMargin = 0
-                flashLp.leftMargin = wantLeft
-                flashLp.topMargin = wantTop
-                binding.flashButton.layoutParams = flashLp
+                lp.gravity = Gravity.BOTTOM or Gravity.START
+                lp.width = size
+                lp.height = size
+                lp.leftMargin = wantLeft
+                lp.rightMargin = 0
+                lp.topMargin = 0
+                lp.bottomMargin = wantBottom
+                binding.flashButton.layoutParams = lp
             }
         }
 
@@ -1274,9 +1281,10 @@ class CameraActivity : AppCompatActivity() {
                 typeface = android.graphics.Typeface.MONOSPACE
                 letterSpacing = 0.06f
                 gravity = Gravity.CENTER
-                background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.chip_bg)
+                // 正圆：横竖屏形状不变，只有字跟着朝向转
+                background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.bg_round_chip)
                 glyphRotation = this@CameraActivity.glyphRotation
-                rotation = this@CameraActivity.glyphRotation
+                rotation = 0f
                 tag = step
                 setOnClickListener { setZoomStep(step) }
                 setOnLongClickListener {
@@ -1292,9 +1300,9 @@ class CameraActivity : AppCompatActivity() {
                     true
                 }
             }
-            val lp = LinearLayout.LayoutParams(dp(48), dp(30)).apply {
-                marginStart = dp(4)
-                marginEnd = dp(4)
+            val lp = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                marginStart = dp(8)
+                marginEnd = dp(8)
             }
             binding.zoomRow.addView(chip, lp)
             zoomChips.add(chip)

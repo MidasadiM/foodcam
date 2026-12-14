@@ -166,7 +166,7 @@
         android:layout_width="34dp"
         android:layout_height="34dp"
         android:layout_gravity="top|start"
-        android:background="@drawable/bg_flash_ring"
+        android:background="@drawable/bg_round_chip"
         android:clickable="true"
         android:contentDescription="@string/camera_flash"
         android:focusable="true"

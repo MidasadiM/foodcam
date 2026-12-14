@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 闪光灯圆钮：跟顶栏那些胶囊同一套材质——纯黑面 + 1dp 发丝线，
-     只是把矩形换成正圆；开了「常亮」边框点成黄色（黄＝当前起作用的值） -->
+<!-- 圆形按钮底：跟顶栏胶囊同一套材质——纯黑面 + 1dp 发丝线，只是把矩形换成正圆。
+     正圆没有方向性，横竖屏转 90° 形状完全不变，只有里面的字要跟着转。
+     选中（当前起作用的那档）时圈和字都点成品牌黄。 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_selected="true">
         <shape android:shape="oval">
