@@ -21,10 +21,16 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_ASPECT, CaptureAspect.FOUR_THREE.id) ?: CaptureAspect.FOUR_THREE.id
         set(value) = sp.edit().putString(KEY_ASPECT, value).apply()
 
+    /** 闪光灯策略：0 关闭 / 1 自动 / 2 常亮，默认关闭。 */
+    var flashMode: Int
+        get() = sp.getInt(KEY_FLASH, 0).coerceIn(0, 2)
+        set(value) = sp.edit().putInt(KEY_FLASH, value.coerceIn(0, 2)).apply()
+
     private companion object {
         const val KEY_STRENGTH = "strength"
         const val KEY_PRESET = "preset"
         const val KEY_ASPECT = "aspect"
+        const val KEY_FLASH = "flash"
     }
 }
 

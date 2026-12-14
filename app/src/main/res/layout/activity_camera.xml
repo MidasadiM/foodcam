@@ -160,6 +160,19 @@
         android:textSize="11sp"
         android:visibility="gone" />
 
+    <!-- 闪光灯：左下角一枚圆圈套闪电，点一下选 关闭 / 自动 / 常亮 -->
+    <ImageView
+        android:id="@+id/flashButton"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_gravity="top|start"
+        android:background="@drawable/bg_flash_ring"
+        android:clickable="true"
+        android:contentDescription="@string/camera_flash"
+        android:focusable="true"
+        android:padding="12dp"
+        android:src="@drawable/ic_flash" />
+
     <!-- 点按对焦，落点闪一下 -->
     <View
         android:id="@+id/focusRing"

@@ -116,6 +116,10 @@ class CameraActivity : AppCompatActivity() {
     private var aspect: CaptureAspect = CaptureAspect.FOUR_THREE
     private var aspectMenu: PopupWindow? = null
 
+    /** 闪光灯策略：0 关闭 / 1 自动 / 2 常亮。默认关闭，存 Prefs。 */
+    private var flashMode: Int = 0
+    private var flashMenu: PopupWindow? = null
+
     /** 上一次摆好的取景窗口，尺寸没变就不重新摆（不然布局会自己循环）。 */
     private var previewBox: IntArray? = null
 
@@ -195,6 +199,7 @@ class CameraActivity : AppCompatActivity() {
         prefs = Prefs(this)
         preset = FoodPreset.byId(prefs.presetId)
         aspect = CaptureAspect.byId(prefs.aspectId)
+        flashMode = prefs.flashMode
 
         // RenderEffect 只对 TextureView 生效，SurfaceView 不行
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -221,6 +226,8 @@ class CameraActivity : AppCompatActivity() {
         binding.exposureSeek.setOnSeekBarChangeListener(exposureListener)
         binding.composeButton.setOnClickListener { cycleCompose() }
         binding.aspectEntry.setOnClickListener { showAspectMenu() }
+        binding.flashButton.setOnClickListener { showFlashMenu() }
+        applyFlashMode()
         applyAspect()
         setupZoomGesture()
 
@@ -799,6 +806,16 @@ class CameraActivity : AppCompatActivity() {
             binding.levelBadge.layoutParams = badgeLp
         }
 
+        // 闪光灯按钮贴在取景框内左下角，跟右下角的俯角读数对称
+        run {
+            val flashLp = binding.flashButton.layoutParams as FrameLayout.LayoutParams
+            flashLp.gravity = Gravity.TOP or Gravity.START
+            flashLp.rightMargin = 0
+            flashLp.leftMargin = box[0] + dp(12)
+            flashLp.topMargin = (box[1] + box[3] - dp(44) - dp(12)).coerceAtLeast(box[1])
+            binding.flashButton.layoutParams = flashLp
+        }
+
         if (previewBox?.contentEquals(box) == true) return
         previewBox = box
 
@@ -866,6 +883,75 @@ class CameraActivity : AppCompatActivity() {
         } else {
             popup.showAtLocation(binding.root, Gravity.CENTER, 0, 0)
         }
+    }
+
+    // ---------- 闪光灯 ----------
+
+    /** 左下角那枚闪电圆圈点开：关闭 / 自动 / 常亮，选中的那行变黄。 */
+    private fun showFlashMenu() {
+        flashMenu?.dismiss()
+        val menu = layoutInflater.inflate(R.layout.view_flash_menu, null)
+        val rows = listOf(
+            0 to menu.findViewById<RotatingLabel>(R.id.flashRowOff),
+            1 to menu.findViewById<RotatingLabel>(R.id.flashRowAuto),
+            2 to menu.findViewById<RotatingLabel>(R.id.flashRowOn)
+        )
+        for ((mode, row) in rows) {
+            row.setText(
+                when (mode) {
+                    1 -> R.string.flash_auto
+                    2 -> R.string.flash_on
+                    else -> R.string.flash_off
+                }
+            )
+            row.setTextColor(
+                ContextCompat.getColor(
+                    this,
+                    if (mode == flashMode) R.color.brand else R.color.text_primary
+                )
+            )
+            row.setOnClickListener { pickFlash(mode) }
+        }
+
+        val popup = PopupWindow(menu, dp(160), FrameLayout.LayoutParams.WRAP_CONTENT, true).apply {
+            isOutsideTouchable = true
+            elevation = dp(8).toFloat()
+            setBackgroundDrawable(null)
+            setOnDismissListener { flashMenu = null }
+        }
+        flashMenu = popup
+
+        // 按钮贴着取景框底边，菜单得往上弹（y 给负的菜单高度 + 按钮高度）
+        menu.measure(
+            View.MeasureSpec.makeMeasureSpec(dp(160), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.UNSPECIFIED
+        )
+        val lift = menu.measuredHeight + dp(6)
+        popup.showAsDropDown(binding.flashButton, 0, -binding.flashButton.height - lift)
+    }
+
+    private fun pickFlash(mode: Int) {
+        flashMenu?.dismiss()
+        if (mode == flashMode) return
+        flashMode = mode
+        prefs.flashMode = mode
+        applyFlashMode()
+    }
+
+    /** 把策略落到 ImageCapture 上，同时把按钮的圈和闪电换成对应状态。 */
+    private fun applyFlashMode() {
+        imageCapture?.flashMode = when (flashMode) {
+            1 -> ImageCapture.FLASH_MODE_AUTO
+            2 -> ImageCapture.FLASH_MODE_ON
+            else -> ImageCapture.FLASH_MODE_OFF
+        }
+        val tint = when (flashMode) {
+            1 -> R.color.text_primary
+            2 -> R.color.brand
+            else -> R.color.text_secondary
+        }
+        binding.flashButton.imageTintList = ContextCompat.getColorStateList(this, tint)
+        binding.flashButton.alpha = if (flashMode == 0) 0.7f else 1f
     }
 
     // ---------- 曝光 / 变焦 ----------
@@ -1218,6 +1304,7 @@ class CameraActivity : AppCompatActivity() {
                     this, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture
                 )
                 imageCapture = capture
+                applyFlashMode()
                 binding.preparing.visibility = View.GONE
                 // 成片方向交给 orientationListener：窗口锁了竖屏，
                 // 显示方向永远是 0°，拿它当基准横着拍就躺倒了

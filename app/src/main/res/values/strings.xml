@@ -75,4 +75,11 @@
     <string name="aspect_4_3">4:3</string>
     <string name="aspect_16_9">16:9</string>
     <string name="aspect_screen">全屏</string>
+
+    <!-- 闪光灯：左下角那枚闪电圆圈，点开选策略 -->
+    <string name="camera_flash">闪光灯</string>
+    <string name="camera_flash_title">闪光灯</string>
+    <string name="flash_off">关闭</string>
+    <string name="flash_auto">自动</string>
+    <string name="flash_on">常亮</string>
 </resources>
