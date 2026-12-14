@@ -1,0 +1,46 @@
+package com.foodcam
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 版本比较：更新页靠它判断「有没有更新」，判错的方向只有两种——该提示不提示、不该提示乱提示，
+ * 都会让人以为更新功能坏了，所以这里把常见的几种写法都钉住。
+ */
+class UpdateCheckerTest {
+
+    @Test
+    fun sameVersionIsNotNewer() {
+        assertFalse(UpdateChecker.isNewer("0.1.26", "0.1.26"))
+    }
+
+    @Test
+    fun patchBumpIsNewer() {
+        assertTrue(UpdateChecker.isNewer("0.1.27", "0.1.26"))
+    }
+
+    @Test
+    fun lowerPatchIsNotNewer() {
+        assertFalse(UpdateChecker.isNewer("0.1.25", "0.1.26"))
+    }
+
+    @Test
+    fun minorAndMajorBeatPatch() {
+        assertTrue(UpdateChecker.isNewer("0.2.0", "0.1.99"))
+        assertTrue(UpdateChecker.isNewer("1.0.0", "0.9.9"))
+    }
+
+    @Test
+    fun missingSegmentsCountAsZero() {
+        assertTrue(UpdateChecker.isNewer("0.2", "0.1.26"))
+        assertFalse(UpdateChecker.isNewer("0.1", "0.1.26"))
+    }
+
+    @Test
+    fun numericCompareNotStringCompare() {
+        // 字符串比大小会把 "0.1.9" 判成比 "0.1.26" 新
+        assertTrue(UpdateChecker.isNewer("0.1.26", "0.1.9"))
+        assertFalse(UpdateChecker.isNewer("0.1.9", "0.1.26"))
+    }
+}
