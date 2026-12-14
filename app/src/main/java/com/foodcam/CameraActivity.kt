@@ -132,8 +132,8 @@ class CameraActivity : AppCompatActivity() {
     private var filtersExpanded = false
 
     private companion object {
-        /** 底部操作区想要的净高：提示条底边 206dp + 它自己一行，再留点余量。 */
-        const val DECK_DP = 242
+        /** 底部面板至少要有这么高才值得画：焦段那行顶到 200dp 左右。 */
+        const val DECK_MIN_DP = 205
 
         /** 顶部让给顶栏的高度：胶囊 36dp + 上下内边距 10dp，状态栏另算。 */
         const val TOP_BAR_DP = 46
@@ -747,11 +747,12 @@ class CameraActivity : AppCompatActivity() {
     /**
      * 取景窗口：预览、暗角、构图框三层共用一个矩形，只占成片那一块。
      *
-     * 不是整屏铺着留黑边——4:3 在 20:9 的屏上会上下各留 450。这里画面紧贴顶栏下沿，
-     * 剩下的全给底部：底部那块立一块机身面（[bg_deck]，面 + 上沿发丝线）当操作区，
-     * 快门那一列控件正好落在里面。三层用同一个矩形，所以框永远贴着真实成片边界。
+     * 竖直方向这么排：顶栏（状态栏 + 胶囊行）→ 画面 → 提示条 → 机身面操作区。
+     * 也就是说画面下沿对齐提示条下沿，那句「暗着拍，回头拉一把」正好压在画面最底下，
+     * 面板（[bg_deck]，面 + 上沿发丝线）从它下面才开始。三层用同一个矩形，所以框永远
+     * 贴着真实成片边界。
      *
-     * 16:9、全屏黑区不够大，塞不进操作区，就保持居中、不出面板。
+     * 16:9、全屏画面更高，塞不进「顶栏下沿 ~ 提示条下沿」这段，就退回上下居中、不出面板。
      */
     private fun layoutPreviewBox() {
         val w = binding.root.width
@@ -760,12 +761,22 @@ class CameraActivity : AppCompatActivity() {
 
         val shortOverLong = WindowSize.shortOverLong(this, aspect)
         val fitted = PhotoRect.fit(w.toFloat(), h.toFloat(), shortOverLong)
-        val leftover = h - (fitted[3] - fitted[1])
+        val photoH = fitted[3] - fitted[1]
+        val leftover = h - photoH
 
-        // 顶部只留顶栏那一条（状态栏 + 胶囊行），画面紧贴它下沿
-        val topInset = bars.top + dp(TOP_BAR_DP)
-        val deck = if (leftover - topInset >= dp(DECK_DP)) leftover - topInset else dp(DECK_DP)
-        val r = PhotoRect.anchor(w.toFloat(), h.toFloat(), shortOverLong, deck.toFloat())
+        // 提示条下沿到屏幕底部的距离 = 画面下方要留的高度；再多留 12dp，
+        // 让那句话压在画面最底下但不至于贴着发丝线
+        val hintBottom = if (binding.hint.height > 0) {
+            (binding.hint.top + binding.hint.height).toFloat()
+        } else {
+            (h - dp(DECK_MIN_DP)).toFloat()
+        }
+        val deckWanted = (h - hintBottom - dp(12)).coerceAtLeast(0f)
+
+        // 画面顶端不能顶进顶栏；顶不进去说明这段放不下，退回居中
+        val topLimit = (bars.top + dp(TOP_BAR_DP)).toFloat()
+        val deck = if (h - photoH - deckWanted >= topLimit) deckWanted else (h - photoH) / 2f
+        val r = PhotoRect.anchor(w.toFloat(), h.toFloat(), shortOverLong, deck)
         val deckHeight = h - r[3].roundToInt()
 
         val box = intArrayOf(
@@ -773,7 +784,7 @@ class CameraActivity : AppCompatActivity() {
             r[1].roundToInt(),
             (r[2] - r[0]).roundToInt(),
             (r[3] - r[1]).roundToInt(),
-            if (deckHeight >= dp(DECK_DP)) deckHeight else 0
+            if (deckHeight >= dp(DECK_MIN_DP)) deckHeight else 0
         )
         if (box[2] <= 0 || box[3] <= 0) return
         if (previewBox?.contentEquals(box) == true) return
