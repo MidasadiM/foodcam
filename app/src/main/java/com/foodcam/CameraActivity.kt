@@ -337,6 +337,10 @@ class CameraActivity : AppCompatActivity() {
         // 字躺下以后会比这一行高，默认 clipChildren 会把探出去的部分切掉
         binding.topBar.clipChildren = false
         binding.topBar.clipToPadding = false
+        // 里面那排（滤镜 / 比例 / 构图）也一样：横屏整颗转 90° 之后，胶囊的圆头
+        // 探到 36dp 行高之外，这一层默认的裁剪照样会把两头削平（上一版「胶囊被截」就是这个）
+        binding.topBarRow.clipChildren = false
+        binding.topBarRow.clipToPadding = false
         binding.topBar.setPadding(
             dp(16) + bars.left,
             bars.top + dp(6),
