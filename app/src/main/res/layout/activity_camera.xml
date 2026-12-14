@@ -13,6 +13,16 @@
     android:layout_height="match_parent"
     android:background="@color/surface">
 
+    <!-- 机身下半：取景画面之外的那块不是「黑边」，是一块面和取景窗齐宽的面板，
+         上沿一条发丝线把画面和操作区分开。高度由 layoutPreviewBox() 算，全屏时为 0。 -->
+    <View
+        android:id="@+id/deck"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_gravity="bottom"
+        android:background="@drawable/bg_deck"
+        android:visibility="gone" />
+
     <androidx.camera.view.PreviewView
         android:id="@+id/cameraPreview"
         android:layout_width="match_parent"

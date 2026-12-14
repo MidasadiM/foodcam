@@ -134,6 +134,9 @@ class CameraActivity : AppCompatActivity() {
     private companion object {
         /** 底部操作区想要的净高：提示条底边 206dp + 它自己一行，再留点余量。 */
         const val DECK_DP = 242
+
+        /** 顶部让给顶栏的高度：胶囊 36dp + 上下内边距 10dp，状态栏另算。 */
+        const val TOP_BAR_DP = 46
     }
 
     /** 手机现在是横着拿的吗。窗口锁了竖屏，只能靠姿态传感器判断。 */
@@ -394,6 +397,8 @@ class CameraActivity : AppCompatActivity() {
         binding.filterList.layoutParams = listLp
         binding.filterPanel.layoutParams = panelLp
         applyPanelOffset()
+        // 状态栏高度到手之后取景窗口要重算一次：顶部那条黑区就是按它定高的
+        layoutPreviewBox()
         // 上面这套是竖屏基准；横着拿的时候在它上面再叠一层覆盖（见 applyOrientation）
         applyOrientation(glyphRotation)
     }
@@ -741,9 +746,11 @@ class CameraActivity : AppCompatActivity() {
     /**
      * 取景窗口：预览、暗角、构图框三层共用一个矩形，只占成片那一块。
      *
-     * 不是整屏铺着留黑边——那样 4:3 会有上下各 450 的两条空黑。这里把窗口按
-     * [PhotoRect.anchor] 整体上移，底部空出一整块给快门那一列控件，顶部只剩
-     * 薄薄一条压着顶栏。三层用的是同一个矩形，所以框永远贴着真实成片边界。
+     * 不是整屏铺着留黑边——4:3 在 20:9 的屏上会上下各留 450。这里画面紧贴顶栏下沿，
+     * 剩下的全给底部：底部那块立一块机身面（[bg_deck]，面 + 上沿发丝线）当操作区，
+     * 快门那一列控件正好落在里面。三层用同一个矩形，所以框永远贴着真实成片边界。
+     *
+     * 16:9、全屏黑区不够大，塞不进操作区，就保持居中、不出面板。
      */
     private fun layoutPreviewBox() {
         val w = binding.root.width
@@ -754,12 +761,21 @@ class CameraActivity : AppCompatActivity() {
             resources.displayMetrics.widthPixels,
             resources.displayMetrics.heightPixels
         )
-        val r = PhotoRect.anchor(w.toFloat(), h.toFloat(), shortOverLong, dp(DECK_DP).toFloat())
+        val fitted = PhotoRect.fit(w.toFloat(), h.toFloat(), shortOverLong)
+        val leftover = h - (fitted[3] - fitted[1])
+
+        // 顶部只留顶栏那一条（状态栏 + 胶囊行），画面紧贴它下沿
+        val topInset = bars.top + dp(TOP_BAR_DP)
+        val deck = if (leftover - topInset >= dp(DECK_DP)) leftover - topInset else dp(DECK_DP)
+        val r = PhotoRect.anchor(w.toFloat(), h.toFloat(), shortOverLong, deck.toFloat())
+        val deckHeight = h - r[3].roundToInt()
+
         val box = intArrayOf(
             r[0].roundToInt(),
             r[1].roundToInt(),
             (r[2] - r[0]).roundToInt(),
-            (r[3] - r[1]).roundToInt()
+            (r[3] - r[1]).roundToInt(),
+            if (deckHeight >= dp(DECK_DP)) deckHeight else 0
         )
         if (box[2] <= 0 || box[3] <= 0) return
         if (previewBox?.contentEquals(box) == true) return
@@ -774,6 +790,12 @@ class CameraActivity : AppCompatActivity() {
             lp.height = box[3]
             view.layoutParams = lp
         }
+
+        val deckLp = binding.deck.layoutParams as FrameLayout.LayoutParams
+        deckLp.gravity = Gravity.BOTTOM
+        deckLp.height = box[4]
+        binding.deck.layoutParams = deckLp
+        binding.deck.visibility = if (box[4] > 0) View.VISIBLE else View.GONE
     }
 
     private fun pickAspect(picked: CaptureAspect) {
