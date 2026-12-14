@@ -68,9 +68,8 @@ class EditActivity : AppCompatActivity() {
     @Volatile
     private var comparing = false
 
-    /** 正在保存。保存途中退出不能删源文件，也不能把任务打断。 */
-    @Volatile
-    private var saving = false
+    /** 挂到 ViewModel 上的保存收尾回调；转屏时新实例会用自己那一份把旧的顶掉。 */
+    private val saveFinished: (Boolean) -> Unit = { ok -> onSaveFinished(ok) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,12 +132,24 @@ class EditActivity : AppCompatActivity() {
             loadPreview(path)
         }
 
-        // 保存被打断就白拍了：转屏重建的一瞬间也不能让「保存」再按一次
-        if (vm.saving) {
-            saving = true
-            binding.save.isEnabled = false
-            binding.save.text = getString(R.string.edit_saving)
-        }
+        // 保存跨转屏：回调挂到当前实例，转屏重建后由新实例收尾；
+        // 保存途中重建的一瞬间也不能让「保存」再按一次，按钮状态一律看 ViewModel
+        vm.onSaveFinished = saveFinished
+        syncSaveButton()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 回到前台／转屏重建后，按 ViewModel 里的真实状态摆按钮，别让旧实例的禁用态粘住
+        syncSaveButton()
+    }
+
+    /** 保存键的两种样子都从这里出，避免同一个判断写在三个地方。 */
+    private fun syncSaveButton() {
+        val busy = vm.saving
+        binding.save.isEnabled = !busy
+        binding.save.text =
+            getString(if (busy) R.string.edit_saving else R.string.edit_save)
     }
 
     override fun onStop() {
@@ -148,6 +159,8 @@ class EditActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        // 只摘自己挂上去的回调：转屏时新实例已经接了，旧实例不能把它抹掉
+        if (vm.onSaveFinished === saveFinished) vm.onSaveFinished = null
         // 真正退出才丢图；转屏重建留着，不然又要重新解码
         if (!isChangingConfigurations) {
             vm.original = null
@@ -158,9 +171,12 @@ class EditActivity : AppCompatActivity() {
         io.shutdown()
         // 源图只是拍摄/导入时的缓存，没用处了；保存途中先别删，免得读到一半，
         // 它跑完会自己收（见 save()）。only-owned：只删这个 App 自己生成的临时文件
-        if (isFinishing && !saving) {
+        if (isFinishing && !vm.saving) {
             TempFiles.delete(TempFiles.owned(this, intent.getStringExtra(EXTRA_PATH)))
         }
+        // 位图不在这里 recycle：线程池是 shutdown（不是 shutdownNow），
+        // 已经排上的渲染任务还会跑完，这时回收会和它抢同一块像素，直接崩。
+        // 交给 GC 收，代价只是几 MB 的延迟释放。
         super.onDestroy()
     }
 
@@ -287,26 +303,19 @@ class EditActivity : AppCompatActivity() {
 
     private fun save() {
         val path = intent.getStringExtra(EXTRA_PATH) ?: return
-        if (saving) return
-        binding.save.isEnabled = false
-        binding.save.text = getString(R.string.edit_saving)
+        // 保存状态只认 ViewModel：转屏重建后新实例也得看到同一次保存
+        if (vm.saving) return
+        vm.saving = true
+        syncSaveButton()
 
         prefs.presetId = preset.id
         prefs.strength = (strength * 100).toInt()
         val adjust = ColorPipeline.blend(preset.adjust, strength)
-        saving = true
-        vm.saving = true
 
         io.execute {
             val full = decode(path, SAVE_MAX)
             if (full == null) {
-                saving = false
-                vm.saving = false
-                main.post {
-                    binding.save.isEnabled = true
-                    binding.save.text = getString(R.string.edit_save)
-                    toast(getString(R.string.edit_save_failed))
-                }
+                finishSave(path, false)
                 return@execute
             }
 
@@ -319,23 +328,36 @@ class EditActivity : AppCompatActivity() {
             )
             out.recycle()
 
-            main.post {
-                saving = false
-                vm.saving = false
-                // 压缩那 1–2 秒里用户可能已经退出去了：只把临时文件收掉，别再动控件
-                if (isDestroyed) {
-                    TempFiles.delete(TempFiles.owned(this, path))
-                    return@post
-                }
-                if (uri != null) {
-                    toast(getString(R.string.edit_saved))
-                    finish()
-                } else {
-                    binding.save.isEnabled = true
-                    binding.save.text = getString(R.string.edit_save)
-                    toast(getString(R.string.edit_save_failed))
-                }
+            finishSave(path, uri != null)
+        }
+    }
+
+    /**
+     * 保存收尾。跑在发起那次 Activity 的线程池上，压缩那 1–2 秒里可能已经转过屏：
+     * 结果交给 ViewModel 里当前挂着的实例去弹提示、关页面；没人接说明页面真退了，
+     * 那时成片已经进相册，源文件只是缓存，直接收掉。
+     */
+    private fun finishSave(path: String, ok: Boolean) {
+        main.post {
+            vm.saving = false
+            val handler = vm.onSaveFinished
+            if (handler != null) {
+                handler(ok)
+                return@post
             }
+            TempFiles.delete(TempFiles.owned(this, path))
+        }
+    }
+
+    /** 保存收尾的界面部分。可能由旧实例回调进来，所以先确认真身还在。 */
+    private fun onSaveFinished(ok: Boolean) {
+        if (isFinishing || isDestroyed) return
+        if (ok) {
+            toast(getString(R.string.edit_saved))
+            finish()
+        } else {
+            syncSaveButton()
+            toast(getString(R.string.edit_save_failed))
         }
     }
 

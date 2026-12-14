@@ -19,4 +19,13 @@ class EditViewModel : ViewModel() {
 
     /** 保存中。转屏重建后新页面要知道这件事，不然「保存」能再按一次。 */
     var saving: Boolean = false
+
+    /**
+     * 保存结束的回调，true = 已经写进相册。
+     *
+     * 保存跑在发起那次 Activity 的线程池上：保存途中转屏，旧实例已经销毁，
+     * 结果必须交给当前活着的实例去弹提示、关页面，否则用户会停在一个
+     * 永远灰着的「处理中…」上。
+     */
+    var onSaveFinished: ((Boolean) -> Unit)? = null
 }

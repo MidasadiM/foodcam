@@ -562,7 +562,10 @@ class CameraActivity : AppCompatActivity() {
     private fun applyPreviewEffect() {
         val strength = prefs.strength / 100f
         val adjust = ColorPipeline.blend(preset.adjust, strength)
-        binding.vignetteOverlay.strength = adjust.vignette
+        // 暗角只有真套了调色才有意义：29–30 的预览是原始画面，
+        // 再叠一层暗角只会让取景器比成片暗一圈
+        binding.vignetteOverlay.strength =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) adjust.vignette else 0f
 
         when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
@@ -924,7 +927,9 @@ class CameraActivity : AppCompatActivity() {
         for (step in zoomSteps) {
             // 设备到不了的档位不显示：点了只会被 clamp 回去，档位也不会亮
             if (step > state.maxZoomRatio * 1.05f) continue
-            if (pickLensFor(step) == null) continue
+            // 有物理镜头清单时，还要确认这一档有镜头能覆盖；清单为空
+            // （Camera2 互操作读不到传感器尺寸的机器）就退回纯数字变焦，别把整行都藏掉
+            if (lenses.isNotEmpty() && pickLensFor(step) == null) continue
 
             val chip = RotatingLabel(this).apply {
                 text = getString(R.string.camera_zoom_step, step.toInt())
@@ -937,8 +942,12 @@ class CameraActivity : AppCompatActivity() {
                 setOnClickListener { setZoomStep(step) }
                 setOnLongClickListener {
                     toast(
-                        lenses.joinToString("  ") {
-                            getString(R.string.camera_zoom, it.equiv / baseEquiv)
+                        if (lenses.isEmpty()) {
+                            getString(R.string.camera_zoom_none)
+                        } else {
+                            lenses.joinToString("  ") {
+                                getString(R.string.camera_zoom, it.equiv / baseEquiv)
+                            }
                         }
                     )
                     true
@@ -957,17 +966,25 @@ class CameraActivity : AppCompatActivity() {
 
     /** 点档位：切到能覆盖这个焦距的镜头，剩下的用数字变焦补。 */
     private fun setZoomStep(step: Float) {
-        val lens = pickLensFor(step) ?: return
-        val targetZoom = (baseEquiv * step / lens.equiv).coerceAtLeast(1f)
-        val current = camera?.cameraInfo
+        val cam = camera ?: return
+        val state = cam.cameraInfo.zoomState.value ?: return
+        val lens = pickLensFor(step)
 
-        if (lens.info != current) {
+        // 没枚举到物理镜头：倍数就是 zoomRatio 本身，直接数字变焦
+        if (lens == null) {
+            cam.cameraControl.setZoomRatio(
+                step.coerceIn(state.minZoomRatio, state.maxZoomRatio)
+            )
+            updateZoomChips()
+            return
+        }
+
+        val targetZoom = (baseEquiv * step / lens.equiv).coerceAtLeast(1f)
+        if (lens.info != cam.cameraInfo) {
             rebindTo(lens, targetZoom)
             return
         }
 
-        val cam = camera ?: return
-        val state = cam.cameraInfo.zoomState.value ?: return
         cam.cameraControl.setZoomRatio(
             targetZoom.coerceIn(state.minZoomRatio, state.maxZoomRatio)
         )
@@ -1115,7 +1132,8 @@ class CameraActivity : AppCompatActivity() {
                     }
                     // 换镜头后焦点是旧的，强制对一次中央，不然会糊一会儿
                     focusCenter()
-                    updateZoomChips()
+                    // 换镜头后 maxZoomRatio 会变，档位要按新镜头的能到范围重建
+                    buildZoomChips()
                 } catch (_: Throwable) {
                 }
             }, 150)
@@ -1128,7 +1146,7 @@ class CameraActivity : AppCompatActivity() {
                         .build()
                     camera = provider.bindToLifecycle(this, back, preview, capture)
                     bindExposure()
-                    updateZoomChips()
+                    buildZoomChips()
                 } catch (_: Throwable) {
                 }
             }

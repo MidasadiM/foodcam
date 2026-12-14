@@ -21,10 +21,13 @@ object ImageStore {
      */
     fun sweepStalePending(context: Context, maxAgeMillis: Long = 15_000L) {
         val cutoffSeconds = System.currentTimeMillis() / 1000 - maxAgeMillis / 1000
-        val selection = "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?" +
+        // 只认本目录，而且用等值不用 LIKE：'Pictures/食光%' 会连带
+        // 'Pictures/食光备份/' 一类同前缀目录，删到别人的半截记录。
+        val selection = "(${MediaStore.Images.Media.RELATIVE_PATH} = ?" +
+            " OR ${MediaStore.Images.Media.RELATIVE_PATH} = ?)" +
             " AND ${MediaStore.Images.Media.IS_PENDING} = 1" +
             " AND ${MediaStore.Images.Media.DATE_ADDED} < ?"
-        val args = arrayOf("$FOLDER%", cutoffSeconds.toString())
+        val args = arrayOf("$FOLDER/", FOLDER, cutoffSeconds.toString())
         runCatching {
             context.contentResolver.delete(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,

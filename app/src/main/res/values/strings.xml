@@ -5,6 +5,7 @@
     <!-- 主界面 -->
     <string name="main_subtitle">拍下来，才好吃</string>
     <string name="main_count">已拍 %1$d 张</string>
+    <string name="main_count_partial">已拍 %1$d 张 · 只列最近 %2$d 张</string>
     <string name="main_empty">还没有照片。\n点下面的相机，拍第一张。</string>
     <string name="main_denied">相册读不出来。\n可能是系统限制了照片访问，去系统相册里看看这批照片还在不在。</string>
     <string name="main_camera">拍照</string>
@@ -25,6 +26,7 @@
     <string name="camera_guide">拍摄角度示意</string>
     <string name="camera_zoom">%1$.1f×</string>
     <string name="camera_zoom_step">%1$d×</string>
+    <string name="camera_zoom_none">这台设备没识别到独立镜头，只有数字变焦</string>
     <string name="camera_level">%1$d°</string>
     <string name="camera_level_hit">%1$d° 正好</string>
     <string name="compose_off">构图</string>

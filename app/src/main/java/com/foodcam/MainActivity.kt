@@ -84,7 +84,14 @@ class MainActivity : AppCompatActivity() {
                         binding.empty.visibility =
                             if (photos.isEmpty()) View.VISIBLE else View.GONE
                         binding.empty.text = getString(R.string.main_empty)
-                        binding.count.text = getString(R.string.main_count, total)
+                        // 网格只列最近 limit 张，数字却按真实张数报，看着像丢图——
+                        // 超了就明说只列了最近多少张
+                        binding.count.text =
+                            if (total > photos.size) {
+                                getString(R.string.main_count_partial, total, photos.size)
+                            } else {
+                                getString(R.string.main_count, total)
+                            }
                     }
                 }
 
