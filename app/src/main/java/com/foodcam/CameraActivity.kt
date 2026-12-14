@@ -806,15 +806,26 @@ class CameraActivity : AppCompatActivity() {
         )
         if (box[2] <= 0 || box[3] <= 0) return
 
-        // 俯角读数贴在取景框内右下角（横屏时仍留在顶栏那一套里不动）
-        if (glyphRotation == 0f) {
+        // 俯角读数：跟左下角闪光灯同一条水平线、同一个底边，钉在屏幕右侧。
+        // 不再按取景框摆——换比例（画面下沿会变）或转横屏时它都不动，
+        // 因为它和闪光灯用的是同一个常数底边（PHOTO_BOTTOM_DP + 12），
+        // 两者高度都是 28dp，底边一致就等于水平中心线一致。
+        run {
             val badgeLp = binding.levelBadge.layoutParams as FrameLayout.LayoutParams
-            val badgeH = if (binding.levelBadge.height > 0) binding.levelBadge.height else dp(26)
-            badgeLp.gravity = Gravity.TOP or Gravity.END
-            badgeLp.leftMargin = 0
-            badgeLp.rightMargin = dp(12)
-            badgeLp.topMargin = (box[1] + box[3] - badgeH - dp(12)).coerceAtLeast(box[1])
-            binding.levelBadge.layoutParams = badgeLp
+            val wantRight = dp(12)
+            val wantBottom = dp(PHOTO_BOTTOM_DP) + dp(12)
+            if (badgeLp.gravity != (Gravity.BOTTOM or Gravity.END) ||
+                badgeLp.rightMargin != wantRight ||
+                badgeLp.bottomMargin != wantBottom ||
+                badgeLp.leftMargin != 0 || badgeLp.topMargin != 0
+            ) {
+                badgeLp.gravity = Gravity.BOTTOM or Gravity.END
+                badgeLp.leftMargin = 0
+                badgeLp.topMargin = 0
+                badgeLp.rightMargin = wantRight
+                badgeLp.bottomMargin = wantBottom
+                binding.levelBadge.layoutParams = badgeLp
+            }
         }
 
         // 闪光灯按钮：钉死在屏幕上的一处，不跟取景框、不跟朝向走。

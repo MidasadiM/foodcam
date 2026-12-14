@@ -140,7 +140,8 @@
         android:textSize="12sp"
         android:visibility="gone" />
 
-    <!-- 俯角读数：贴在取景框右下角（位置由 layoutPreviewBox 按画面矩形算），
+    <!-- 俯角读数：和左下角闪光灯同一条水平线（同底边），钉在屏幕右侧，
+         换比例/转横屏都不动（位置在 layoutPreviewBox 里按常数摆），
          到建议角度变橙，并加"正好" -->
     <com.foodcam.ui.RotatingLabel
         android:id="@+id/levelBadge"
