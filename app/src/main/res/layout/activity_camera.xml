@@ -112,7 +112,7 @@
             android:textSize="13sp" />
     </LinearLayout>
 
-        <!-- 比例入口：下箭头 + 当前比例的刻字读数（4:3 / 16:9 / 全屏） -->
+        <!-- 比例入口：只留当前比例的刻字读数（4:3 / 16:9 / 全屏），文字居中，不带箭头 -->
         <LinearLayout
             android:id="@+id/aspectEntry"
             android:layout_width="wrap_content"
@@ -120,24 +120,20 @@
             android:layout_gravity="center_horizontal|top"
             android:background="@drawable/chip_bg"
             android:contentDescription="@string/camera_aspect_entry"
-            android:gravity="center_vertical"
+            android:gravity="center"
+            android:minWidth="88dp"
             android:orientation="horizontal"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp">
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp">
 
             <TextView
                 android:id="@+id/aspectLabel"
                 style="@style/EtchValue"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textSize="11sp" />
-
-            <ImageView
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_marginStart="2dp"
-                android:contentDescription="@string/camera_aspect_entry"
-                android:src="@drawable/ic_chevron_down" />
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:textSize="12sp" />
         </LinearLayout>
     </FrameLayout>
 

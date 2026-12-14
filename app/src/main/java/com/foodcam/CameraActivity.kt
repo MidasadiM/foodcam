@@ -132,8 +132,8 @@ class CameraActivity : AppCompatActivity() {
     private var filtersExpanded = false
 
     private companion object {
-        /** 底部面板至少要有这么高才值得画：焦段那行顶到 200dp 左右。 */
-        const val DECK_MIN_DP = 205
+        /** 底部面板至少要有这么高才值得画（大概到焦段那行就够了），太矮就纯黑。 */
+        const val DECK_MIN_DP = 170
 
         /** 顶部让给顶栏的高度：胶囊 36dp + 上下内边距 10dp，状态栏另算。 */
         const val TOP_BAR_DP = 46
@@ -461,6 +461,9 @@ class CameraActivity : AppCompatActivity() {
             val edge = dp(3)   // 条子离屏幕底边（翻转时顶边）留 3dp，两端不切
 
             // 引导图：贴底 36（跟快门同一条底线）、左边 37，正好落在快门那一条的下方
+            guideLp.gravity = Gravity.BOTTOM or Gravity.START
+            guideLp.topMargin = 0
+            guideLp.rightMargin = 0
             guideLp.bottomMargin = bars.bottom + dp(36)
             guideLp.leftMargin = if (flipped) screenWidth - guideLp.width - dp(37) else dp(37)
             binding.guide.layoutParams = guideLp
@@ -762,16 +765,21 @@ class CameraActivity : AppCompatActivity() {
         val shortOverLong = WindowSize.shortOverLong(this, aspect)
         val fitted = PhotoRect.fit(w.toFloat(), h.toFloat(), shortOverLong)
         val photoH = fitted[3] - fitted[1]
-        val leftover = h - photoH
 
-        // 提示条下沿到屏幕底部的距离 = 画面下方要留的高度；再多留 12dp，
-        // 让那句话压在画面最底下但不至于贴着发丝线
+        // 画面下沿落在「提示条底边」和「焦段那行顶边」的正中间：
+        // 上面压着提示语，下面给焦段留出等量空白，上下都不贴
         val hintBottom = if (binding.hint.height > 0) {
             (binding.hint.top + binding.hint.height).toFloat()
         } else {
             (h - dp(DECK_MIN_DP)).toFloat()
         }
-        val deckWanted = (h - hintBottom - dp(12)).coerceAtLeast(0f)
+        val zoomTop = if (binding.zoomRow.height > 0) {
+            binding.zoomRow.top.toFloat()
+        } else {
+            (h - dp(186)).toFloat()
+        }
+        val pictureBottom = (hintBottom + zoomTop) / 2f
+        val deckWanted = (h - pictureBottom).coerceAtLeast(0f)
 
         // 画面顶端不能顶进顶栏；顶不进去说明这段放不下，退回居中
         val topLimit = (bars.top + dp(TOP_BAR_DP)).toFloat()
@@ -787,6 +795,17 @@ class CameraActivity : AppCompatActivity() {
             if (deckHeight >= dp(DECK_MIN_DP)) deckHeight else 0
         )
         if (box[2] <= 0 || box[3] <= 0) return
+
+        // 拍摄角度引导图贴在取景框底部居右（横屏时仍走 applyOrientation 那一套）
+        if (glyphRotation == 0f) {
+            val guideLp = binding.guide.layoutParams as FrameLayout.LayoutParams
+            guideLp.gravity = Gravity.TOP or Gravity.END
+            guideLp.leftMargin = 0
+            guideLp.rightMargin = dp(12)
+            guideLp.topMargin = box[1] + box[3] - dp(88) - dp(12)
+            binding.guide.layoutParams = guideLp
+        }
+
         if (previewBox?.contentEquals(box) == true) return
         previewBox = box
 
