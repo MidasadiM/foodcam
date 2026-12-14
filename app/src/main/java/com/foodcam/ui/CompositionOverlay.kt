@@ -80,7 +80,7 @@ class CompositionOverlay @JvmOverloads constructor(
     }
 
     private val onColor = ContextCompat.getColor(context, R.color.brand)
-    private val offColor = 0xB3FFFFFF.toInt()
+    private val offColor = 0x998C8A84.toInt()
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -166,3 +166,4 @@ class CompositionOverlay @JvmOverloads constructor(
 
     private fun dp(value: Float): Float = value * resources.displayMetrics.density
 }
+

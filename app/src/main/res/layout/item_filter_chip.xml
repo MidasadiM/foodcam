@@ -11,5 +11,5 @@
         android:background="@drawable/chip_bg"
         android:gravity="center"
         android:textColor="@color/text_primary"
-        android:textSize="14sp" />
+        android:textSize="13sp" />
 </FrameLayout>

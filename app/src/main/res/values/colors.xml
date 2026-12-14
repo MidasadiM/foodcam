@@ -1,11 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  食光 · 视觉令牌（相机取景器语言）
+  纯黑是机身，灰色是刻字，唯一的颜色是那枚黄针——只给「当前值 / 正在起作用的东西」。
+  红只留给失败，别处不用。
+-->
 <resources>
-    <color name="brand">#C4653A</color>
-    <color name="brand_pressed">#A6512B</color>
-    <color name="surface">#12100E</color>
-    <color name="surface_raised">#1D1A17</color>
-    <color name="text_primary">#F2EDE7</color>
-    <color name="text_secondary">#A39A90</color>
-    <color name="divider">#302A25</color>
-    <color name="shutter_ring">#F2EDE7</color>
+    <!-- 底与面 -->
+    <color name="surface">#000000</color>
+    <color name="surface_raised">#121212</color>
+    <color name="divider">#262626</color>
+    <color name="divider_strong">#2E2E2E</color>
+
+    <!-- 字：刻上去的暖白 / 灰刻度 / 更弱一级 -->
+    <color name="text_primary">#F2F0EA</color>
+    <color name="text_secondary">#8C8A84</color>
+    <color name="text_tertiary">#4A4945</color>
+
+    <!-- 唯一强调色（历史名字保留 brand，含义就是「黄针」） -->
+    <color name="brand">#FFC700</color>
+    <color name="brand_pressed">#D9A900</color>
+
+    <!-- 主动作：白色实心 -->
+    <color name="action">#F2F0EA</color>
+    <color name="action_pressed">#D6D4CD</color>
+    <color name="on_action">#000000</color>
+
+    <!-- 失败 / CLIP -->
+    <color name="warn">#FF453A</color>
+
+    <color name="shutter_ring">#F2F0EA</color>
 </resources>

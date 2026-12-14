@@ -703,7 +703,7 @@ class CameraActivity : AppCompatActivity() {
         binding.composeButton.setTextColor(
             ContextCompat.getColor(
                 this,
-                if (on) android.R.color.white else R.color.text_primary
+                if (on) R.color.brand else R.color.text_primary
             )
         )
         updateLevelBadge()
@@ -717,6 +717,7 @@ class CameraActivity : AppCompatActivity() {
             resources.displayMetrics.widthPixels,
             resources.displayMetrics.heightPixels
         )
+        binding.aspectLabel.text = getString(aspect.labelRes)
         binding.composeOverlay.aspect = shortOverLong
         binding.vignetteOverlay.aspect = shortOverLong
         binding.aspectEntry.contentDescription = getString(
@@ -1021,6 +1022,8 @@ class CameraActivity : AppCompatActivity() {
             val chip = RotatingLabel(this).apply {
                 text = getString(R.string.camera_zoom_step, step.toInt())
                 textSize = 12f
+                typeface = android.graphics.Typeface.MONOSPACE
+                letterSpacing = 0.06f
                 gravity = Gravity.CENTER
                 background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.chip_bg)
                 glyphRotation = this@CameraActivity.glyphRotation
@@ -1087,7 +1090,7 @@ class CameraActivity : AppCompatActivity() {
             chip.setTextColor(
                 ContextCompat.getColor(
                     this,
-                    if (on) android.R.color.white else R.color.text_primary
+                    if (on) R.color.brand else R.color.text_primary
                 )
             )
         }
@@ -1282,3 +1285,4 @@ class CameraActivity : AppCompatActivity() {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 }
+

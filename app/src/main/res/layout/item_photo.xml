@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 胶卷上的一帧：窄缝、小圆角 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:padding="3dp">
+    android:padding="2dp">
 
     <com.foodcam.ui.SquareImageView
         android:id="@+id/thumb"

@@ -11,8 +11,8 @@ android {
         applicationId = "com.foodcam"
         minSdk = 29
         targetSdk = 34
-        versionCode = 25
-        versionName = "0.1.25"
+        versionCode = 26
+        versionName = "0.1.26"
     }
 
     buildFeatures {
@@ -60,3 +60,4 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
 }
+

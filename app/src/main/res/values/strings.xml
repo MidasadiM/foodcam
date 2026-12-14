@@ -4,6 +4,7 @@
 
     <!-- 主界面 -->
     <string name="main_subtitle">拍下来，才好吃</string>
+    <string name="main_etch_log">拍摄记录</string>
     <string name="main_count">已拍 %1$d 张</string>
     <string name="main_count_partial">已拍 %1$d 张 · 只列最近 %2$d 张</string>
     <string name="main_empty">还没有照片。\n点下面的相机，拍第一张。</string>

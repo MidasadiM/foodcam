@@ -50,10 +50,11 @@ class FilterMenuAdapter(
         chip.setTextColor(
             ContextCompat.getColor(
                 holder.itemView.context,
-                if (selected) android.R.color.white else R.color.text_primary
+                if (selected) R.color.brand else R.color.text_primary
             )
         )
         chip.setOnClickListener { onPick(preset) }
         holder.itemView.contentDescription = preset.label
     }
 }
+

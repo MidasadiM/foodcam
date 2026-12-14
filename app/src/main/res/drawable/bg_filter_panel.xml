@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 滤镜面板底板：比取景画面亮一档，四角圆，压在画面上不影响判断颜色 -->
+<!-- 滤镜面板底板：机身面 + 发丝边，四角 12 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="#F21A1714" />
-    <corners android:radius="20dp" />
+    <solid android:color="#F2121212" />
+    <stroke android:width="1dp" android:color="@color/divider" />
+    <corners android:radius="16dp" />
 </shape>
