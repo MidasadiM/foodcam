@@ -136,6 +136,9 @@ class CameraActivity : AppCompatActivity() {
     private var filtersExpanded = false
 
     private companion object {
+        /** 画面下沿离屏幕底边的距离：提示语底边 206dp 与焦段行顶边 192dp 的中点，≈199dp。 */
+        const val PHOTO_BOTTOM_DP = 199
+
         /** 底部面板至少要有这么高才值得画（大概到焦段那行就够了），太矮就纯黑。 */
         const val DECK_MIN_DP = 170
 
@@ -466,7 +469,6 @@ class CameraActivity : AppCompatActivity() {
             val screenWidth = resources.displayMetrics.widthPixels
             val hintW = dp(200)
             val hintH = dp(30)
-            val edge = dp(3)   // 条子离屏幕底边（翻转时顶边）留 3dp，两端不切
 
             // 引导图：贴底 36（跟快门同一条底线）、左边 37，正好落在快门那一条的下方
             guideLp.gravity = Gravity.BOTTOM or Gravity.START
@@ -476,15 +478,10 @@ class CameraActivity : AppCompatActivity() {
             guideLp.leftMargin = if (flipped) screenWidth - guideLp.width - dp(37) else dp(37)
             binding.guide.layoutParams = guideLp
 
-            hintLp.gravity = Gravity.BOTTOM or Gravity.START
-            hintLp.rightMargin = 0
+            // 提示语的位置不在这里定：它要贴「取景框底边正中」，而取景框矩形只有
+            // layoutPreviewBox 知道，所以横屏那套位置统一放在那里算（见 layoutPreviewBox）。
             hintLp.width = hintW
             hintLp.height = hintH
-            // 条子的长轴跟引导图同一条线：两者 y 中心差 = w/2 - h/2 = 85
-            hintLp.bottomMargin = guideLp.bottomMargin + (hintW - hintH) / 2
-            // 条子贴在引导图外侧，缝 4dp（引导图 37 让出 37，条 30 厚，正好剩 4）
-            val hintCx = if (flipped) screenWidth - edge - hintH / 2 else edge + hintH / 2
-            hintLp.leftMargin = hintCx - hintW / 2
             binding.hint.maxWidth = hintW
             // 12sp + 左右 10dp：最长那句「手机放平，0°，背景干净才清爽」正好塞进 200dp 不省略
             binding.hint.textSize = 12f
@@ -511,6 +508,8 @@ class CameraActivity : AppCompatActivity() {
         binding.zoomRow.clipToPadding = false
 
         setUiRotation(degrees)
+        // 朝向变了，取景框那套位置（含横屏提示语贴框底）要按新朝向再摆一遍
+        layoutPreviewBox()
     }
 
     /** 引导图左边距，和 applyLayout 里那条公式保持一致。 */
@@ -768,19 +767,17 @@ class CameraActivity : AppCompatActivity() {
         val fitted = PhotoRect.fit(w.toFloat(), h.toFloat(), shortOverLong)
         val photoH = fitted[3] - fitted[1]
 
-        // 画面下沿落在「提示条底边」和「焦段那行顶边」的正中间：
-        // 上面压着提示语，下面给焦段留出等量空白，上下都不贴
-        val hintBottom = if (binding.hint.height > 0) {
-            (binding.hint.top + binding.hint.height).toFloat()
-        } else {
-            (h - dp(DECK_MIN_DP)).toFloat()
-        }
-        val zoomTop = if (binding.zoomRow.height > 0) {
-            binding.zoomRow.top.toFloat()
-        } else {
-            (h - dp(186)).toFloat()
-        }
-        val pictureBottom = (hintBottom + zoomTop) / 2f
+        // 画面下沿离屏幕底边的距离，直接是一个常数，不再去量提示语和焦段行。
+        //
+        // 这个 199dp 就是竖屏那版的实测结果：提示语胶囊底边在 206dp、焦段行顶边在
+        // 162+30=192dp，两者中点向下取整到这里，画面下沿正好卡在两条线中间。
+        //
+        // 为什么要改成常数：横屏时窗口不转、提示语变成侧躺的长条，它的 top+height
+        // 几乎等于整屏高，拿它算出来的"下方留白"是个不可能满足的值，代码会退回居中兜底，
+        // 于是同一个取景框在横屏就跳到屏幕正中（468..1908），和竖屏（339..1779）对不上。
+        // 用常数以后，画布尺寸在两个朝向下本来就是同一个，取景框位置也就完全一致：
+        // 竖屏什么样，横过来就是那张图整体转 90° 的样子。
+        val pictureBottom = (h - dp(PHOTO_BOTTOM_DP)).coerceAtMost(h).toFloat()
         val deckWanted = (h - pictureBottom).coerceAtLeast(0f)
 
         // 画面顶端不能顶进顶栏；顶不进去说明这段放不下，退回居中
@@ -833,6 +830,36 @@ class CameraActivity : AppCompatActivity() {
                 flashLp.leftMargin = wantLeft
                 flashLp.topMargin = wantTop
                 binding.flashButton.layoutParams = flashLp
+            }
+        }
+
+        // 横屏：提示语是侧躺的长条，要压在「取景框底边（物理上的底部）的正中央」。
+        // 画布不转，所以物理底部 = 画布的某一条竖边：正着转是左边，反着转（270°）是右边。
+        // View 是绕自身中心转 90° 的，长轴在画布上会竖起来，所以摆的是它的中心点。
+        if (glyphRotation != 0f) {
+            val hintW = dp(200)   // 长轴
+            val hintH = dp(30)    // 厚度
+            val lp = binding.hint.layoutParams as FrameLayout.LayoutParams
+            val flipped = glyphRotation == 270f
+            val centerX = if (flipped) {
+                box[0] + box[2] - hintH / 2 - dp(12)
+            } else {
+                box[0] + hintH / 2 + dp(12)
+            }
+            val centerY = box[1] + box[3] / 2
+            val wantLeft = centerX - hintW / 2
+            val wantTop = centerY - hintH / 2
+            if (lp.gravity != (Gravity.TOP or Gravity.START) || lp.width != hintW ||
+                lp.height != hintH || lp.leftMargin != wantLeft || lp.topMargin != wantTop
+            ) {
+                lp.gravity = Gravity.TOP or Gravity.START
+                lp.width = hintW
+                lp.height = hintH
+                lp.leftMargin = wantLeft
+                lp.topMargin = wantTop
+                lp.rightMargin = 0
+                lp.bottomMargin = 0
+                binding.hint.layoutParams = lp
             }
         }
 
