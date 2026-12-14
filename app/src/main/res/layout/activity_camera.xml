@@ -263,14 +263,23 @@
         android:contentDescription="@string/camera_guide"
         android:visibility="gone" />
 
-    <!-- 滤镜面板：竖屏从底部升起（4 列网格），横屏从左侧滑出（单列竖排）。
-         位置、宽高、内边距都在 CameraActivity.applyLayout() 里按横竖屏算。 -->
+    <!-- 滤镜面板：竖屏从底部升起（4 列网格、整宽）；横屏是侧边一条竖带（窗口锁竖屏，
+         用户眼里就是底部横条），面板在里面整体转 90°，内容永远正着看。
+         竖带的位置/厚度、面板的旋转都在 CameraActivity.applyFilterPanelLayout() 里算。
+         holder 用 clipChildren=true：面板收起来时往外平移，越出竖带的部分直接被切掉。 -->
     <View
         android:id="@+id/filterScrim"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="#8C000000"
         android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/filterPanelHolder"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="true"
+        android:clipToPadding="true">
 
     <LinearLayout
         android:id="@+id/filterPanel"
@@ -320,6 +329,7 @@
             android:layout_height="wrap_content"
             android:overScrollMode="never" />
     </LinearLayout>
+    </FrameLayout>
 
     <TextView
         android:id="@+id/preparing"

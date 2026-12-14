@@ -144,6 +144,12 @@ class CameraActivity : AppCompatActivity() {
 
         /** 顶部让给顶栏的高度：胶囊 36dp + 上下内边距 10dp，状态栏另算。 */
         const val TOP_BAR_DP = 46
+
+        /**
+         * 横屏时滤镜面板那条竖带的厚度：内边距 12 + 标题行 ~28 + 一行 50 的胶囊 + 12。
+         * 面板撑成整条画布长再转 90°，转完就是 [厚度 × 整高]。
+         */
+        const val PANEL_THICK_DP = 106
     }
 
     /** 手机现在是横着拿的吗。窗口锁了竖屏，只能靠姿态传感器判断。 */
@@ -357,8 +363,6 @@ class CameraActivity : AppCompatActivity() {
         val zoomLp = binding.zoomBadge.layoutParams as FrameLayout.LayoutParams
         val stepsLp = binding.zoomRow.layoutParams as FrameLayout.LayoutParams
         val guideLp = binding.guide.layoutParams as FrameLayout.LayoutParams
-        val panelLp = binding.filterPanel.layoutParams as FrameLayout.LayoutParams
-        val listLp = binding.filterList.layoutParams as LinearLayout.LayoutParams
 
         zoomLp.topMargin = bars.top + dp(34)
 
@@ -392,23 +396,7 @@ class CameraActivity : AppCompatActivity() {
         val screenWidth = resources.displayMetrics.widthPixels
         guideLp.leftMargin = (screenWidth / 2 - dp(143)).coerceAtLeast(dp(8))
 
-        // 滤镜面板贴底：4 列网格，两行就能放下八档，不挡取景也不挡快门
-        panelLp.gravity = Gravity.BOTTOM
-        panelLp.width = FrameLayout.LayoutParams.MATCH_PARENT
-        panelLp.height = FrameLayout.LayoutParams.WRAP_CONTENT
-        panelLp.leftMargin = 0
-        panelLp.bottomMargin = 0
-        binding.filterPanel.setPadding(
-            dp(12),
-            dp(12),
-            dp(12),
-            bars.bottom + dp(12)
-        )
-        listLp.height = LinearLayout.LayoutParams.WRAP_CONTENT
-        listLp.weight = 0f
-        if (binding.filterList.layoutManager !is GridLayoutManager) {
-            binding.filterList.layoutManager = GridLayoutManager(this, 4)
-        }
+        // 滤镜面板的宽高/朝向/停靠位置全在 applyFilterPanelLayout 里按当前朝向算（applyOrientation 会调）
 
         binding.hint.layoutParams = hintLp
         binding.zoomRow.layoutParams = stepsLp
@@ -416,9 +404,6 @@ class CameraActivity : AppCompatActivity() {
         binding.shutter.layoutParams = shutterLp
         binding.zoomBadge.layoutParams = zoomLp
         binding.guide.layoutParams = guideLp
-        binding.filterList.layoutParams = listLp
-        binding.filterPanel.layoutParams = panelLp
-        applyPanelOffset()
         // 状态栏高度到手之后取景窗口要重算一次：顶部那条黑区就是按它定高的
         layoutPreviewBox()
         // 上面这套是竖屏基准；横着拿的时候在它上面再叠一层覆盖（见 applyOrientation）
@@ -512,10 +497,93 @@ class CameraActivity : AppCompatActivity() {
         binding.zoomRow.clipChildren = false
         binding.zoomRow.clipToPadding = false
 
+        // 4. 滤镜面板：竖屏贴底整宽；横屏是贴边的一条竖带，面板在里面整体转 90°
+        applyFilterPanelLayout(degrees)
+
         setUiRotation(degrees)
         // 朝向变了，取景框那套位置（含横屏提示语贴框底）要按新朝向再摆一遍
         layoutPreviewBox()
     }
+
+    /**
+     * 滤镜面板怎么摆。
+     *
+     * 竖屏：贴屏幕底、整宽、4 列网格，两行放下八档。
+     * 横屏：窗口锁竖屏，用户眼里「屏幕底部」其实是竖屏画布的一条竖边，
+     *      所以 panelHolder 缩成 [厚度 × 整高] 的一条竖带贴在那一侧
+     *      （90° 贴右、270° 贴左，跟提示语镜像用的是同一套判定），
+     *      面板本身撑成 [画布高 × 厚度] 再整体转 90°，转完正好填满竖带——
+     *      用户看到的就是一条横在底部的面板，字正着，8 档排一行。
+     */
+    private fun applyFilterPanelLayout(degrees: Float) {
+        val landscape = degrees != 0f
+        val holderLp = binding.filterPanelHolder.layoutParams as FrameLayout.LayoutParams
+        val panelLp = binding.filterPanel.layoutParams as FrameLayout.LayoutParams
+        val listLp = binding.filterList.layoutParams as LinearLayout.LayoutParams
+
+        if (landscape) {
+            // 竖带厚度：上下内边距 12 + 标题行 ~28 + 一行 50 的胶囊 + 12
+            holderLp.width = dp(PANEL_THICK_DP)
+            holderLp.height = FrameLayout.LayoutParams.MATCH_PARENT
+            holderLp.gravity = if (degrees == 90f) Gravity.END else Gravity.START
+            holderLp.leftMargin = 0
+            holderLp.rightMargin = 0
+            holderLp.topMargin = 0
+            holderLp.bottomMargin = 0
+
+            // 面板撑成整条画布那么长，转完才是 [厚度 × 整高]
+            panelLp.width = canvasHeightPx()
+            panelLp.height = dp(PANEL_THICK_DP)
+            panelLp.gravity = Gravity.CENTER
+            panelLp.leftMargin = 0
+            panelLp.rightMargin = 0
+            panelLp.topMargin = 0
+            panelLp.bottomMargin = 0
+            binding.filterPanel.setPadding(dp(12), dp(12), dp(12), dp(12))
+            // 固定高度下让内容垂直居中，别全挤在上沿
+            binding.filterPanel.gravity = Gravity.CENTER_VERTICAL
+            binding.filterPanel.rotation = degrees
+            // 一整行放八档，每档宽度和竖屏那颗差不多
+            (binding.filterList.layoutManager as? GridLayoutManager)?.spanCount = 8
+        } else {
+            holderLp.width = FrameLayout.LayoutParams.MATCH_PARENT
+            holderLp.height = FrameLayout.LayoutParams.MATCH_PARENT
+            holderLp.gravity = Gravity.BOTTOM
+            holderLp.leftMargin = 0
+            holderLp.rightMargin = 0
+            holderLp.topMargin = 0
+            holderLp.bottomMargin = 0
+
+            panelLp.width = FrameLayout.LayoutParams.MATCH_PARENT
+            panelLp.height = FrameLayout.LayoutParams.WRAP_CONTENT
+            panelLp.gravity = Gravity.BOTTOM
+            panelLp.leftMargin = 0
+            panelLp.rightMargin = 0
+            panelLp.topMargin = 0
+            panelLp.bottomMargin = 0
+            binding.filterPanel.setPadding(dp(12), dp(12), dp(12), bars.bottom + dp(12))
+            binding.filterPanel.gravity = Gravity.TOP
+            binding.filterPanel.rotation = 0f
+            (binding.filterList.layoutManager as? GridLayoutManager)?.spanCount = 4
+        }
+
+        listLp.height = LinearLayout.LayoutParams.WRAP_CONTENT
+        listLp.weight = 0f
+        if (binding.filterList.layoutManager !is GridLayoutManager) {
+            binding.filterList.layoutManager =
+                GridLayoutManager(this, if (landscape) 8 else 4)
+        }
+
+        binding.filterList.layoutParams = listLp
+        binding.filterPanel.layoutParams = panelLp
+        binding.filterPanelHolder.layoutParams = holderLp
+        applyPanelOffset()
+    }
+
+    /** 竖屏画布的高（px）。横屏时它就是用户眼里的「屏幕宽度」。 */
+    private fun canvasHeightPx(): Int =
+        if (binding.root.height > 0) binding.root.height
+        else resources.displayMetrics.heightPixels
 
     /** 引导图左边距，和 applyLayout 里那条公式保持一致。 */
     private fun guideLeftMargin(): Int =
@@ -550,17 +618,23 @@ class CameraActivity : AppCompatActivity() {
         }
     }
 
-    /** 面板收起时该停在哪：屏幕下沿外面。 */
+    /** 面板收起时该停在哪：竖屏停在下沿外面，横屏停在竖带外面（越出那条带的部分被 holder 切掉）。 */
     private fun applyPanelOffset() {
         binding.filterPanel.animate().cancel()
-        if (filtersExpanded) {
-            binding.filterPanel.translationX = 0f
-            binding.filterPanel.translationY = 0f
-        } else {
-            binding.filterPanel.translationX = 0f
-            binding.filterPanel.translationY = dp(220).toFloat()
-        }
+        val (dx, dy) = panelOffsets()
+        binding.filterPanel.translationX = if (filtersExpanded) 0f else dx
+        binding.filterPanel.translationY = if (filtersExpanded) 0f else dy
     }
+
+    /** 面板收起位相对展开位的位移：竖屏往下挪，横屏往竖带外侧挪。 */
+    private fun panelOffsets(): Pair<Float, Float> =
+        if (glyphRotation == 0f) {
+            0f to dp(220).toFloat()
+        } else {
+            // 竖带只 [厚度] 那么宽，挪出一个厚度就整条藏干净了
+            val out = dp(PANEL_THICK_DP + 4).toFloat()
+            (if (glyphRotation == 90f) out else -out) to 0f
+        }
 
     // ---------- 选项 ----------
 
@@ -672,7 +746,7 @@ class CameraActivity : AppCompatActivity() {
         binding.filterEntry.isSelected = expand
         collapseOnBack.isEnabled = expand
 
-        val landscape = glyphRotation != 0f
+        val (outX, outY) = panelOffsets()
 
         if (expand) {
             binding.filterScrim.visibility = View.VISIBLE
@@ -681,8 +755,8 @@ class CameraActivity : AppCompatActivity() {
 
             binding.filterPanel.visibility = View.VISIBLE
             binding.filterPanel.alpha = 0f
-            binding.filterPanel.translationX = if (landscape) -dp(240).toFloat() else 0f
-            binding.filterPanel.translationY = if (landscape) 0f else dp(220).toFloat()
+            binding.filterPanel.translationX = outX
+            binding.filterPanel.translationY = outY
             binding.filterPanel.animate()
                 .alpha(1f)
                 .translationX(0f)
@@ -699,8 +773,8 @@ class CameraActivity : AppCompatActivity() {
 
             binding.filterPanel.animate()
                 .alpha(0f)
-                .translationX(if (landscape) -dp(240).toFloat() else 0f)
-                .translationY(if (landscape) 0f else dp(220).toFloat())
+                .translationX(outX)
+                .translationY(outY)
                 .setDuration(200)
                 .withEndAction {
                     binding.filterPanel.visibility = View.GONE
