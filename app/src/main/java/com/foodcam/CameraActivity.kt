@@ -189,6 +189,10 @@ class CameraActivity : AppCompatActivity() {
             binding.cameraPreview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
 
+        // 成片要完整显示（上下留黑），不能铺满裁切：铺满的话成片左右两侧在屏幕外，
+        // 构图框和九宫格再怎么画都贴不到真实的成片边界
+        binding.cameraPreview.scaleType = PreviewView.ScaleType.FIT_CENTER
+
         setupInsets()
         setupFilterPanel()
         binding.filterEntry.setOnClickListener { setFiltersExpanded(!filtersExpanded) }

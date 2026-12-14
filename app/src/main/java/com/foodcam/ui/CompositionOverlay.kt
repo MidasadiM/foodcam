@@ -90,38 +90,23 @@ class CompositionOverlay @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val portrait = h > w
         val short = min(w, h)
 
-        // 框按照片比例画（用户选的 4:3 / 16:9 / 全屏），特写是正方形小框
-        val frameW: Float
-        val frameH: Float
-        when {
-            mode == Mode.CLOSE -> {
-                frameW = short * 0.5f
-                frameH = frameW
-            }
-            portrait -> {
-                frameW = short * 0.78f
-                frameH = frameW / aspect
-            }
-            else -> {
-                frameH = short * 0.78f
-                frameW = frameH / aspect
-            }
+        // 特写是主体小框；其余三种直接贴着成片在取景器里的真实矩形画，
+        // 这样九宫格的分割线才是成片真正的三分线
+        val frame: RectF
+        if (mode == Mode.CLOSE) {
+            val side = short * 0.5f
+            frame = RectF(
+                (w - side) / 2f,
+                (h - side) / 2f,
+                (w + side) / 2f,
+                (h + side) / 2f
+            )
+        } else {
+            val r = PhotoRect.fit(w, h, aspect)
+            frame = RectF(r[0], r[1], r[2], r[3])
         }
-
-        // 比例特别竖（比如全屏在超长屏上）时框会伸出屏幕，等比缩回来看得见整圈
-        val fit = min(1f, min(w / frameW, h / frameH))
-        val fitW = frameW * fit
-        val fitH = frameH * fit
-
-        val frame = RectF(
-            (w - fitW) / 2f,
-            (h - fitH) / 2f,
-            (w + fitW) / 2f,
-            (h + fitH) / 2f
-        )
 
         val hit = mode.targetTilt >= 0 && abs(tilt - mode.targetTilt) <= 5.0
         val color = if (hit) onColor else offColor

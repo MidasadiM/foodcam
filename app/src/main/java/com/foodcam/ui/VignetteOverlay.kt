@@ -17,9 +17,9 @@ import kotlin.math.hypot
  * ColorMatrix，套不出暗角，所以八个滤镜在取景器里看着差不多。
  * 这里补一层，让预览和成片一致——渐变参数和 ColorPipeline.drawVignette 对齐。
  *
- * 位置不能直接按 View 的尺寸算：取景是拿成片中心裁一刀铺满屏幕的（20:9 的屏配 4:3 的
- * 成片），按屏幕比例画的话暗角圈在小框上，预览看着比成片暗一圈。
- * 所以先按 4:3 反推成片在屏幕坐标里占的那块，再按那块画。
+ * 位置不能直接按 View 的尺寸算：取景器里成片是按比例完整显示、上下留黑的，
+ * 直接把暗角铺满整块 View 的话，多出来的黑边也一起吃暗角，预览看着比成片暗一圈。
+ * 所以先算出成片在屏幕坐标里占的那块（PhotoRect），再按那块画。
  */
 class VignetteOverlay @JvmOverloads constructor(
     context: Context,
@@ -54,25 +54,17 @@ class VignetteOverlay @JvmOverloads constructor(
 
         val alpha = (255f * strength.coerceIn(0f, 1f) * 0.8f).toInt().coerceIn(0, 255)
 
-        // 成片是竖图时宽高比 = 短边/长边，横图时正好倒过来
-        val photoAspect = if (height >= width) aspect else 1f / aspect
-        val photoW: Float
-        val photoH: Float
-        if (width.toFloat() / height < photoAspect) {
-            // 屏比成片窄：高度撑满，左右两边溢出屏幕外
-            photoH = height.toFloat()
-            photoW = photoH * photoAspect
-        } else {
-            photoW = width.toFloat()
-            photoH = photoW / photoAspect
-        }
-        val left = (width - photoW) / 2f
-        val top = (height - photoH) / 2f
+        // 成片在取景器里占的那块，和构图框用的是同一个矩形
+        val r = PhotoRect.fit(width.toFloat(), height.toFloat(), aspect)
+        val left = r[0]
+        val top = r[1]
+        val photoW = r[2] - r[0]
+        val photoH = r[3] - r[1]
         val radius = hypot(photoW, photoH) * 0.55f
 
         paint.shader = RadialGradient(
-            width / 2f,
-            height / 2f,
+            left + photoW / 2f,
+            top + photoH / 2f,
             radius,
             intArrayOf(
                 Color.TRANSPARENT,
