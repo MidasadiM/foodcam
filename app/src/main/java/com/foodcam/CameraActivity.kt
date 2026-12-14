@@ -261,6 +261,9 @@ class CameraActivity : AppCompatActivity() {
     override fun onPause() {
         // 弹窗是独立窗口，页面走了要收掉，不然会飘在别的页面上
         aspectMenu?.dismiss()
+        flashMenu?.dismiss()
+        // 手电筒是全局资源，离开页面必须关掉，不然揣兜里还亮着
+        camera?.cameraControl?.enableTorch(false)
         sensorManager.unregisterListener(levelListener)
         if (orientationOn) {
             orientationListener.disable()
@@ -436,7 +439,7 @@ class CameraActivity : AppCompatActivity() {
         val entryLp = binding.filterEntry.layoutParams as LinearLayout.LayoutParams
         entryLp.height = dp(if (landscape) 64 else 36)
         binding.filterEntry.layoutParams = entryLp
-        binding.filterEntry.minWidth = dp(if (landscape) 52 else 76)
+        binding.filterEntry.minWidth = 0
         binding.filterEntry.setPadding(
             dp(if (landscape) 10 else 14),
             0,
@@ -806,14 +809,31 @@ class CameraActivity : AppCompatActivity() {
             binding.levelBadge.layoutParams = badgeLp
         }
 
-        // 闪光灯按钮贴在取景框内左下角，跟右下角的俯角读数对称
+        // 闪光灯按钮贴在取景框内左下角，跟右下角的俯角读数对称。
+        // 直径 = 提示语那条胶囊的高度，两个是一样高，看着才是一条基准线上的一排
         run {
+            val size = binding.hint.height.takeIf { it > 0 } ?: dp(34)
             val flashLp = binding.flashButton.layoutParams as FrameLayout.LayoutParams
-            flashLp.gravity = Gravity.TOP or Gravity.START
-            flashLp.rightMargin = 0
-            flashLp.leftMargin = box[0] + dp(12)
-            flashLp.topMargin = (box[1] + box[3] - dp(44) - dp(12)).coerceAtLeast(box[1])
-            binding.flashButton.layoutParams = flashLp
+            val pad = ((size - dp(18)) / 2).coerceAtLeast(0)
+            if (flashLp.width != size || flashLp.height != size ||
+                binding.flashButton.paddingLeft != pad
+            ) {
+                flashLp.width = size
+                flashLp.height = size
+                binding.flashButton.layoutParams = flashLp
+                binding.flashButton.setPadding(pad, pad, pad, pad)
+            }
+            val wantLeft = box[0] + dp(12)
+            val wantTop = (box[1] + box[3] - size - dp(12)).coerceAtLeast(box[1])
+            if (flashLp.gravity != (Gravity.TOP or Gravity.START) ||
+                flashLp.leftMargin != wantLeft || flashLp.topMargin != wantTop
+            ) {
+                flashLp.gravity = Gravity.TOP or Gravity.START
+                flashLp.rightMargin = 0
+                flashLp.leftMargin = wantLeft
+                flashLp.topMargin = wantTop
+                binding.flashButton.layoutParams = flashLp
+            }
         }
 
         if (previewBox?.contentEquals(box) == true) return
@@ -938,12 +958,23 @@ class CameraActivity : AppCompatActivity() {
         applyFlashMode()
     }
 
-    /** 把策略落到 ImageCapture 上，同时把按钮的圈和闪电换成对应状态。 */
+    /**
+     * 把策略落到相机上，同时把按钮的圈和闪电换成对应状态。
+     *
+     * 「常亮」= 手电筒真常亮：ImageCapture.FLASH_MODE_ON 只在按快门那一瞬间闪，
+     * 取景时灯是灭的，用户会说"用不了"。所以这里额外开 cameraControl.enableTorch，
+     * 取景就一直亮着，按快门也会闪。
+     * 「自动」交给 ImageCapture 判环境亮度，不点灯。
+     */
     private fun applyFlashMode() {
         imageCapture?.flashMode = when (flashMode) {
             1 -> ImageCapture.FLASH_MODE_AUTO
             2 -> ImageCapture.FLASH_MODE_ON
             else -> ImageCapture.FLASH_MODE_OFF
+        }
+        val cam = camera
+        if (cam != null && cam.cameraInfo.hasFlashUnit()) {
+            cam.cameraControl.enableTorch(flashMode == 2)
         }
         val tint = when (flashMode) {
             1 -> R.color.text_primary
@@ -951,7 +982,17 @@ class CameraActivity : AppCompatActivity() {
             else -> R.color.text_secondary
         }
         binding.flashButton.imageTintList = ContextCompat.getColorStateList(this, tint)
-        binding.flashButton.alpha = if (flashMode == 0) 0.7f else 1f
+        binding.flashButton.isSelected = flashMode == 2
+        binding.flashButton.contentDescription = getString(
+            R.string.camera_flash_state,
+            getString(
+                when (flashMode) {
+                    1 -> R.string.flash_auto
+                    2 -> R.string.flash_on
+                    else -> R.string.flash_off
+                }
+            )
+        )
     }
 
     // ---------- 曝光 / 变焦 ----------

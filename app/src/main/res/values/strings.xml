@@ -78,6 +78,7 @@
 
     <!-- 闪光灯：左下角那枚闪电圆圈，点开选策略 -->
     <string name="camera_flash">闪光灯</string>
+    <string name="camera_flash_state">闪光灯：%1$s</string>
     <string name="camera_flash_title">闪光灯</string>
     <string name="flash_off">关闭</string>
     <string name="flash_auto">自动</string>
