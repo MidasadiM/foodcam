@@ -21,7 +21,7 @@ android {
         minSdk = 29
         targetSdk = 34
         versionCode = 52
-        versionName = "0.1.36"
+        versionName = "0.1.35"
 
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
         buildConfigField("String", "BUILD_UUID", "\"$buildUuid\"")

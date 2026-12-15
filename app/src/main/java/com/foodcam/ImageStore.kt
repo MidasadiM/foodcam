@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.MediaStore
+import java.io.File
 
 /**
  * 把处理后的图写进系统相册。minSdk 29，所以不需要 WRITE_EXTERNAL_STORAGE。
@@ -34,6 +35,60 @@ object ImageStore {
                 selection,
                 args
             )
+        }
+    }
+
+    /**
+     * 把用户从系统相册挑的那张原样收进 Pictures/食光。
+     *
+     * 不重新编码：拷的是原始字节，像素和 EXIF 都不动。这么做的原因是导入链路的语义——
+     * 「我选了这张图，它就是我的照片了」，哪怕后面在调色页点了取消，它也还在相册里，
+     * 而不是像以前那样只在 cache 里留个临时文件、退出就没了。
+     */
+    fun importFromFile(context: Context, file: File, displayName: String): Uri? {
+        if (!file.exists() || file.length() <= 0) return null
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, FOLDER)
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return null
+        return try {
+            val out = resolver.openOutputStream(uri)
+            if (out == null) {
+                resolver.delete(uri, null, null)
+                return null
+            }
+            out.use { target -> file.inputStream().use { it.copyTo(target) } }
+            resolver.update(
+                uri,
+                ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
+                null,
+                null
+            )
+            uri
+        } catch (t: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            null
+        }
+    }
+
+    /**
+     * 覆盖已经写进相册的某一张（导入后调完色存回原条目，不产生第二张）。
+     *
+     * 用 "wt" 截断打开：默认 "w" 在某些实现上是接着写，图会变成"新图 + 旧图尾巴"。
+     */
+    fun overwrite(context: Context, uri: Uri, bitmap: Bitmap): Boolean {
+        val resolver = context.contentResolver
+        return try {
+            val out = resolver.openOutputStream(uri, "wt") ?: return false
+            out.use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+            true
+        } catch (t: Throwable) {
+            false
         }
     }
 

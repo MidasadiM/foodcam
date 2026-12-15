@@ -141,6 +141,17 @@ class PhotoAdapter(
         cache.trimToSize(cache.maxSize() / 2)
     }
 
+    /**
+     * 这张图在磁盘上被原地改写了（导入的照片调完色覆盖回原条目）：
+     * 缓存里的缩略图已经过期，作废并重解那一格。uri 不变，DiffUtil 看不出任何变化。
+     */
+    fun invalidate(uri: android.net.Uri) {
+        val key = uri.toString()
+        cache.remove(key)
+        val index = currentList.indexOfFirst { it.uri == uri }
+        if (index >= 0) notifyItemChanged(index)
+    }
+
     fun shutdown() {
         closed.set(true)
         io.shutdownNow()

@@ -4,8 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.graphics.drawable.ColorDrawable
+import android.content.Intent
 import android.content.res.Configuration
 import android.media.ExifInterface
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -41,6 +43,15 @@ class EditActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_PATH = "path"
         const val EXTRA_PRESET = "preset"
+
+        /**
+         * 存盘时覆盖这条相册条目（导入的照片走这条），而不是再新建一张。
+         * 不传就是老行为：处理完写一张新的。
+         */
+        const val EXTRA_REPLACE_URI = "replace_uri"
+
+        /** 保存成功后回给主界面的那条 uri，主界面拿它清掉旧缩略图缓存。 */
+        const val EXTRA_RESULT_URI = "saved_uri"
 
         /** 拍摄时选的比例。相册导入的图不带这个 extra，就保持原样不裁。 */
         const val EXTRA_ASPECT = "aspect"
@@ -89,6 +100,13 @@ class EditActivity : AppCompatActivity() {
 
     /** 手动裁切比例（短边/长边）；null = 不额外裁。 */
     private var cropRatio: Float? = null
+
+    /** 导入进来的那张在相册里的条目；非空就表示存盘要覆盖它，而不是新建。 */
+    private var replaceUri: Uri? = null
+
+    /** 这次保存最终落在哪条 uri 上，回给主界面清缩略图缓存用。 */
+    @Volatile
+    private var savedUri: Uri? = null
 
     @Volatile
     private var rendering = false
@@ -144,6 +162,7 @@ class EditActivity : AppCompatActivity() {
         // 转屏重建后拉回来：裁切和旋转是用户做的动作，不能一转身就还原
         rotateSteps = vm.rotateSteps
         cropRatio = vm.cropRatio
+        replaceUri = intent.getStringExtra(EXTRA_REPLACE_URI)?.let { Uri.parse(it) }
 
         binding.presetList.layoutManager = GridLayoutManager(this, 4)
         binding.presetList.adapter = presetAdapter
@@ -615,13 +634,20 @@ class EditActivity : AppCompatActivity() {
 
             val out = ColorPipeline.apply(full, adjust)
             full.recycle()
-            val uri = ImageStore.saveJpeg(
-                applicationContext,
-                out,
-                "shiguang_${System.currentTimeMillis()}.jpg"
-            )
+            // 导入来的照片覆盖它自己那条，不产生第二张；其它来源（拍摄、再调色）照旧新建
+            val target = replaceUri
+            val uri = if (target != null && ImageStore.overwrite(applicationContext, target, out)) {
+                target
+            } else {
+                ImageStore.saveJpeg(
+                    applicationContext,
+                    out,
+                    "shiguang_${System.currentTimeMillis()}.jpg"
+                )
+            }
             out.recycle()
 
+            savedUri = uri
             finishSave(path, uri != null)
         }
     }
@@ -649,6 +675,8 @@ class EditActivity : AppCompatActivity() {
         if (ok) {
             // 落地了才给最实的一下：这一下是"存好了"的信号，比 toast 先被感知到
             Haptics.strong(binding.save)
+            // 覆盖存盘时 uri 没变，主界面那格缩略图还是旧的，把 uri 带回去让它作废重解
+            setResult(RESULT_OK, Intent().putExtra(EXTRA_RESULT_URI, savedUri?.toString()))
             toast(getString(R.string.edit_saved))
             closeWithTransition()
         } else {

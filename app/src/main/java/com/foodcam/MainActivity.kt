@@ -66,6 +66,19 @@ class MainActivity : AppCompatActivity() {
             if (uri != null) importAndEdit(uri)
         }
 
+    /**
+     * 调色页回来。导入的照片是原地覆盖存盘的，uri 不变、DiffUtil 看不出变化，
+     * 所以要拿它带回来的 uri 把缩略图缓存作废，否则主界面还是导入时那张未经调色的缩略图。
+     */
+    private val editLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                result.data?.getStringExtra(EditActivity.EXTRA_RESULT_URI)?.let {
+                    adapter.invalidate(Uri.parse(it))
+                }
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -333,6 +346,10 @@ class MainActivity : AppCompatActivity() {
      * 系统选择器给的 URI 是临时授权，先复制一份到 cache 再进调色页。
      * 一是跨页面稳，二是 EditActivity 只认文件路径，不用改。
      */
+    /**
+     * 用户从系统选择器挑了一张：先原样收进 Pictures/食光（从此它就是"我的照片"，
+     * 在调色页点取消也还在），再复制一份到 cache 交给调色页，存盘时覆盖相册那条。
+     */
     private fun importAndEdit(uri: Uri) {
         io.execute {
             val file = TempFiles.newImport(this)
@@ -344,17 +361,32 @@ class MainActivity : AppCompatActivity() {
             } catch (t: Throwable) {
                 false
             }
-            if (!ok) TempFiles.delete(file)
 
-            main.post {
-                if (ok) {
-                    startActivity(
-                        Intent(this, EditActivity::class.java)
-                            .putExtra(EditActivity.EXTRA_PATH, file.absolutePath)
-                    )
-                } else {
+            if (!ok) {
+                TempFiles.delete(file)
+                main.post {
                     Toast.makeText(this, R.string.main_import_failed, Toast.LENGTH_SHORT).show()
                 }
+                return@execute
+            }
+
+            // 原始字节直接入库，不重编码（像素和 EXIF 都不动）
+            val inLibrary = ImageStore.importFromFile(
+                this,
+                file,
+                "shiguang_${System.currentTimeMillis()}.jpg"
+            )
+
+            main.post {
+                if (isFinishing || isDestroyed) {
+                    TempFiles.delete(file)
+                    return@post
+                }
+                editLauncher.launch(
+                    Intent(this, EditActivity::class.java)
+                        .putExtra(EditActivity.EXTRA_PATH, file.absolutePath)
+                        .putExtra(EditActivity.EXTRA_REPLACE_URI, inLibrary?.toString())
+                )
             }
         }
     }
