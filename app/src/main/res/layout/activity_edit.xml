@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   调色页：上面是取景（成片），下面是机身面板。
-  强度是这一屏唯一的读数，所以它用大号细字 + 右对齐单位；
-  保存是全 App 唯一的白色实心胶囊。
-  字号/高度一律取 values/dimens.xml 和 styles.xml 里的那几档，不在这里就地写死。
+  排版三档字号：15sp 顶栏动作/读数（ActionText）、13sp 行标签与胶囊字（RowLabel/ChipText）、12sp 说明（EtchCN）。
+  品牌黄只用在「当前选中」：选中滤镜名 + 选中框；其余文字一律主色或次色。
+  胶囊统一 32dp 高、16dp 圆角、固定 84dp 宽；保存按钮独立 44dp 高。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -140,7 +140,8 @@
             android:layout_marginTop="12dp"
             android:background="@color/divider" />
 
-        <!-- 强度：行高 44dp，三行同高同间距；读数 15sp 与顶栏动作同档 -->
+        <!-- 以下三行严格同高 44dp，无额外 margin -->
+        <!-- 强度 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="44dp"
@@ -169,7 +170,7 @@
             <TextView
                 android:id="@+id/strengthValue"
                 style="@style/ActionText"
-                android:layout_width="52dp"
+                android:layout_width="48dp"
                 android:layout_height="wrap_content"
                 android:gravity="end" />
         </LinearLayout>
@@ -195,21 +196,13 @@
             <TextView
                 android:id="@+id/sharpenToggle"
                 style="@style/ChipText"
-                android:layout_width="wrap_content"
+                android:layout_width="84dp"
                 android:layout_height="32dp"
-                android:minWidth="72dp"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:background="@drawable/bg_toggle_pill"
+                android:background="@drawable/edit_pill"
                 android:gravity="center" />
         </LinearLayout>
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/divider" />
-
-        <!-- 裁切 / 旋转：行高与上面两行一致，右侧胶囊与锐化胶囊同宽同高 -->
+        <!-- 裁切 / 旋转 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="44dp"
@@ -231,25 +224,23 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textColor="@color/brand" />
+                android:textColor="@color/text_primary" />
 
             <TextView
                 android:id="@+id/rotateButton"
                 style="@style/ChipText"
-                android:layout_width="wrap_content"
+                android:layout_width="84dp"
                 android:layout_height="32dp"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:background="@drawable/chip_bg"
+                android:background="@drawable/edit_pill"
                 android:gravity="center"
                 android:text="@string/edit_rotate" />
         </LinearLayout>
 
-        <!-- 按钮 -->
+        <!-- 按钮：与上面隔 12dp -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="12dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -257,7 +248,7 @@
                 android:id="@+id/cancel"
                 style="@style/ActionText"
                 android:layout_width="0dp"
-                android:layout_height="40dp"
+                android:layout_height="44dp"
                 android:layout_weight="1"
                 android:gravity="start|center_vertical"
                 android:text="@string/edit_cancel"
@@ -267,10 +258,10 @@
                 android:id="@+id/save"
                 style="@style/ActionText"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:minWidth="88dp"
-                android:paddingStart="24dp"
-                android:paddingEnd="24dp"
+                android:layout_height="44dp"
+                android:minWidth="96dp"
+                android:paddingStart="28dp"
+                android:paddingEnd="28dp"
                 android:background="@drawable/bg_primary_button"
                 android:gravity="center"
                 android:text="@string/edit_save"
