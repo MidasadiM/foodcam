@@ -59,6 +59,15 @@
             android:screenOrientation="sensor" />
 
         <!--
+          拍完的复盘页：上面这一张、下面「编辑 / 保存」。
+          竖屏就够用（看图和存图不需要横过来），锁竖屏少一处要维护的横屏排版。
+        -->
+        <activity
+            android:name=".ReviewActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <!--
           应用内看图页：横着拍的图要能横过来看，所以跟随手机方向，
           且声明 configChanges——转屏只重算适配矩阵，不重新解码那张图。
         -->

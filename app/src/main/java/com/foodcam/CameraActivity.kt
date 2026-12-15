@@ -2148,14 +2148,15 @@ class CameraActivity : AppCompatActivity() {
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                     binding.shutter.isEnabled = true
-                    // 不进 finish()：拍摄页留在后面，调色页点「取消」或保存完就直接回到这里继续拍，
+                    // 不进 finish()：拍摄页留在后面，复盘页关掉就直接回到这里继续拍，
                     // 不用重新点相机、相机也不用重新冷启动（以前是 cancel 直接掉回首页）
-                    // 调色页要解码这张图，头一两百毫秒是空的；让黑遮罩从快门里长出来盖住，
-                    // 图解码完再淡入（见 EditActivity 的 fadeInPreview），中间不会闪一下白
-                    val next = Intent(this@CameraActivity, EditActivity::class.java)
-                        .putExtra(EditActivity.EXTRA_PATH, file.absolutePath)
-                        .putExtra(EditActivity.EXTRA_PRESET, preset.id)
-                        .putExtra(EditActivity.EXTRA_ASPECT, aspect.id)
+                    // 复盘页要解码这张图，头一两百毫秒是空的；让黑遮罩从快门里长出来盖住，
+                    // 图解码完再淡入（见 ReviewActivity.loadPreview），中间不会闪一下白。
+                    // 进的是复盘页而不是调色页：一拍完就逼人调色太重，多数人只要「看一眼、存了、继续拍」。
+                    val next = Intent(this@CameraActivity, ReviewActivity::class.java)
+                        .putExtra(ReviewActivity.EXTRA_PATH, file.absolutePath)
+                        .putExtra(ReviewActivity.EXTRA_PRESET, preset.id)
+                        .putExtra(ReviewActivity.EXTRA_ASPECT, aspect.id)
                     Transitions.expand(
                         this@CameraActivity,
                         binding.shutter,

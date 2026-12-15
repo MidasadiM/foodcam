@@ -82,6 +82,11 @@
     <string name="edit_saving">处理中…</string>
     <string name="edit_saved">已存到相册 Pictures/食光</string>
     <string name="edit_save_failed">保存失败</string>
+    <string name="review_edit">编辑</string>
+    <string name="review_save">保存</string>
+    <string name="review_retake">重拍</string>
+    <string name="review_photo">刚拍的照片</string>
+    <string name="review_load_failed">这张图打不开</string>
     <string name="edit_load_failed">图片读不出来</string>
     <string name="edit_applies_to">适合：%1$s</string>
 
