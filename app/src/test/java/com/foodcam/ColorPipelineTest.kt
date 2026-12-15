@@ -21,7 +21,7 @@ class ColorPipelineTest {
         tint = 0.05f,
         highlights = -0.30f,
         shadows = 0.12f,
-        sharpen = 0.12f,
+        sharpen = 0.18f,
         neutralProtect = 1f
     )
 

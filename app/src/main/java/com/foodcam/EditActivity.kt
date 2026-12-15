@@ -3,6 +3,7 @@ package com.foodcam
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.graphics.drawable.ColorDrawable
 import android.media.ExifInterface
 import android.os.Bundle
 import android.os.Handler
@@ -38,7 +39,7 @@ class EditActivity : AppCompatActivity() {
         const val EXTRA_ASPECT = "aspect"
         private const val PREVIEW_MAX = 1200
         private const val SAVE_MAX = 2048
-        private const val SHARPEN_AMOUNT = 0.12f
+        private const val SHARPEN_AMOUNT = 0.18f
     }
 
     private lateinit var binding: ActivityEditBinding
@@ -107,13 +108,14 @@ class EditActivity : AppCompatActivity() {
 
         binding.strengthSeek.progress = (strength * 100).toInt()
         binding.strengthValue.text = getString(R.string.edit_strength_value, (strength * 100).toInt())
-        binding.sharpenSwitch.isChecked = sharpen
-        binding.sharpenSwitch.setOnCheckedChangeListener { _, checked ->
-            sharpen = checked
-            vm.sharpen = checked
-            prefs.sharpenEnabled = checked
+        binding.sharpenToggle.setOnClickListener {
+            sharpen = !sharpen
+            vm.sharpen = sharpen
+            prefs.sharpenEnabled = sharpen
+            updateSharpenUi()
             requestRender()
         }
+        updateSharpenUi()
 
         binding.strengthSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -219,6 +221,20 @@ class EditActivity : AppCompatActivity() {
         binding.tipText.text =
             getString(R.string.edit_applies_to, preset.examplesLine) +
                 "\n" + getString(preset.editTipRes)
+    }
+
+    /** 锐化状态不靠开关图标猜：文字和底色都直接显示「已开启 / 已关闭」。 */
+    private fun updateSharpenUi() {
+        val toggle = binding.sharpenToggle
+        val stateRes = if (sharpen) R.string.edit_sharpen_on else R.string.edit_sharpen_off
+        toggle.text = getString(stateRes)
+        toggle.contentDescription = getString(R.string.edit_sharpen_state, getString(stateRes))
+        toggle.background = ColorDrawable(
+            getColor(if (sharpen) R.color.brand else R.color.divider)
+        )
+        toggle.setTextColor(
+            getColor(if (sharpen) R.color.on_action else R.color.text_secondary)
+        )
     }
 
     // ---------- 渲染 ----------
