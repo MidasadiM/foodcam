@@ -1396,7 +1396,8 @@ class CameraActivity : AppCompatActivity() {
             }
         }
 
-        // 前后摄切换：闪光灯正上方，同一个左边距、同一个直径，竖着排
+        // 前后摄切换：右下角、角度读数正上方（和左上角闪光灯镜像对称），
+        // 和闪光灯一样钉死在屏幕固定位置，横屏只整体旋转、圆心不动
         run {
             val size = binding.levelBadge.height.takeIf { it > 0 } ?: dp(28)
             val pad = ((size - dp(18)) / 2).coerceAtLeast(0)
@@ -1404,17 +1405,17 @@ class CameraActivity : AppCompatActivity() {
                 binding.switchButton.setPadding(pad, pad, pad, pad)
             }
             val lp = binding.switchButton.layoutParams as FrameLayout.LayoutParams
-            val wantLeft = dp(12)
+            val wantRight = dp(12)
             val wantBottom = dp(PHOTO_BOTTOM_DP) + dp(12) + size + dp(8)
-            if (lp.gravity != (Gravity.BOTTOM or Gravity.START) ||
+            if (lp.gravity != (Gravity.BOTTOM or Gravity.END) ||
                 lp.width != size || lp.height != size ||
-                lp.leftMargin != wantLeft || lp.bottomMargin != wantBottom
+                lp.leftMargin != 0 || lp.rightMargin != wantRight || lp.bottomMargin != wantBottom
             ) {
-                lp.gravity = Gravity.BOTTOM or Gravity.START
+                lp.gravity = Gravity.BOTTOM or Gravity.END
                 lp.width = size
                 lp.height = size
-                lp.leftMargin = wantLeft
-                lp.rightMargin = 0
+                lp.leftMargin = 0
+                lp.rightMargin = wantRight
                 lp.topMargin = 0
                 lp.bottomMargin = wantBottom
                 binding.switchButton.layoutParams = lp
