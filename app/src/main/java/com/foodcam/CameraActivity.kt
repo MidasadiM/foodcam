@@ -1590,6 +1590,8 @@ class CameraActivity : AppCompatActivity() {
 
             currentTilt = reading
             binding.composeOverlay.tilt = reading
+            // 引导图要跟着实时角度转：这一句漏了的话，只有换滤镜时才会重画一次，图就是死的
+            binding.guide.tilt = reading
 
             val rounded = reading.roundToInt()
             if (rounded == lastTilt) return
