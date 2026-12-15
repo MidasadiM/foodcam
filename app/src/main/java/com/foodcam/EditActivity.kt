@@ -38,6 +38,7 @@ class EditActivity : AppCompatActivity() {
         const val EXTRA_ASPECT = "aspect"
         private const val PREVIEW_MAX = 1200
         private const val SAVE_MAX = 2048
+        private const val SHARPEN_AMOUNT = 0.12f
     }
 
     private lateinit var binding: ActivityEditBinding
@@ -60,6 +61,7 @@ class EditActivity : AppCompatActivity() {
 
     private var preset: FoodPreset = FoodPreset.ALL.first()
     private var strength: Float = 0.7f
+    private var sharpen: Boolean = false
 
     /** 拍摄时选的成片比例；null 表示不裁（相册导入的图走这条）。 */
     private var aspect: CaptureAspect? = null
@@ -87,10 +89,12 @@ class EditActivity : AppCompatActivity() {
             vm.presetId ?: intent.getStringExtra(EXTRA_PRESET) ?: prefs.presetId
         )
         strength = if (vm.strength >= 0f) vm.strength else prefs.strength / 100f
+        sharpen = vm.sharpen ?: prefs.sharpenEnabled
         // 拍摄页带了比例就按它裁；相册导入没带，保持原图
         aspect = intent.getStringExtra(EXTRA_ASPECT)?.let { CaptureAspect.byId(it) }
         vm.presetId = preset.id
         vm.strength = strength
+        vm.sharpen = sharpen
 
         binding.presetList.layoutManager = GridLayoutManager(this, 4)
         binding.presetList.adapter = presetAdapter
@@ -103,6 +107,14 @@ class EditActivity : AppCompatActivity() {
 
         binding.strengthSeek.progress = (strength * 100).toInt()
         binding.strengthValue.text = getString(R.string.edit_strength_value, (strength * 100).toInt())
+        binding.sharpenSwitch.isChecked = sharpen
+        binding.sharpenSwitch.setOnCheckedChangeListener { _, checked ->
+            sharpen = checked
+            vm.sharpen = checked
+            prefs.sharpenEnabled = checked
+            requestRender()
+        }
+
         binding.strengthSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (!fromUser) return
@@ -164,6 +176,7 @@ class EditActivity : AppCompatActivity() {
         super.onStop()
         prefs.presetId = preset.id
         prefs.strength = (strength * 100).toInt()
+        prefs.sharpenEnabled = sharpen
     }
 
     override fun onDestroy() {
@@ -210,6 +223,11 @@ class EditActivity : AppCompatActivity() {
 
     // ---------- 渲染 ----------
 
+    private fun currentAdjust(): ColorPipeline.Adjust {
+        val base = ColorPipeline.blend(preset.adjust, strength)
+        return base.copy(sharpen = if (sharpen) SHARPEN_AMOUNT else 0f)
+    }
+
     private fun requestRender() {
         dirty = true
         if (rendering) return
@@ -227,7 +245,7 @@ class EditActivity : AppCompatActivity() {
         rendering = true
         dirty = false
 
-        val adjust = ColorPipeline.blend(preset.adjust, strength)
+        val adjust = currentAdjust()
         io.execute {
             val out = ColorPipeline.apply(source, adjust, nextBuffer(source.width, source.height))
             main.post {
@@ -318,7 +336,8 @@ class EditActivity : AppCompatActivity() {
 
         prefs.presetId = preset.id
         prefs.strength = (strength * 100).toInt()
-        val adjust = ColorPipeline.blend(preset.adjust, strength)
+        prefs.sharpenEnabled = sharpen
+        val adjust = currentAdjust()
 
         io.execute {
             val full = decode(path, SAVE_MAX)

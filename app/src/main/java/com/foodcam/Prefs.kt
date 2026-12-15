@@ -31,6 +31,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_AUTO_UPDATE, true)
         set(value) = sp.edit().putBoolean(KEY_AUTO_UPDATE, value).apply()
 
+    /** 调色页轻度锐化开关，默认关。 */
+    var sharpenEnabled: Boolean
+        get() = sp.getBoolean(KEY_SHARPEN, false)
+        set(value) = sp.edit().putBoolean(KEY_SHARPEN, value).apply()
+
     /** 上次查到的张数，-1 表示还没有过。只用来让首页第一帧不至于空着。 */
     var lastPhotoCount: Int
         get() = sp.getInt(KEY_LAST_COUNT, -1)
@@ -42,6 +47,7 @@ class Prefs(context: Context) {
         const val KEY_ASPECT = "aspect"
         const val KEY_FLASH = "flash"
         const val KEY_AUTO_UPDATE = "auto_update"
+        const val KEY_SHARPEN = "sharpen"
         const val KEY_LAST_COUNT = "last_count"
     }
 }

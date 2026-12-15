@@ -49,14 +49,24 @@ def tone_at(level, highlights, shadows):
 
 
 def apply_pipeline(rgb, warmth, saturation, contrast, vignette, tint, highlights,
-                   shadows=0.0):
-    """rgb: float32 HxWx3, 0..1 sRGB。顺序必须和 ColorPipeline.apply 一致。"""
+                   shadows=0.0, neutral_protect=1.0, sharpen=0.0):
+    """rgb: float32 HxWx3, 0..1 sRGB。顺序必须和 ColorPipeline.apply 一致。
+
+    sharpen 是调色页可选的后置轻度锐化，离线预览只对颜色做对比，这里保留参数但不模拟。
+    """
     c = rgb.astype(np.float32).copy()
 
-    # 1. 色温 / tint
-    c[..., 0] *= 1.0 + warmth * WARM_GAIN
-    c[..., 1] *= 1.0 - tint * TINT_GAIN
-    c[..., 2] *= 1.0 - warmth * WARM_GAIN
+    # 1. 色温 / tint：低饱和中性色（白、灰）按 neutral_protect 少带色
+    chroma0 = c.max(axis=-1) - c.min(axis=-1)
+    x = np.clip((chroma0 - 0.02) / 0.06, 0.0, 1.0)
+    neutral_mask = 1.0 - x * x * (3.0 - 2.0 * x)
+    neutral_keep = 1.0 - neutral_protect * neutral_mask
+    warm_eff = warmth * neutral_keep
+    tint_eff = tint * neutral_keep
+
+    c[..., 0] *= 1.0 + warm_eff * WARM_GAIN
+    c[..., 1] *= 1.0 - tint_eff * TINT_GAIN
+    c[..., 2] *= 1.0 - warm_eff * WARM_GAIN
 
     # 2. 对比
     c = (c - 0.5) * contrast + 0.5

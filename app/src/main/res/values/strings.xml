@@ -39,6 +39,7 @@
     <string name="edit_title">调一下</string>
     <string name="edit_strength">强度</string>
     <string name="edit_strength_value">%1$d%%</string>
+    <string name="edit_sharpen">轻度锐化</string>
     <string name="edit_hold_to_compare">按住看原图</string>
     <string name="edit_save">保存</string>
     <string name="edit_cancel">取消</string>
