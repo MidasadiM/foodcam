@@ -52,6 +52,23 @@ object TempFiles {
                 if (modified > 0 && now - modified > STALE_MS) file.delete()
             }
         }
+        sweepUpdates(context, now)
+    }
+
+    /**
+     * 更新包也归这里收。
+     *
+     * 以前 cache/update 只进不出：每装一版留一个 10MB 的 apk，下载中途退出还会多一个
+     * .part 半截文件。安装器只在拉起那一刻读这个文件，装完就没用了，所以统一按
+     * 一小时以上的旧文件清掉。
+     */
+    private fun sweepUpdates(context: Context, now: Long) {
+        runCatching {
+            File(context.cacheDir, "update").listFiles()?.forEach { file ->
+                val modified = file.lastModified()
+                if (modified > 0 && now - modified > STALE_MS) file.delete()
+            }
+        }
     }
 
     private fun isTempName(name: String): Boolean =

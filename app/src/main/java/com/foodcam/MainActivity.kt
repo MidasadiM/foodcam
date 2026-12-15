@@ -101,6 +101,13 @@ class MainActivity : AppCompatActivity() {
      * 查不到（没网、被限流）就当没这回事，不打扰人——相机 App 一进门就报错最烦。
      */
     private fun maybePromptUpdate() {
+        // 一天最多查一次：每次冷启动都打 GitHub API 会撞上未登录的 60 次/小时限流，
+        // 撞上以后就是静默失败，反而永远查不到。手动检查不受这个限制（在更新页里）。
+        val prefs = Prefs(this)
+        val now = System.currentTimeMillis()
+        if (now - prefs.lastUpdateCheckAt < CHECK_INTERVAL_MS) return
+        prefs.lastUpdateCheckAt = now
+
         // 走 upkeep 而不是 io：这是网络请求，和相册查询共用线程会把首页拖慢
         upkeep.execute {
             val release = runCatching { UpdateChecker.latest() }.getOrNull() ?: return@execute
@@ -188,15 +195,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openPhoto(photo: PhotoRepository.Photo) {
-        try {
-            startActivity(
-                Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(photo.uri, "image/*")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            )
-        } catch (t: Throwable) {
-            Toast.makeText(this, R.string.main_no_viewer, Toast.LENGTH_SHORT).show()
-        }
+        // 应用内看图：捏合放大、删除、再调色。以前这里是 ACTION_VIEW，把人送去系统看图应用
+        val position = adapter.currentList.indexOf(photo)
+        startActivity(
+            Intent(this, PhotoViewerActivity::class.java)
+                .putExtra(PhotoViewerActivity.EXTRA_URI, photo.uri.toString())
+                .putExtra(PhotoViewerActivity.EXTRA_INDEX, position)
+                .putExtra(PhotoViewerActivity.EXTRA_TOTAL, adapter.itemCount)
+        )
     }
 
     override fun onDestroy() {
@@ -212,5 +218,10 @@ class MainActivity : AppCompatActivity() {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             adapter.trimCache()
         }
+    }
+
+    private companion object {
+        /** 自动检查更新的最小间隔：24 小时。 */
+        const val CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
     }
 }

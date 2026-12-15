@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用内看图页（点首页的任意一张进入）。
+
+  以前这里是 ACTION_VIEW 丢给系统看图应用，等于把用户送去别人家。
+  现在自己看：黑底、可捏合放大、双击复位，底部两个出口——
+  「再调色」把这张图拷进 cache 再进调色页，「删除」直接从相册里删掉。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/surface"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="12dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="12dp">
+
+        <ImageView
+            android:id="@+id/back"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/edit_back"
+            android:padding="8dp"
+            android:src="@drawable/ic_arrow_back" />
+
+        <TextView
+            android:id="@+id/counter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end|center_vertical"
+            android:layout_marginEnd="8dp"
+            style="@style/EtchValue"
+            android:textColor="@color/text_secondary" />
+    </FrameLayout>
+
+    <!-- 图放中间，手势都挂在这一层：捏合放大、单指拖动看边角、双击回到适配尺寸 -->
+    <FrameLayout
+        android:id="@+id/photoBox"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <ImageView
+            android:id="@+id/photo"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/viewer_photo"
+            android:scaleType="matrix" />
+
+        <ProgressBar
+            android:id="@+id/busy"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_gravity="center"
+            android:indeterminateTint="@color/text_secondary" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/actions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="20dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="18dp">
+
+        <TextView
+            android:id="@+id/delete"
+            style="@style/EtchCN"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:gravity="start|center_vertical"
+            android:text="@string/viewer_delete"
+            android:textColor="@color/warn" />
+
+        <TextView
+            android:id="@+id/reedit"
+            android:layout_width="104dp"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_primary_button"
+            android:gravity="center"
+            android:text="@string/viewer_reedit"
+            android:textColor="@color/on_action"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+</LinearLayout>

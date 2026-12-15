@@ -36,6 +36,16 @@ class Prefs(context: Context) {
         get() = sp.getInt(KEY_LAST_COUNT, -1)
         set(value) = sp.edit().putInt(KEY_LAST_COUNT, value).apply()
 
+    /**
+     * 上次自动检查更新的时间（毫秒）。0 表示没查过。
+     *
+     * GitHub 未登录接口是 60 次/小时/IP，以前每次冷启动都打一次，反复开关就会吃到 403
+     * 然后静默失败，所以这里按 24 小时限一次。
+     */
+    var lastUpdateCheckAt: Long
+        get() = sp.getLong(KEY_LAST_CHECK, 0L)
+        set(value) = sp.edit().putLong(KEY_LAST_CHECK, value).apply()
+
     private companion object {
         const val KEY_STRENGTH = "strength"
         const val KEY_PRESET = "preset"
@@ -43,6 +53,7 @@ class Prefs(context: Context) {
         const val KEY_FLASH = "flash"
         const val KEY_AUTO_UPDATE = "auto_update"
         const val KEY_LAST_COUNT = "last_count"
+        const val KEY_LAST_CHECK = "last_check"
     }
 }
 

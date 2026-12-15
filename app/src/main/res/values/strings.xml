@@ -138,4 +138,11 @@
     <string name="update_auto_go">去更新</string>
     <string name="update_auto_later">以后再说</string>
     <string name="update_notes_label">更新说明</string>
-</resources>
+    <string name="viewer_photo">照片</string>
+    <string name="viewer_reedit">再调色</string>
+    <string name="viewer_delete">删除</string>
+    <string name="viewer_delete_title">删除这张照片？</string>
+    <string name="viewer_delete_msg">从相册里删掉，删了不能恢复。</string>
+    <string name="viewer_deleted">已删除</string>
+    <string name="viewer_delete_failed">删不掉：系统不允许修改这张照片</string>
+    <string name="viewer_read_failed">这张图读不出来</string></resources>

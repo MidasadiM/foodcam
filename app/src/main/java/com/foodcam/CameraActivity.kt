@@ -265,6 +265,9 @@ class CameraActivity : AppCompatActivity() {
             sensorManager.registerListener(levelListener, it, SensorManager.SENSOR_DELAY_UI)
         }
         enableOrientation()
+        // onPause 里关过手电筒，CameraX 重新打开相机时灯也是灭的，而按钮还亮着。
+        // 回来第一件事就是把「常亮」按当前状态重新点一次，不然用户看到的是「开了但没亮」。
+        if (camera != null) applyFlashMode()
     }
 
     override fun onPause() {
@@ -575,8 +578,17 @@ class CameraActivity : AppCompatActivity() {
             filterAdapter.setChipHeight(44)
         }
 
-        listLp.height = LinearLayout.LayoutParams.WRAP_CONTENT
-        listLp.weight = 0f
+        // 横屏面板本体高度是固定的（= 画布宽，用户的整条屏幕高度），所以列表用 weight 吃掉
+        // 剩下的那点高度：8 档 × 38dp = 304dp 硬塞进去只剩个位数余量，屏幕窄一点或系统
+        // 「显示大小」调大一档，最后几档就会被面板边界切掉，而且因为是 wrap_content 连滚都滚不到。
+        // 竖屏面板是 wrap_content，用 weight 会把列表压成 0，仍旧走 wrap。
+        if (landscape) {
+            listLp.height = 0
+            listLp.weight = 1f
+        } else {
+            listLp.height = LinearLayout.LayoutParams.WRAP_CONTENT
+            listLp.weight = 0f
+        }
         if (binding.filterList.layoutManager !is GridLayoutManager) {
             binding.filterList.layoutManager =
                 GridLayoutManager(this, if (landscape) 1 else 4)
@@ -1597,7 +1609,8 @@ class CameraActivity : AppCompatActivity() {
             camera = provider.bindToLifecycle(this, selector, preview, capture)
             currentLensEquiv = lens.equiv
             bindExposure()
-
+            // 换镜头要 unbindAll → 相机重开，手电筒跟着灭；状态是「常亮」的话得再点一次
+            applyFlashMode()
             main.postDelayed({
                 try {
                     val state = camera?.cameraInfo?.zoomState?.value
@@ -1645,13 +1658,14 @@ class CameraActivity : AppCompatActivity() {
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                     binding.shutter.isEnabled = true
+                    // 不进 finish()：拍摄页留在后面，调色页点「取消」或保存完就直接回到这里继续拍，
+                    // 不用重新点相机、相机也不用重新冷启动（以前是 cancel 直接掉回首页）
                     startActivity(
                         Intent(this@CameraActivity, EditActivity::class.java)
                             .putExtra(EditActivity.EXTRA_PATH, file.absolutePath)
                             .putExtra(EditActivity.EXTRA_PRESET, preset.id)
                             .putExtra(EditActivity.EXTRA_ASPECT, aspect.id)
                     )
-                    finish()
                 }
 
                 override fun onError(exception: ImageCaptureException) {
