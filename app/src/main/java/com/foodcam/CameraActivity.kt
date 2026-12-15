@@ -25,10 +25,11 @@ import android.view.ScaleGestureDetector
 import android.view.Surface
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.PopupWindow
 import android.widget.SeekBar
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
@@ -56,7 +57,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import com.foodcam.databinding.ActivityCameraBinding
 import com.foodcam.ui.CompositionOverlay
-import com.foodcam.ui.FilterMenuAdapter
+
 import com.foodcam.ui.PhotoRect
 import com.foodcam.ui.RotatingLabel
 import java.util.concurrent.TimeUnit
@@ -118,11 +119,11 @@ class CameraActivity : AppCompatActivity() {
 
     /** 拍照比例：影响取景框形状、暗角范围，以及成片裁多少。 */
     private var aspect: CaptureAspect = CaptureAspect.FOUR_THREE
-    private var aspectMenu: PopupWindow? = null
+
 
     /** 闪光灯策略：0 关闭 / 1 自动 / 2 常亮。默认关闭，存 Prefs。 */
     private var flashMode: Int = 0
-    private var flashMenu: PopupWindow? = null
+
 
     /** 自拍定时：0 关 / 3 / 10 秒。存 Prefs，下次进来还是这档。 */
     private var timerSeconds: Int = 0
@@ -145,8 +146,11 @@ class CameraActivity : AppCompatActivity() {
     /** 上一次摆好的取景窗口，尺寸没变就不重新摆（不然布局会自己循环）。 */
     private var previewBox: IntArray? = null
 
-    /** 滤镜面板里的选项：竖屏 4 列网格、横屏单列竖排，同一份数据。 */
-    private val filterAdapter = FilterMenuAdapter { selectPreset(it) }
+    /** 滤镜下拉、画幅菜单共用的那个弹窗。同一时刻只留一个，开新的先把旧的收掉。 */
+    private var menuPopup: PopupWindow? = null
+
+    /** 有菜单开着的时候，点画面只负责收菜单，不再对焦。 */
+    private var menuOpen = false
 
     /**
      * 用户手调过的曝光档位。切镜头会重绑相机，不能把用户调的值弹回默认。
@@ -158,7 +162,7 @@ class CameraActivity : AppCompatActivity() {
     private var lastExposureTick = Int.MIN_VALUE
 
     /** 滤镜面板展开了没有。收起态只留顶部那一个入口胶囊。 */
-    private var filtersExpanded = false
+
 
     private companion object {
         /** 画面下沿离屏幕底边的距离：提示语底边 206dp 与焦段行顶边 192dp 的中点，≈199dp。 */
@@ -171,10 +175,16 @@ class CameraActivity : AppCompatActivity() {
         const val TOP_BAR_DP = 46
 
         /**
-         * 横屏时滤镜面板（左侧那块竖面板）的宽度。
-         * 用户眼里横屏是 792×360，这块面板占左边 200、上下占满。
+         * 横屏时滤镜下拉的宽度。
+         * 用户眼里横屏是 792×360，这块下拉占左边一条，八档排成一列。
          */
         const val PANEL_W_DP = 200
+
+        /** 画幅菜单那张卡片的宽度：左右内边距 14×2 + 三枚 76dp 瓦片 + 两条 4dp 间隔。 */
+        const val MENU_CARD_W_DP = 264
+
+        /** 菜单里一枚瓦片的宽度：圆盘 52dp 居中，上下留白后约 76dp 才排得开小字。 */
+        const val MENU_TILE_W_DP = 76
 
         /** 快门内盘按下缩到多少：0.86 是肉眼能看出「压下去」又不至于缩成小点。 */
         const val SHUTTER_PRESS_SCALE = 0.86f
@@ -198,10 +208,10 @@ class CameraActivity : AppCompatActivity() {
      */
     private var systemBarsHidden = false
 
-    /** 展开时拦返回键，先收起再说。 */
+    /** 有菜单开着时拦返回键，先把菜单收掉（弹窗自己也吃返回，这层是双保险）。 */
     private val collapseOnBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            setFiltersExpanded(false)
+            dismissMenu()
         }
     }
 
@@ -265,17 +275,10 @@ class CameraActivity : AppCompatActivity() {
         // 窗口尺寸要等量完才知道，量完再摆一次（onCreate 里 applyAspect 时还是 0×0）
         binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layoutPreviewBox() }
         setupFilterPanel()
+        // 滤镜入口：点一下就在这颗胶囊下面展开八档，不再是"上面点、底下出"
         binding.filterEntry.setOnClickListener {
             Haptics.tick(binding.filterEntry)
-            setFiltersExpanded(!filtersExpanded)
-        }
-        binding.filterClose.setOnClickListener {
-            Haptics.tick(binding.filterClose)
-            setFiltersExpanded(false)
-        }
-        binding.filterScrim.setOnClickListener {
-            Haptics.tick(binding.filterScrim)
-            setFiltersExpanded(false)
+            showFilterMenu()
         }
         onBackPressedDispatcher.addCallback(this, collapseOnBack)
         binding.shutter.setOnClickListener { shoot() }
@@ -289,22 +292,16 @@ class CameraActivity : AppCompatActivity() {
         Press.attachInner(binding.shutter, binding.shutterInner, SHUTTER_PRESS_SCALE)
         binding.exposureSeek.setOnSeekBarChangeListener(exposureListener)
         binding.composeButton.setOnClickListener { cycleCompose() }
-        binding.aspectEntry.setOnClickListener { showAspectMenu() }
+        binding.aspectEntry.setOnClickListener { showCaptureMenu() }
         binding.flashButton.setOnClickListener { showFlashMenu() }
-        binding.timerEntry.setOnClickListener { cycleTimer() }
-        binding.hdrEntry.setOnClickListener { toggleHdr() }
         Press.attach(
             binding.filterEntry,
-            binding.filterClose,
             binding.composeButton,
             binding.aspectEntry,
-            binding.flashButton,
-            binding.timerEntry,
-            binding.hdrEntry
+            binding.flashButton
         )
         applyFlashMode()
-        updateTimerLabel()
-        updateHdrLabel()
+        updateEntryState()
         applyAspect()
         setupZoomGesture()
 
@@ -344,8 +341,8 @@ class CameraActivity : AppCompatActivity() {
 
     override fun onPause() {
         // 弹窗是独立窗口，页面走了要收掉，不然会飘在别的页面上
-        aspectMenu?.dismiss()
-        flashMenu?.dismiss()
+        menuPopup?.dismiss()
+
         // 倒计时中途离开：不能让它在后台数完突然拍一张
         if (countdownLeft > 0) {
             main.removeCallbacks(countdownTick)
@@ -502,8 +499,6 @@ class CameraActivity : AppCompatActivity() {
         val screenWidth = resources.displayMetrics.widthPixels
         guideLp.leftMargin = (screenWidth / 2 - dp(143)).coerceAtLeast(dp(8))
 
-        // 滤镜面板的宽高/朝向/停靠位置全在 applyFilterPanelLayout 里按当前朝向算（applyOrientation 会调）
-
         binding.hint.layoutParams = hintLp
         binding.zoomRow.layoutParams = stepsLp
         binding.exposureRow.layoutParams = expLp
@@ -555,7 +550,7 @@ class CameraActivity : AppCompatActivity() {
         // 横屏的胶囊是整颗转 90° 的，上沿要多留一点才不会被那条线削平
         applyTopBarPadding()
         // 转屏时比例菜单的位置就废了，先收掉，让用户自己再点
-        aspectMenu?.dismiss()
+        menuPopup?.dismiss()
 
         // 比例按钮永远在顶栏正中间；横屏那排胶囊加高到 64dp，得跟着改成竖直居中
         val aspectLp = binding.aspectEntry.layoutParams as FrameLayout.LayoutParams
@@ -629,110 +624,10 @@ class CameraActivity : AppCompatActivity() {
         binding.zoomRow.clipChildren = false
         binding.zoomRow.clipToPadding = false
 
-        // 4. 滤镜面板：竖屏贴底整宽；横屏是左侧一块竖面板，面板在里面整体转 90°
-        applyFilterPanelLayout(degrees)
-
         setUiRotation(degrees)
         // 朝向变了，取景框那套位置（含横屏提示语贴框底）要按新朝向再摆一遍
         layoutPreviewBox()
     }
-
-    /**
-     * 滤镜面板怎么摆。
-     *
-     * 竖屏：贴屏幕底、整宽、4 列网格，两行放下八档。
-     * 横屏：用户手里的「左侧一块竖面板」。窗口锁竖屏，用户眼里的左侧边落到画布上就是
-     *      画布的顶边（90°）或底边（270°）——所以 panelHolder 是一条 [满宽 × 面板宽] 的横条贴在
-     *      那一条边上；面板本体撑成 [面板宽 × 画布宽]（画布宽 = 用户眼里的整条高度）再整体转 90°，
-     *      转完正好填满那条，八档排成一列，字正着看。
-     *      多出来的部分由 holder 的 clipChildren 切掉，不会漏到取景画面上。
-     */
-    private fun applyFilterPanelLayout(degrees: Float) {
-        val landscape = degrees != 0f
-        val holderLp = binding.filterPanelHolder.layoutParams as FrameLayout.LayoutParams
-        val panelLp = binding.filterPanel.layoutParams as FrameLayout.LayoutParams
-        val listLp = binding.filterList.layoutParams as LinearLayout.LayoutParams
-
-        if (landscape) {
-            // 用户眼里的「左侧一块竖面板」：窗口锁竖屏，这条边其实是画布的上下边——
-            // 90° 时画布顶边在用户左手，270° 时画布底边在用户左手，所以贴着哪条边分方向。
-            // holder 只有 [面板宽 × 满高] 那么一块，面板转完正好填满它，多出来的一律切掉。
-            holderLp.width = FrameLayout.LayoutParams.MATCH_PARENT
-            holderLp.height = dp(PANEL_W_DP)
-            holderLp.gravity = if (degrees == 90f) Gravity.TOP else Gravity.BOTTOM
-            holderLp.leftMargin = 0
-            holderLp.rightMargin = 0
-            holderLp.topMargin = 0
-            holderLp.bottomMargin = 0
-
-            // 面板本体的局部尺寸：[面板宽] × 画布宽（= 用户眼里的整条高度），转 90° 正好填满 holder
-            panelLp.width = dp(PANEL_W_DP)
-            panelLp.height = canvasWidthPx()
-            panelLp.gravity = Gravity.CENTER
-            panelLp.leftMargin = 0
-            panelLp.rightMargin = 0
-            panelLp.topMargin = 0
-            panelLp.bottomMargin = 0
-            binding.filterPanel.setPadding(dp(10), dp(10), dp(10), dp(10))
-            binding.filterPanel.gravity = Gravity.CENTER_VERTICAL
-            binding.filterPanel.rotation = degrees
-            binding.filterHeader.visibility = View.VISIBLE
-            // 贴屏幕左边那侧不圆角，朝画面那侧圆（面板本体的「右」就是用户眼里的「右」）
-            binding.filterPanel.setBackgroundResource(R.drawable.bg_filter_panel_side)
-            // 一侧边面板：八档排成一列，胶囊压矮一点才塞得进整条高度
-            (binding.filterList.layoutManager as? GridLayoutManager)?.spanCount = 1
-            filterAdapter.setChipHeight(32)
-        } else {
-            holderLp.width = FrameLayout.LayoutParams.MATCH_PARENT
-            holderLp.height = FrameLayout.LayoutParams.MATCH_PARENT
-            holderLp.gravity = Gravity.BOTTOM
-            holderLp.leftMargin = 0
-            holderLp.rightMargin = 0
-            holderLp.topMargin = 0
-            holderLp.bottomMargin = 0
-
-            panelLp.width = FrameLayout.LayoutParams.MATCH_PARENT
-            panelLp.height = FrameLayout.LayoutParams.WRAP_CONTENT
-            panelLp.gravity = Gravity.BOTTOM
-            panelLp.leftMargin = 0
-            panelLp.rightMargin = 0
-            panelLp.topMargin = 0
-            panelLp.bottomMargin = 0
-            binding.filterPanel.setPadding(dp(12), dp(12), dp(12), bars.bottom + dp(12))
-            binding.filterPanel.gravity = Gravity.TOP
-            binding.filterPanel.rotation = 0f
-            binding.filterHeader.visibility = View.VISIBLE
-            binding.filterPanel.setBackgroundResource(R.drawable.bg_filter_panel)
-            (binding.filterList.layoutManager as? GridLayoutManager)?.spanCount = 4
-            filterAdapter.setChipHeight(44)
-        }
-
-        // 横屏面板本体高度是固定的（= 画布宽，用户的整条屏幕高度），所以列表用 weight 吃掉
-        // 剩下的那点高度：8 档 × 38dp = 304dp 硬塞进去只剩个位数余量，屏幕窄一点或系统
-        // 「显示大小」调大一档，最后几档就会被面板边界切掉，而且因为是 wrap_content 连滚都滚不到。
-        // 竖屏面板是 wrap_content，用 weight 会把列表压成 0，仍旧走 wrap。
-        if (landscape) {
-            listLp.height = 0
-            listLp.weight = 1f
-        } else {
-            listLp.height = LinearLayout.LayoutParams.WRAP_CONTENT
-            listLp.weight = 0f
-        }
-        if (binding.filterList.layoutManager !is GridLayoutManager) {
-            binding.filterList.layoutManager =
-                GridLayoutManager(this, if (landscape) 1 else 4)
-        }
-
-        binding.filterList.layoutParams = listLp
-        binding.filterPanel.layoutParams = panelLp
-        binding.filterPanelHolder.layoutParams = holderLp
-        applyPanelOffset()
-    }
-
-    /** 竖屏画布的宽（px）。横屏时它就是用户眼里的「屏幕高度」，滤镜面板那条边就取它。 */
-    private fun canvasWidthPx(): Int =
-        if (binding.root.width > 0) binding.root.width
-        else resources.displayMetrics.widthPixels
 
     /** 引导图左边距，和 applyLayout 里那条公式保持一致。 */
     private fun guideLeftMargin(): Int =
@@ -752,8 +647,6 @@ class CameraActivity : AppCompatActivity() {
             binding.aspectEntry,
             binding.levelBadge,
             binding.composeButton,
-            binding.timerEntry,
-            binding.hdrEntry,
             binding.lockBadge,
             binding.zoomBadge,
             binding.hint,
@@ -770,29 +663,9 @@ class CameraActivity : AppCompatActivity() {
         }
     }
 
-    /** 面板收起时该停在哪：竖屏停在下沿外面，横屏停在竖带外面（越出那条带的部分被 holder 切掉）。 */
-    private fun applyPanelOffset() {
-        binding.filterPanel.animate().cancel()
-        val (dx, dy) = panelOffsets()
-        binding.filterPanel.translationX = if (filtersExpanded) 0f else dx
-        binding.filterPanel.translationY = if (filtersExpanded) 0f else dy
-    }
-
-    /** 面板收起位相对展开位的位移：竖屏往下挪，横屏往面板那条边外面挪。 */
-    private fun panelOffsets(): Pair<Float, Float> =
-        if (glyphRotation == 0f) {
-            0f to dp(220).toFloat()
-        } else {
-            // 横屏面板贴画布的一条边（90° 顶边、270° 底边），挪出一个面板宽就整块滑出去了
-            val out = dp(PANEL_W_DP + 8).toFloat()
-            0f to (if (glyphRotation == 90f) -out else out)
-        }
-
     // ---------- 选项 ----------
 
     private fun setupFilterPanel() {
-        binding.filterList.adapter = filterAdapter
-        filterAdapter.submit(FoodPreset.ALL, preset.id)
         updateChipStates()
         updateHeader()
         applyPreviewEffect()
@@ -800,7 +673,6 @@ class CameraActivity : AppCompatActivity() {
     }
 
     private fun updateChipStates() {
-        filterAdapter.select(preset.id)
         applyChipLabel()
     }
 
@@ -810,7 +682,6 @@ class CameraActivity : AppCompatActivity() {
     }
 
     private fun selectPreset(picked: FoodPreset) {
-        Haptics.tick(binding.filterList)
         preset = picked
         prefs.presetId = picked.id
         updateChipStates()
@@ -818,8 +689,8 @@ class CameraActivity : AppCompatActivity() {
         updateLevelBadge()
         applyPreviewEffect()
         updateGuide()
-        // 选完立刻收起：面板盖着取景器的时候，用户看不到自己刚选的效果
-        if (filtersExpanded) setFiltersExpanded(false)
+        // 选完立刻收起：菜单盖着取景器的时候，用户看不到自己刚选的效果
+        dismissMenu()
     }
 
     /**
@@ -886,71 +757,280 @@ class CameraActivity : AppCompatActivity() {
         binding.guide.visibility = View.VISIBLE
     }
 
+    // ---------- 菜单 ----------
+
+    /** 收掉当前开着的菜单（滤镜 / 画幅 / 闪光灯共用这一个入口）。 */
+    private fun dismissMenu() {
+        menuPopup?.dismiss()
+    }
+
     /**
-     * 滤镜面板收起 / 展开。
+     * 菜单在竖屏坐标系里最多能有多高。
      *
-     * 竖屏从底部升起、横屏从左侧滑出，方向跟着当前朝向走。
-     * 展开时面板会盖住底部控件（横屏是左侧那一列），所以快门、曝光、焦段、提示一起淡下去并禁掉点击，
-     * 不然按到的是被盖住的控件。收起来再恢复。
+     * 竖着拿时它占用屏幕竖向空间，预算按屏幕高算；
+     * 横着拿时「往下展开」落在屏幕上其实是往右铺，占用的是屏幕横向空间，所以按屏幕宽算。
+     * 算出来的值交给 orientedMenuPopup 夹一下，超了由 ScrollView 自己滚，不会被切掉。
      */
-    private fun setFiltersExpanded(expand: Boolean) {
-        if (filtersExpanded == expand) return
-        filtersExpanded = expand
-        binding.filterEntry.isSelected = expand
-        collapseOnBack.isEnabled = expand
-
-        val (outX, outY) = panelOffsets()
-
-        if (expand) {
-            binding.filterScrim.visibility = View.VISIBLE
-            binding.filterScrim.alpha = 0f
-            binding.filterScrim.animate().alpha(1f).setDuration(220).start()
-
-            binding.filterPanel.visibility = View.VISIBLE
-            binding.filterPanel.alpha = 0f
-            binding.filterPanel.translationX = outX
-            binding.filterPanel.translationY = outY
-            binding.filterPanel.animate()
-                .alpha(1f)
-                .translationX(0f)
-                .translationY(0f)
-                .setDuration(260)
-                .start()
-            fadeBackground(0.2f, false)
+    private fun menuMaxHeight(): Int {
+        val dm = resources.displayMetrics
+        return if (glyphRotation == 0f) {
+            (dm.heightPixels - dp(TOP_BAR_DP + 28)).coerceAtLeast(dp(200))
         } else {
-            binding.filterScrim.animate()
-                .alpha(0f)
-                .setDuration(260)
-                .withEndAction { binding.filterScrim.visibility = View.GONE }
-                .start()
+            (dm.widthPixels - dp(TOP_BAR_DP + 28)).coerceAtLeast(dp(180))
+        }
+    }
 
-            binding.filterPanel.animate()
-                .alpha(0f)
-                .translationX(outX)
-                .translationY(outY)
-                .setDuration(260)
-                .withEndAction {
-                    binding.filterPanel.visibility = View.GONE
-                    applyPanelOffset()
+    /**
+     * 滤镜下拉：从入口胶囊下面长出来的一条，八档单列，选中的那行变黄。
+     *
+     * 以前是「上面点、底部升起一块整宽面板」，视线要从左上角甩到屏幕最下面；
+     * 横屏时那块面板又变成左侧一条竖带，两套形状完全不搭，全靠 applyFilterPanelLayout 单独算。
+     * 现在不管竖着拿还是横着拿，都是「贴着入口往下展开」：横屏时这块内容跟着整页转 90°，
+     * 落在用户眼里的位置就是屏幕左边那一条——和以前横屏面板的物理位置一致，但只有一套实现。
+     */
+    private fun showFilterMenu() {
+        Haptics.click(binding.filterEntry)
+        menuPopup?.dismiss()
+
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.bg_aspect_menu)
+        }
+        for (item in FoodPreset.ALL) {
+            val on = item.id == preset.id
+            val row = RotatingLabel(this).apply {
+                text = item.label
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), 0, dp(12), 0)
+                textSize = 14f
+                setTextColor(
+                    ContextCompat.getColor(
+                        this@CameraActivity,
+                        if (on) R.color.brand else R.color.text_primary
+                    )
+                )
+                setOnClickListener {
+                    Haptics.tick(this)
+                    selectPreset(item)
                 }
-                .start()
-            fadeBackground(1f, true)
+                Press.attach(this, 0.94f)
+            }
+            list.addView(row, LinearLayout.LayoutParams(dp(184), dp(44)))
+        }
+
+        val popup = orientedMenuPopup(
+            android.widget.ScrollView(this).apply {
+                isVerticalScrollBarEnabled = false
+                addView(list)
+            },
+            dp(PANEL_W_DP),
+            menuMaxHeight()
+        )
+        popup.setOnDismissListener {
+            menuPopup = null
+            menuOpen = false
+            collapseOnBack.isEnabled = false
+            binding.filterEntry.isSelected = false
+        }
+        menuPopup = popup
+        menuOpen = true
+        collapseOnBack.isEnabled = true
+        binding.filterEntry.isSelected = true
+        // 贴着自己那颗胶囊往下长，左边缘对齐
+        popup.showAsDropDown(binding.filterEntry, 0, dp(6))
+    }
+
+    // ---------- 画幅 / 定时 / HDR 菜单 ----------
+
+    /**
+     * 顶栏中间那颗：画幅 / 定时 / HDR。
+     *
+     * 样式照系统相机那张「网格圆钮」面板做：每个选项是一枚圆盘 + 底下一行小字，
+     * 当前生效的那枚是品牌黄实心、字也变黄；没选中的是半透明白圆盘。
+     * 这样一眼能看出「这组里现在选的是哪个」，比之前一列纯文字行更好点。
+     *
+     * 以前这三样各占一颗常驻胶囊，顶栏挤成五颗；现在只留一个入口，
+     * 「有额外开关开着」这件事交给入口胶囊自己的黄描边表示（见 updateEntryState）。
+     */
+    private fun showCaptureMenu() {
+        Haptics.click(binding.aspectEntry)
+        menuPopup?.dismiss()
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+            background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.bg_aspect_menu)
+        }
+
+        // 1. 画幅
+        card.addView(menuSectionTitle(R.string.camera_section_aspect))
+        card.addView(
+            menuTileRow(
+                menuTile(R.drawable.ic_ratio_43, null, getString(CaptureAspect.FOUR_THREE.labelRes), aspect == CaptureAspect.FOUR_THREE) {
+                    pickAspect(CaptureAspect.FOUR_THREE)
+                },
+                menuTile(R.drawable.ic_ratio_169, null, getString(CaptureAspect.SIXTEEN_NINE.labelRes), aspect == CaptureAspect.SIXTEEN_NINE) {
+                    pickAspect(CaptureAspect.SIXTEEN_NINE)
+                },
+                menuTile(R.drawable.ic_ratio_full, null, getString(CaptureAspect.SCREEN.labelRes), aspect == CaptureAspect.SCREEN) {
+                    pickAspect(CaptureAspect.SCREEN)
+                }
+            )
+        )
+
+        // 2. 定时
+        card.addView(menuSectionTitle(R.string.camera_section_timer))
+        card.addView(
+            menuTileRow(
+                menuTile(R.drawable.ic_timer, null, getString(R.string.camera_timer_row_off), timerSeconds == 0) {
+                    pickTimer(0)
+                },
+                menuTile(R.drawable.ic_timer, null, getString(R.string.camera_timer_row_3), timerSeconds == 3) {
+                    pickTimer(3)
+                },
+                menuTile(R.drawable.ic_timer, null, getString(R.string.camera_timer_row_10), timerSeconds == 10) {
+                    pickTimer(10)
+                }
+            )
+        )
+
+        // 3. HDR：这台机器没开放扩展就整段不显示，不给一个点了没用的按钮
+        if (hdrAvailable) {
+            card.addView(menuSectionTitle(R.string.camera_section_hdr))
+            card.addView(
+                menuTileRow(
+                    menuTile(0, "HDR", getString(R.string.camera_switch_off), !hdrEnabled) {
+                        setHdr(false)
+                    },
+                    menuTile(0, "HDR", getString(R.string.camera_switch_on), hdrEnabled) {
+                        setHdr(true)
+                    }
+                )
+            )
+        }
+
+        val popup = orientedMenuPopup(card, dp(MENU_CARD_W_DP))
+        popup.setOnDismissListener {
+            menuPopup = null
+            menuOpen = false
+            collapseOnBack.isEnabled = false
+        }
+        menuPopup = popup
+        menuOpen = true
+        collapseOnBack.isEnabled = true
+
+        // 挂在画幅胶囊下面，居中对齐。横屏时菜单元是转过来的、宽高互换过，
+        // 所以 dx 用 popup.width（旋转后的宽度）来算，视觉上仍然对准那颗胶囊。
+        val dx = (binding.aspectEntry.width - popup.width) / 2
+        popup.showAsDropDown(binding.aspectEntry, dx, dp(6))
+    }
+
+    /** 菜单里的小标题：一行灰字，压低存在感，只起分组作用。 */
+    private fun menuSectionTitle(textRes: Int): TextView =
+        TextView(this).apply {
+            setText(textRes)
+            textSize = 11f
+            letterSpacing = 0.08f
+            setTextColor(ContextCompat.getColor(this@CameraActivity, R.color.text_tertiary))
+            setPadding(dp(2), dp(2), 0, dp(6))
+        }
+
+    /** 一行瓦片，横向等间距排开，整体居中。 */
+    private fun menuTileRow(vararg tiles: View): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            for ((index, tile) in tiles.withIndex()) {
+                addView(
+                    tile,
+                    LinearLayout.LayoutParams(dp(MENU_TILE_W_DP), LinearLayout.LayoutParams.WRAP_CONTENT)
+                        .apply { if (index > 0) marginStart = dp(4) }
+                )
+            }
+            setPadding(0, 0, 0, dp(10))
+        }
+
+    /**
+     * 一枚圆形瓦片：圆盘里放图标（没有图标就用文字，HDR 那种），底下跟一行小字。
+     *
+     * @param iconRes 图标资源，0 表示用 [iconText] 直接画字
+     * @param on 当前是不是这一组里生效的那个：生效则黄底 + 黄字，圆盘里的图案转成深色
+     */
+    private fun menuTile(
+        iconRes: Int,
+        iconText: String?,
+        label: String,
+        on: Boolean,
+        onClick: () -> Unit
+    ): LinearLayout {
+        val circle = FrameLayout(this).apply {
+            background = ContextCompat.getDrawable(
+                this@CameraActivity,
+                if (on) R.drawable.bg_menu_tile_on else R.drawable.bg_menu_tile
+            )
+        }
+        // 黄底上的图案要是黑的，不然白字压在黄上糊成一片
+        val glyphColor = ContextCompat.getColor(
+            this,
+            if (on) R.color.surface else R.color.text_primary
+        )
+        if (iconRes != 0) {
+            circle.addView(
+                ImageView(this).apply {
+                    setImageResource(iconRes)
+                    imageTintList = android.content.res.ColorStateList.valueOf(glyphColor)
+                },
+                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)
+            )
+        } else {
+            circle.addView(
+                TextView(this).apply {
+                    text = iconText
+                    textSize = 12f
+                    letterSpacing = 0.02f
+                    setTextColor(glyphColor)
+                },
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+            )
+        }
+
+        val caption = TextView(this).apply {
+            text = label
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setTextColor(
+                ContextCompat.getColor(
+                    this@CameraActivity,
+                    if (on) R.color.brand else R.color.text_secondary
+                )
+            )
+        }
+
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(circle, LinearLayout.LayoutParams(dp(52), dp(52)))
+            addView(
+                caption,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                    .apply { topMargin = dp(7) }
+            )
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                Haptics.tick(this)
+                onClick()
+            }
+            Press.attach(this, 0.92f)
         }
     }
 
-    private fun fadeBackground(alpha: Float, enabled: Boolean) {
-        val views = listOf<View>(
-            binding.hint,
-            binding.shutter,
-            binding.exposureRow,
-            binding.zoomRow,
-            binding.guide
-        )
-        for (view in views) {
-            view.animate().alpha(alpha).setDuration(160).start()
-            view.isEnabled = enabled
-        }
-    }
+    // ---------- 构图 ----------
 
     // ---------- 构图 ----------
 
@@ -1135,43 +1215,11 @@ class CameraActivity : AppCompatActivity() {
     }
 
     private fun pickAspect(picked: CaptureAspect) {
-        Haptics.click(binding.aspectEntry)
-        aspectMenu?.dismiss()
+        dismissMenu()
         if (picked == aspect) return
         aspect = picked
         prefs.aspectId = picked.id
         applyAspect()
-    }
-
-    /** 顶栏下箭头弹出的比例菜单。竖屏贴在下箭头下面；横屏跟着整个界面一起转（见 orientedMenuPopup）。 */
-    private fun showAspectMenu() {
-        Haptics.click(binding.aspectEntry)
-        aspectMenu?.dismiss()
-        val menu = layoutInflater.inflate(R.layout.view_aspect_menu, null)
-        val rows = listOf(
-            CaptureAspect.FOUR_THREE to menu.findViewById<RotatingLabel>(R.id.aspectRow43),
-            CaptureAspect.SIXTEEN_NINE to menu.findViewById<RotatingLabel>(R.id.aspectRow169),
-            CaptureAspect.SCREEN to menu.findViewById<RotatingLabel>(R.id.aspectRowScreen)
-        )
-        for ((value, row) in rows) {
-            row.setText(value.labelRes)
-            row.setTextColor(
-                ContextCompat.getColor(
-                    this,
-                    if (value == aspect) R.color.brand else R.color.text_primary
-                )
-            )
-            row.setOnClickListener { pickAspect(value) }
-        }
-
-        val popup = orientedMenuPopup(menu, dp(200))
-        popup.setOnDismissListener { aspectMenu = null }
-        aspectMenu = popup
-
-        // 挂在比例胶囊下面，居中对齐。横屏时菜单元是转过来的、宽高互换过，
-        // 所以 dx 用 popup.width（旋转后的宽度）来算，视觉上仍然对准那颗胶囊。
-        val dx = (binding.aspectEntry.width - popup.width) / 2
-        popup.showAsDropDown(binding.aspectEntry, dx, dp(6))
     }
 
     // ---------- 闪光灯 ----------
@@ -1179,7 +1227,7 @@ class CameraActivity : AppCompatActivity() {
     /** 左下角那枚闪电圆圈点开：关闭 / 自动 / 常亮，选中的那行变黄。 */
     private fun showFlashMenu() {
         Haptics.click(binding.flashButton)
-        flashMenu?.dismiss()
+
         val menu = layoutInflater.inflate(R.layout.view_flash_menu, null)
         val rows = listOf(
             0 to menu.findViewById<RotatingLabel>(R.id.flashRowOff),
@@ -1204,8 +1252,8 @@ class CameraActivity : AppCompatActivity() {
         }
 
         val popup = orientedMenuPopup(menu, dp(160))
-        popup.setOnDismissListener { flashMenu = null }
-        flashMenu = popup
+        popup.setOnDismissListener { menuPopup = null }
+        menuPopup = popup
 
         // 按钮贴着取景框底边，菜单得往上弹：抬升量 = 菜单自己的高度 + 间隙
         val dx = (binding.flashButton.width - popup.width) / 2
@@ -1227,12 +1275,14 @@ class CameraActivity : AppCompatActivity() {
      * 既不会露在窗口外面被切，尺寸也和竖屏那套一模一样。
      *
      * @param naturalWidth 菜单在竖屏下的宽度（px）
+     * @param maxHeight 菜单在竖屏坐标系里的最高值（px），0 表示不限。超了由调用方套 ScrollView 自己滚
      * @return 尺寸和内容都定好的 PopupWindow，位置由调用方自己 showAsDropDown
      */
-    private fun orientedMenuPopup(content: View, naturalWidth: Int): PopupWindow {
+    private fun orientedMenuPopup(content: View, naturalWidth: Int, maxHeight: Int = 0): PopupWindow {
         content.measure(
             View.MeasureSpec.makeMeasureSpec(naturalWidth, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            if (maxHeight > 0) View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST)
+            else View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
         val w = content.measuredWidth
         val h = content.measuredHeight
@@ -1263,7 +1313,7 @@ class CameraActivity : AppCompatActivity() {
 
     private fun pickFlash(mode: Int) {
         Haptics.click(binding.flashButton)
-        flashMenu?.dismiss()
+        dismissMenu()
         if (mode == flashMode) return
         flashMode = mode
         prefs.flashMode = mode
@@ -1473,18 +1523,13 @@ class CameraActivity : AppCompatActivity() {
                 override fun onDown(e: MotionEvent): Boolean = true
 
                 override fun onSingleTapUp(e: MotionEvent): Boolean {
-                    // 滤镜条开着的时候，点画面是「收起来」，不是对焦
-                    if (filtersExpanded) {
-                        setFiltersExpanded(false)
-                        return true
-                    }
                     focusAt(e.x, e.y)
                     return true
                 }
 
                 /** 长按＝锁定对焦和曝光，焦点框常驻，见 lockFocus。 */
                 override fun onLongPress(e: MotionEvent) {
-                    if (filtersExpanded) return
+                    if (menuOpen) return
                     Haptics.strong(binding.root)
                     lockFocus(e.x, e.y)
                 }
@@ -1550,29 +1595,27 @@ class CameraActivity : AppCompatActivity() {
         hideFocus.run()
     }
 
-    // ---------- 定时 ----------
+    // ---------- 定时 / HDR ----------
 
-    /** 关 → 3s → 10s → 关。 */
-    private fun cycleTimer() {
-        timerSeconds = when (timerSeconds) {
-            0 -> 3
-            3 -> 10
-            else -> 0
-        }
-        prefs.timerSeconds = timerSeconds
-        updateTimerLabel()
-        Haptics.click(binding.timerEntry)
+    /** 菜单里选了定时档位：0 / 3 / 10 秒，立刻落盘并收菜单。 */
+    private fun pickTimer(seconds: Int) {
+        dismissMenu()
+        if (seconds == timerSeconds) return
+        timerSeconds = seconds
+        prefs.timerSeconds = seconds
+        // 倒计时还没走完就改档：把旧的撤掉，免得数到一半又按新档重来
+        if (countdownLeft > 0) cancelCountdown()
+        updateEntryState()
     }
 
-    private fun updateTimerLabel() {
-        val on = timerSeconds > 0
-        binding.timerEntry.text =
-            if (on) getString(R.string.camera_timer_value, timerSeconds)
-            else getString(R.string.camera_timer_off)
-        binding.timerEntry.isSelected = on
-        binding.timerEntry.setTextColor(
-            getColor(if (on) R.color.brand else R.color.text_primary)
-        )
+    /**
+     * 顶栏中间那颗胶囊的状态。
+     *
+     * 定时 / HDR 都收进这一个入口了，所以入口本身只显示画幅值；
+     * 「里面还有额外开关开着」靠描黄边表示——用户不看菜单也知道有事在生效。
+     */
+    private fun updateEntryState() {
+        binding.aspectEntry.isSelected = timerSeconds > 0 || hdrEnabled
     }
 
     private val countdownTick = object : Runnable {
@@ -1641,40 +1684,33 @@ class CameraActivity : AppCompatActivity() {
                 }.getOrDefault(false)
                 extensionsManager = manager
                 hdrAvailable = available
-                binding.hdrEntry.visibility = if (available) View.VISIBLE else View.GONE
                 if (!available && hdrEnabled) {
                     // 上次在这台机器上开过、这次不支持了（换了设备/系统降级）：强制关掉
                     hdrEnabled = false
                     prefs.hdrEnabled = false
                 }
-                updateHdrLabel()
+                updateEntryState()
                 // 上次开着 HDR：启动时还没问到能力，先用普通后摄绑的，这里补一次扩展绑定
                 if (available && hdrEnabled && camera != null) bindForHdr(true)
             }, ContextCompat.getMainExecutor(this))
         }, ContextCompat.getMainExecutor(this))
     }
 
-    private fun updateHdrLabel() {
-        binding.hdrEntry.isSelected = hdrEnabled
-        binding.hdrEntry.setTextColor(
-            getColor(if (hdrEnabled) R.color.brand else R.color.text_primary)
-        )
-    }
-
-    private fun toggleHdr() {
+    /** 菜单里选了 HDR 开 / 关。真去重绑相机，绑不上就保持原状并报一声。 */
+    private fun setHdr(on: Boolean) {
+        dismissMenu()
         if (!hdrAvailable) {
             toast(getString(R.string.camera_hdr_unavailable))
             return
         }
-        val next = !hdrEnabled
-        Haptics.click(binding.hdrEntry)
-        if (!bindForHdr(next)) {
+        if (on == hdrEnabled) return
+        if (!bindForHdr(on)) {
             toast(getString(R.string.camera_hdr_failed))
             return
         }
-        hdrEnabled = next
-        prefs.hdrEnabled = next
-        updateHdrLabel()
+        hdrEnabled = on
+        prefs.hdrEnabled = on
+        updateEntryState()
     }
 
     /** HDR 打开时绑定的 selector；没开或者管理器还没回来就返回 null（走普通后摄）。 */
@@ -2116,4 +2152,5 @@ class CameraActivity : AppCompatActivity() {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 }
+
 
