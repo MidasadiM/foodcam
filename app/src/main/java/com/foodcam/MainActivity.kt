@@ -248,8 +248,12 @@ class MainActivity : AppCompatActivity() {
                     hasMore = false
                     return@post
                 }
-                photos.addAll(page.photos)
-                hasMore = page.hasMore
+                // 去重兜底：万一某台设备的 MediaStore 不理 OFFSET，下一页会把上一页又给一遍，
+                // 不去重就会越滚越多重复格子
+                val known = photos.mapTo(HashSet()) { it.uri }
+                val fresh = page.photos.filter { it.uri !in known }
+                photos.addAll(fresh)
+                hasMore = page.hasMore && fresh.isNotEmpty()
                 adapter.submitList(photos.toList())
             }
         }
