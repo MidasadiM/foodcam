@@ -3,6 +3,7 @@
   调色页：上面是取景（成片），下面是机身面板。
   强度是这一屏唯一的读数，所以它用大号细字 + 右对齐单位；
   保存是全 App 唯一的白色实心胶囊。
+  字号/高度一律取 values/dimens.xml 和 styles.xml 里的那几档，不在这里就地写死。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -16,22 +17,19 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="10dp"
-        android:paddingTop="18dp"
+        android:paddingStart="16dp"
+        android:paddingTop="10dp"
         android:paddingEnd="16dp"
-        android:paddingBottom="6dp">
+        android:paddingBottom="4dp">
 
         <TextView
             android:id="@+id/back"
-            style="@style/EtchCN"
+            style="@style/ActionText"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:paddingStart="8dp"
-            android:paddingTop="8dp"
+            android:layout_height="@dimen/tap_h"
+            android:gravity="center_vertical"
             android:paddingEnd="14dp"
-            android:paddingBottom="8dp"
-            android:text="@string/edit_back"
-            android:textColor="@color/text_primary" />
+            android:text="@string/edit_back" />
 
         <Space
             android:layout_width="0dp"
@@ -40,10 +38,9 @@
 
         <TextView
             android:id="@+id/presetLabel"
-            style="@style/EtchValue"
+            style="@style/PresetBadge"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="@color/brand" />
+            android:layout_height="wrap_content" />
     </LinearLayout>
 
     <!-- 预览 -->
@@ -179,14 +176,11 @@
 
             <TextView
                 android:id="@+id/sharpenToggle"
+                style="@style/ChipText"
                 android:layout_width="92dp"
-                android:layout_height="36dp"
+                android:layout_height="@dimen/pill_h"
                 android:background="@drawable/bg_toggle_pill"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:textSize="12sp" />
+                android:gravity="center" />
         </LinearLayout>
 
         <!-- 裁切 / 旋转：手持拍歪、或者想切成方图时用，不动滤镜 -->
@@ -199,14 +193,12 @@
 
             <TextView
                 android:id="@+id/cropButton"
-                style="@style/EtchCN"
+                style="@style/ChipText"
                 android:layout_width="wrap_content"
-                android:layout_height="44dp"
+                android:layout_height="@dimen/pill_h"
                 android:gravity="center_vertical"
-                android:paddingStart="2dp"
                 android:paddingEnd="10dp"
-                android:text="@string/edit_crop"
-                android:textColor="@color/text_primary" />
+                android:text="@string/edit_crop" />
 
             <TextView
                 android:id="@+id/cropValue"
@@ -218,15 +210,14 @@
 
             <TextView
                 android:id="@+id/rotateButton"
+                style="@style/ChipText"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
+                android:layout_height="@dimen/pill_h"
                 android:background="@drawable/chip_bg"
                 android:gravity="center"
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
-                android:text="@string/edit_rotate"
-                android:textColor="@color/text_primary"
-                android:textSize="12sp" />
+                android:text="@string/edit_rotate" />
         </LinearLayout>
 
         <!-- 按钮 -->
@@ -239,22 +230,23 @@
 
             <TextView
                 android:id="@+id/cancel"
-                style="@style/EtchCN"
+                style="@style/ActionText"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
+                android:layout_height="@dimen/tap_h"
                 android:layout_weight="1"
                 android:gravity="start|center_vertical"
-                android:text="@string/edit_cancel" />
+                android:text="@string/edit_cancel"
+                android:textColor="@color/text_secondary" />
 
             <TextView
                 android:id="@+id/save"
+                style="@style/ActionText"
                 android:layout_width="104dp"
-                android:layout_height="44dp"
+                android:layout_height="@dimen/button_h"
                 android:background="@drawable/bg_primary_button"
                 android:gravity="center"
                 android:text="@string/edit_save"
-                android:textColor="@color/on_action"
-                android:textSize="14sp" />
+                android:textColor="@color/on_action" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

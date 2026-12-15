@@ -99,7 +99,8 @@ class ReviewActivity : AppCompatActivity() {
             save(path, prefs)
         }
         Press.attach(binding.retake, binding.edit, binding.save)
-        Transitions.installBackGesture(this, ContextCompat.getColor(this, R.color.surface))
+        Transitions.enter(this)
+        Transitions.installBackGesture(this)
 
         loadPreview(path, prefs)
     }
@@ -175,12 +176,13 @@ class ReviewActivity : AppCompatActivity() {
         }
     }
 
-    /** 退出：和调色页同一套缩回动画，退出时把这张临时文件收掉。 */
+    /** 退出：往下退一点淡出（见 Transitions.exit），退出时把这张临时文件收掉。 */
     private fun closeWithTransition() {
         if (closing || isFinishing) return
         closing = true
         TempFiles.delete(TempFiles.owned(this, shotPath))
-        Transitions.collapse(this, ContextCompat.getColor(this, R.color.surface)) { finish() }
+        Transitions.exit(this)
+        finish()
     }
 
     override fun onDestroy() {

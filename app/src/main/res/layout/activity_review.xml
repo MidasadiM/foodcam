@@ -22,7 +22,7 @@
         <!-- 顶栏：左边重拍（丢掉这张回取景器），右边当前滤镜名，纯读数不抢戏 -->
         <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="40dp">
+            android:layout_height="@dimen/tap_h">
 
             <TextView
                 android:id="@+id/retake"
@@ -36,11 +36,11 @@
                 android:paddingEnd="12dp"
                 android:text="@string/review_retake"
                 android:textColor="@color/text_primary"
-                android:textSize="14sp" />
+                android:textSize="15sp" />
 
             <TextView
                 android:id="@+id/presetName"
-                style="@style/EtchCN"
+                style="@style/PresetBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
                 android:layout_gravity="end"
@@ -81,7 +81,7 @@
             <TextView
                 android:id="@+id/edit"
                 android:layout_width="0dp"
-                android:layout_height="46dp"
+                android:layout_height="@dimen/button_h"
                 android:layout_weight="1"
                 android:background="@drawable/bg_toggle_pill"
                 android:gravity="center"
@@ -92,7 +92,7 @@
             <TextView
                 android:id="@+id/save"
                 android:layout_width="0dp"
-                android:layout_height="46dp"
+                android:layout_height="@dimen/button_h"
                 android:layout_marginStart="12dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_primary_button"

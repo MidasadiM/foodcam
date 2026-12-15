@@ -25,11 +25,45 @@
         <item name="android:includeFontPadding">false</item>
     </style>
 
+    <!--
+      中文只有三档字号，全 App 统一：
+        15sp ActionText —— 顶栏动作（返回 / 提亮 / 取消）和主按钮；
+        13sp ChipText   —— 胶囊里的字（已关闭 / 旋转 90° / 闪光灯档位）；
+        12sp EtchCN     —— 说明性小字、面板段标题。
+      以前 10/11/12/13/14/15/16 各页随便挑，同一屏里都能出现三种，看着就乱。
+    -->
     <style name="EtchCN">
         <item name="android:fontFamily">sans-serif</item>
-        <item name="android:textSize">11sp</item>
+        <item name="android:textSize">12sp</item>
         <item name="android:letterSpacing">0.06</item>
         <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+
+    <!-- 顶栏文字动作 / 页面主按钮：15sp、中等字重、亮色 -->
+    <style name="ActionText">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:letterSpacing">0.04</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+
+    <!-- 胶囊里的字：13sp、常规字重，颜色由各自状态决定 -->
+    <style name="ChipText">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:letterSpacing">0.04</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+
+    <!-- 右上角「当前滤镜名」：13sp 中等字重 + 品牌黄，比原来 EtchValue 12sp 更清楚 -->
+    <style name="PresetBadge">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:letterSpacing">0.04</item>
+        <item name="android:textColor">@color/brand</item>
         <item name="android:includeFontPadding">false</item>
     </style>
 

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    全 App 只有四档高度、三档字号。以前每页各写各的（30/32/34/36/40/42/44/46/48 混着来，
+    10~16sp 混着来），看着就乱。要加新控件先从这里挑，不要就地写死。
+
+    高度：
+      pill_h   36dp  次要胶囊（已关闭、旋转 90°、闪光灯这类小开关）
+      tap_h    44dp  顶栏文字动作的触摸高度（返回 / 提亮 / 取消），也是列表行
+      button_h 48dp  页面主按钮（保存 / 编辑 / 开始使用）
+    圆角统一走 drawable，不在这里。
+-->
+<resources>
+    <dimen name="pill_h">36dp</dimen>
+    <dimen name="tap_h">44dp</dimen>
+    <dimen name="button_h">48dp</dimen>
+
+    <!-- 图标尺寸：顶栏入口与按钮内图标 -->
+    <dimen name="icon_sm">18dp</dimen>
+    <dimen name="icon_md">20dp</dimen>
+</resources>

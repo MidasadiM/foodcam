@@ -31,11 +31,29 @@ import androidx.activity.OnBackPressedCallback
  */
 object Transitions {
 
+    /**
+     * 复盘页 / 调色页这种「内容页」进出用窗口动画：往上推 4% + 淡入 200ms，退出 160ms。
+     *
+     * 之前这条路上是「从快门长出一整块黑圆、420ms 铺满再换页」，中途还要等解码，
+     * 用户反馈就是「过渡动画好糟糕」——动作太长、看不出在干什么。快门那颗圆留给我们
+     * 主界面 → 拍摄页那一次就够了，成片这条链改成正经的页面转场，眼睛能立刻认出"换页了"。
+     */
+    fun enter(activity: Activity) {
+        @Suppress("DEPRECATION")
+        activity.overridePendingTransition(R.anim.fc_in, R.anim.fc_hold)
+    }
+
+    /** 退出：往下退一点 + 淡出，对侧不动。 */
+    fun exit(activity: Activity) {
+        @Suppress("DEPRECATION")
+        activity.overridePendingTransition(R.anim.fc_hold, R.anim.fc_out)
+    }
+
     /** 展开时长。太快（300 以下）会像闪一下，太快是这一版之前被吐槽最多的点。 */
-    private const val EXPAND_MS = 420L
+    private const val EXPAND_MS = 260L
 
     /** 收起比展开快一点：走开总比打开更干脆，但也不能快到看不清"缩回去"这个动作。 */
-    private const val COLLAPSE_MS = 320L
+    private const val COLLAPSE_MS = 200L
 
     /** 跟手缩放幅度：只退 6%，再多就像把整页缩小，不像在退。 */
     private const val GESTURE_SCALE = 0.06f
@@ -198,6 +216,7 @@ object Transitions {
 
                 override fun handleOnBackPressed() {
                     if (collapseColor == null) {
+                        exit(activity)
                         activity.finish()
                         return
                     }

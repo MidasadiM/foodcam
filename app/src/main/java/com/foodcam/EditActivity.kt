@@ -179,8 +179,9 @@ class EditActivity : AppCompatActivity() {
         binding.save.setOnClickListener { save() }
         Press.attach(binding.back, binding.cancel, binding.save)
 
-        // 返回手势跟手，松手缩回快门（见 Transitions.installBackGesture）
-        Transitions.installBackGesture(this, ContextCompat.getColor(this, R.color.surface))
+        // 返回手势跟手，松手往下退一点淡出（见 Transitions.installBackGesture / exit）
+        Transitions.enter(this)
+        Transitions.installBackGesture(this)
 
         binding.strengthSeek.progress = (strength * 100).toInt()
         binding.strengthValue.text = getString(R.string.edit_strength_value, (strength * 100).toInt())
@@ -691,10 +692,12 @@ class EditActivity : AppCompatActivity() {
      * 保存成功、取消、左上角返回都走这里——三条路都是"回拍摄页"，
      * 动作一致才不会觉得返回有时有动画有时没有。
      */
+    /** 往下退一点淡出再关页（见 Transitions.exit）。 */
     private fun closeWithTransition() {
         if (closing || isFinishing) return
         closing = true
-        Transitions.collapse(this, ContextCompat.getColor(this, R.color.surface)) { finish() }
+        Transitions.exit(this)
+        finish()
     }
 
     /** 图解码完淡入：遮罩盖过来的那一下是黑的，图直接蹦出来会闪。 */

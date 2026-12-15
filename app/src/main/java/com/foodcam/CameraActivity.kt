@@ -13,6 +13,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CaptureRequest
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -37,6 +38,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
@@ -138,8 +140,21 @@ class CameraActivity : AppCompatActivity() {
     /** 厂商通过 CameraX Extensions 提供的扩展管理器；机器没开放 HDR 时它照样在，只是问出来不可用。 */
     private var extensionsManager: ExtensionsManager? = null
 
-    /** 这台机器的后摄有没有开放 HDR 扩展。没有就把 HDR 胶囊藏起来，不给一个点了没用的按钮。 */
+
+    /** 厂商扩展（CameraX Extensions）有没有 HDR。很多机器这块是 false。 */
+    private var extensionHdrAvailable = false
+
+    /** Camera2 老接口 `SCENE_MODE_HDR` 有没有。扩展没开放时靠它兜底。 */
+    private var hdrSceneAvailable = false
+
+    /** 两条路任意一条可用即可点亮 HDR。 */
     private var hdrAvailable = false
+
+    /**
+     * HDR 走的是哪条路：true = 厂商扩展 selector，false = Camera2 场景模式用例。
+     * 扩展优先（厂商调得更准），扩展没有才用场景模式。
+     */
+    private var hdrViaExtension = false
 
     /** HDR 开关。开着时用扩展版 selector 绑定后摄，所以这一档不能用物理镜头切换。 */
     private var hdrEnabled: Boolean = false
@@ -820,14 +835,10 @@ class CameraActivity : AppCompatActivity() {
             list.addView(row, LinearLayout.LayoutParams(dp(184), dp(44)))
         }
 
-        val popup = orientedMenuPopup(
-            android.widget.ScrollView(this).apply {
-                isVerticalScrollBarEnabled = false
-                addView(list)
-            },
-            dp(PANEL_W_DP),
-            menuMaxHeight()
-        )
+        // 不再套 ScrollView：八档一共 352dp，横屏竖屏都放得下；
+        // 套了以后 ScrollView 会把 AT_MOST 的高度全吃掉，横屏就成了「一大块空黑 + 四行字挤在角上」。
+        // 尺寸交给 orientedMenuPopup 按内容量，卡片才贴着八档收紧。
+        val popup = orientedMenuPopup(list, dp(PANEL_W_DP))
         popup.setOnDismissListener {
             menuPopup = null
             menuOpen = false
@@ -838,8 +849,25 @@ class CameraActivity : AppCompatActivity() {
         menuOpen = true
         collapseOnBack.isEnabled = true
         binding.filterEntry.isSelected = true
-        // 贴着自己那颗胶囊往下长，左边缘对齐
-        popup.showAsDropDown(binding.filterEntry, 0, dp(6))
+        // 贴着自己那颗胶囊往下长、水平居中，并夹在屏幕里（横屏时旋转后的盒子宽高互换过）
+        showMenuBelow(binding.filterEntry, popup)
+    }
+
+    /**
+     * 把菜单挂在某个胶囊下面。
+     *
+     * 不用 showAsDropDown：它只会往右下铺，横屏时旋转后的盒子宽高互换过，很容易顶出屏幕边被切。
+     * 这里自己按锚点位置算，再夹进窗口安全区。
+     */
+    private fun showMenuBelow(anchor: View, popup: PopupWindow) {
+        val loc = IntArray(2)
+        anchor.getLocationOnScreen(loc)
+        val dm = resources.displayMetrics
+        val margin = dp(12)
+        val maxX = (dm.widthPixels - popup.width - margin).coerceAtLeast(margin)
+        val x = (loc[0] + (anchor.width - popup.width) / 2).coerceIn(margin, maxX)
+        val y = loc[1] + anchor.height + dp(6)
+        popup.showAtLocation(binding.root, Gravity.TOP or Gravity.START, x, y)
     }
 
     // ---------- 设置菜单（画幅 / 定时 / HDR）----------
@@ -911,10 +939,8 @@ class CameraActivity : AppCompatActivity() {
         menuOpen = true
         collapseOnBack.isEnabled = true
 
-        // 挂在入口胶囊下面，居中对齐。横屏时菜单元是转过来的、宽高互换过，
-        // 所以 dx 用 popup.width（旋转后的宽度）来算，视觉上仍然对准那颗胶囊。
-        val dx = (binding.aspectEntry.width - popup.width) / 2
-        popup.showAsDropDown(binding.aspectEntry, dx, dp(6))
+        // 挂在入口胶囊下面、居中对齐（showMenuBelow 负责夹进屏幕）
+        showMenuBelow(binding.aspectEntry, popup)
     }
 
     /** 造一枚圆盘按钮：外壳、圆盘、图标、替代图标的字、底下的说明小字，全部先建好，状态由 render 刷。 */
@@ -1057,19 +1083,41 @@ class CameraActivity : AppCompatActivity() {
         renderCaptureMenu()
     }
 
-    /** HDR：开 ↔ 关。绑不上扩展就保持原状并报一声，不假装成功了。 */
+    /**
+     * HDR：开 ↔ 关。
+     *
+     * 有厂商扩展就走扩展（厂商多帧合成调得最好），没有就退到 Camera2 场景模式；
+     * 两条都绑不上才保持原状并报一声，不假装成功了。
+     */
     private fun cycleHdr() {
         if (!hdrAvailable) {
             toast(getString(R.string.camera_hdr_unavailable))
             return
         }
         val next = !hdrEnabled
-        if (!bindForHdr(next)) {
+        var viaExtension = false
+        val ok = if (extensionHdrAvailable) {
+            viaExtension = true
+            bindForHdr(next)
+        } else {
+            bindSceneHdr(next)
+        }
+        if (!ok) {
+            // 扩展失败而场景模式可用：再试一条，别直接报错
+            if (viaExtension && hdrSceneAvailable && bindSceneHdr(next)) {
+                hdrEnabled = next
+                prefs.hdrEnabled = next
+                hdrViaExtension = false
+                updateEntryState()
+                renderCaptureMenu()
+                return
+            }
             toast(getString(R.string.camera_hdr_failed))
             return
         }
         hdrEnabled = next
         prefs.hdrEnabled = next
+        hdrViaExtension = next && viaExtension
         updateEntryState()
         renderCaptureMenu()
     }
@@ -1708,28 +1756,37 @@ class CameraActivity : AppCompatActivity() {
     // ---------- HDR ----------
 
     /**
-     * 问一次厂商扩展能力。
+     * 问一次 HDR 能力，两条路都问。
      *
-     * HDR 走的是 CameraX Extensions（底层是各厂商的 camera-extensions HAL），
-     * 有没有、成不成全看机器。问不出来就当没有——按钮藏掉，比给一个点了报错的按钮强。
+     * 1. CameraX Extensions（厂商 camera-extensions HAL）：有就能用厂商那套多帧合成；
+     * 2. Camera2 的老接口 `CONTROL_SCENE_MODE = SCENE_MODE_HDR`：很多机器没做扩展 HAL，
+     *    但 Camera2 的 scene mode 是有的——之前只问第一条，所以「这台机器没开放 HDR」，
+     *    实际上第二条常常可用。
+     *
+     * 两条都没有才真的算不支持，那时菜单里那枚压暗、点了给提示。
      */
     private fun initExtensions() {
+        // Camera2 那条不用等异步，先问掉：扩展还没回来时菜单就已经能正确显示能不能用
+        hdrSceneAvailable = detectSceneHdr()
+        hdrAvailable = hdrSceneAvailable
+
         val providerFuture = ProcessCameraProvider.getInstance(this)
         // 用匿名函数而不是 lambda：两层 addListener 同名标签会让 return@addListener 归属不清
         providerFuture.addListener(fun() {
             val provider = runCatching { providerFuture.get() }.getOrNull() ?: return
             val managerFuture = ExtensionsManager.getInstanceAsync(this, provider)
             managerFuture.addListener(fun() {
-                val manager = runCatching { managerFuture.get() }.getOrNull() ?: return
-                val available = runCatching {
+                val manager = runCatching { managerFuture.get() }.getOrNull()
+                val extensionHdr = manager != null && runCatching {
                     manager.isExtensionAvailable(
                         CameraSelector.DEFAULT_BACK_CAMERA,
                         ExtensionMode.HDR
                     )
                 }.getOrDefault(false)
+                extensionHdrAvailable = extensionHdr
                 extensionsManager = manager
-                hdrAvailable = available
-                if (!available && hdrEnabled) {
+                hdrAvailable = extensionHdr || hdrSceneAvailable
+                if (!hdrAvailable && hdrEnabled) {
                     // 上次在这台机器上开过、这次不支持了（换了设备/系统降级）：强制关掉
                     hdrEnabled = false
                     prefs.hdrEnabled = false
@@ -1737,15 +1794,123 @@ class CameraActivity : AppCompatActivity() {
                 updateEntryState()
                 // 能力问回来的这一刻菜单可能正开着，把 HDR 那枚从一开始的「压暗」刷成可用
                 renderCaptureMenu()
-                // 上次开着 HDR：启动时还没问到能力，先用普通后摄绑的，这里补一次扩展绑定
-                if (available && hdrEnabled && camera != null) bindForHdr(true)
+                // 上次开着 HDR：启动时还没问到能力，先用普通后摄绑的，这里补一次
+                if (hdrEnabled && camera != null) {
+                    if (extensionHdr && bindForHdr(true)) {
+                        hdrViaExtension = true
+                    } else if (hdrSceneAvailable && bindSceneHdr(true)) {
+                        hdrViaExtension = false
+                    } else {
+                        hdrEnabled = false
+                        prefs.hdrEnabled = false
+                        updateEntryState()
+                        renderCaptureMenu()
+                    }
+                }
             }, ContextCompat.getMainExecutor(this))
         }, ContextCompat.getMainExecutor(this))
     }
 
-    /** HDR 打开时绑定的 selector；没开或者管理器还没回来就返回 null（走普通后摄）。 */
-    private fun hdrSelector(): CameraSelector? {
-        if (!hdrEnabled) return null
+    /**
+     * 这台机器后摄支不支持 Camera2 的 HDR 场景模式。
+     *
+     * 读 `CONTROL_AVAILABLE_SCENE_MODES` 里有没有 SCENE_MODE_HDR；厂商把 Camera2 接口做歪时
+     * 这里可能抛异常，那就当没有——跟着走扩展那条路。
+     */
+    private fun detectSceneHdr(): Boolean = runCatching {
+        val manager = getSystemService(android.hardware.camera2.CameraManager::class.java)
+            ?: return@runCatching false
+        manager.cameraIdList.any { id ->
+            val ch = manager.getCameraCharacteristics(id)
+            ch.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK &&
+                (ch.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES) ?: IntArray(0))
+                    .contains(android.hardware.camera2.CameraMetadata.CONTROL_SCENE_MODE_HDR)
+        }
+    }.getOrDefault(false)
+
+    /**
+     * 用 Camera2 的 HDR 场景模式重绑一次后摄。
+     *
+     * 场景模式是构建用例时写进 capture request 的（Camera2Interop），改不了现成的用例，
+     * 所以这里新建一对 Preview/ImageCapture 再绑；失败就把原来那对绑回去并返回 false。
+     * 点亮这档以后，换焦段走 rebindTo，它复用的就是带这个 option 的用例，不会被冲掉。
+     */
+    @SuppressLint("UnsafeOptInUsageError")
+    private fun bindSceneHdr(on: Boolean): Boolean {
+        val provider = cameraProvider ?: return false
+        val previousPreview = previewUseCase
+        val previousCapture = captureUseCase
+
+        val previewBuilder = Preview.Builder()
+        val captureBuilder = ImageCapture.Builder()
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+        if (on) {
+            // 场景模式要求 CONTROL_MODE 切到 USE_SCENE_MODE，只设 SCENE_MODE 是不生效的
+            Camera2Interop.Extender(previewBuilder)
+                .setCaptureRequestOption(
+                    CaptureRequest.CONTROL_MODE,
+                    android.hardware.camera2.CameraMetadata.CONTROL_MODE_USE_SCENE_MODE
+                )
+            Camera2Interop.Extender(previewBuilder)
+                .setCaptureRequestOption(
+                    CaptureRequest.CONTROL_SCENE_MODE,
+                    android.hardware.camera2.CameraMetadata.CONTROL_SCENE_MODE_HDR
+                )
+            Camera2Interop.Extender(captureBuilder)
+                .setCaptureRequestOption(
+                    CaptureRequest.CONTROL_MODE,
+                    android.hardware.camera2.CameraMetadata.CONTROL_MODE_USE_SCENE_MODE
+                )
+            Camera2Interop.Extender(captureBuilder)
+                .setCaptureRequestOption(
+                    CaptureRequest.CONTROL_SCENE_MODE,
+                    android.hardware.camera2.CameraMetadata.CONTROL_SCENE_MODE_HDR
+                )
+        }
+        val preview = previewBuilder.build().also {
+            it.setSurfaceProvider(binding.cameraPreview.surfaceProvider)
+        }
+        val capture = captureBuilder.build()
+
+        return try {
+            provider.unbindAll()
+            camera = provider.bindToLifecycle(
+                this,
+                CameraSelector.DEFAULT_BACK_CAMERA,
+                preview,
+                capture
+            )
+            previewUseCase = preview
+            captureUseCase = capture
+            imageCapture = capture
+            capture.targetRotation = lastRotation
+            currentLensEquiv = baseEquiv
+            applyFlashMode()
+            bindExposure()
+            buildZoomChips()
+            true
+        } catch (t: Throwable) {
+            // 场景模式不被接受：把原来那对绑回去，别把取景器留在黑的
+            runCatching {
+                provider.unbindAll()
+                if (previousPreview != null && previousCapture != null) {
+                    camera = provider.bindToLifecycle(
+                        this,
+                        CameraSelector.DEFAULT_BACK_CAMERA,
+                        previousPreview,
+                        previousCapture
+                    )
+                    imageCapture = previousCapture
+                    applyFlashMode()
+                    bindExposure()
+                }
+            }
+            false
+        }
+    }
+
+    /** 厂商扩展版的 HDR selector；扩展不可用或管理器还没回来就返回 null。 */
+    private fun extensionHdrSelector(): CameraSelector? {
         val manager = extensionsManager ?: return null
         return runCatching {
             manager.getExtensionEnabledCameraSelector(
@@ -1756,8 +1921,9 @@ class CameraActivity : AppCompatActivity() {
     }
 
     /**
-     * 按 HDR 状态重绑一次后摄。绑不上就重绑回普通模式并返回 false。
+     * 按厂商扩展重绑一次后摄。绑不上就重绑回普通模式并返回 false。
      *
+     * 注意这里不能看 hdrEnabled：cycleHdr 是「先绑成功、再写状态」，写了状态就永远绑不上扩展。
      * HDR 是扩展管线，和「换物理镜头」互斥（扩展 selector 只认一颗），所以开 HDR 时
      * 焦段只做数字变焦，见 rebindTo。
      */
@@ -1765,7 +1931,8 @@ class CameraActivity : AppCompatActivity() {
         val provider = cameraProvider ?: return false
         val preview = previewUseCase ?: return false
         val capture = captureUseCase ?: return false
-        val selector = if (on) hdrSelector() else null
+        val selector = if (on) extensionHdrSelector() else null
+        if (on && selector == null) return false
 
         fun bind(sel: CameraSelector) {
             provider.unbindAll()
@@ -1955,7 +2122,7 @@ class CameraActivity : AppCompatActivity() {
 
                 provider.unbindAll()
                 camera = provider.bindToLifecycle(
-                    this, hdrSelector() ?: CameraSelector.DEFAULT_BACK_CAMERA, preview, capture
+                    this, extensionHdrSelector() ?: CameraSelector.DEFAULT_BACK_CAMERA, preview, capture
                 )
                 imageCapture = capture
                 // 绑定前就把姿态对齐：orientationListener 的第一次回调在 enable() 之后几十毫秒
@@ -2150,20 +2317,14 @@ class CameraActivity : AppCompatActivity() {
                     binding.shutter.isEnabled = true
                     // 不进 finish()：拍摄页留在后面，复盘页关掉就直接回到这里继续拍，
                     // 不用重新点相机、相机也不用重新冷启动（以前是 cancel 直接掉回首页）
-                    // 复盘页要解码这张图，头一两百毫秒是空的；让黑遮罩从快门里长出来盖住，
-                    // 图解码完再淡入（见 ReviewActivity.loadPreview），中间不会闪一下白。
+                    // 复盘页要解码这张图，头一两百毫秒是空的：它自己往上推 + 淡入（见 Transitions.enter），
+// 进来就是黑底 + 转圈，不会闪白，也不需要再从快门里长一块黑圆（那个动作 420ms，太拖）。
                     // 进的是复盘页而不是调色页：一拍完就逼人调色太重，多数人只要「看一眼、存了、继续拍」。
                     val next = Intent(this@CameraActivity, ReviewActivity::class.java)
                         .putExtra(ReviewActivity.EXTRA_PATH, file.absolutePath)
                         .putExtra(ReviewActivity.EXTRA_PRESET, preset.id)
                         .putExtra(ReviewActivity.EXTRA_ASPECT, aspect.id)
-                    Transitions.expand(
-                        this@CameraActivity,
-                        binding.shutter,
-                        ContextCompat.getColor(this@CameraActivity, R.color.surface)
-                    ) {
-                        startActivity(next)
-                    }
+                    startActivity(next)
                 }
 
                 override fun onError(exception: ImageCaptureException) {
