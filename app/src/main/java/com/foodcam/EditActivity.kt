@@ -3,6 +3,7 @@ package com.foodcam
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.graphics.Rect
 import android.content.Intent
 import android.content.res.Configuration
 import android.media.ExifInterface
@@ -23,6 +24,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.foodcam.databinding.ActivityEditBinding
 import com.foodcam.ui.PresetAdapter
 import java.util.concurrent.Executors
@@ -168,6 +170,17 @@ class EditActivity : AppCompatActivity() {
         replaceUri = intent.getStringExtra(EXTRA_REPLACE_URI)?.let { Uri.parse(it) }
 
         binding.presetList.layoutManager = GridLayoutManager(this, 4)
+        // 列间距 8dp，首列左边与末列右边贴齐面板 16dp 内容线（色卡不再比下面文字多缩进 5dp）
+        val colGap = (8 * resources.displayMetrics.density).toInt()
+        binding.presetList.addItemDecoration(object : RecyclerView.ItemDecoration() {
+            override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
+                val pos = parent.getChildAdapterPosition(view)
+                if (pos == RecyclerView.NO_POSITION) return
+                val col = pos % 4
+                outRect.left = if (col == 0) 0 else colGap / 2
+                outRect.right = if (col == 3) 0 else colGap / 2
+            }
+        })
         binding.presetList.adapter = presetAdapter
         presetAdapter.submit(FoodPreset.ALL, preset.id)
         updateTip()
@@ -213,6 +226,11 @@ class EditActivity : AppCompatActivity() {
             Haptics.tick(binding.cropButton)
             showCropMenu()
         }
+        // 「裁剪 原始比例 ⌄」整段都可点，和右侧胶囊一样明确
+        binding.cropValue.setOnClickListener {
+            Haptics.tick(binding.cropButton)
+            showCropMenu()
+        }
         binding.rotateButton.setOnClickListener {
             Haptics.click(binding.rotateButton)
             pushHistory()
@@ -220,7 +238,7 @@ class EditActivity : AppCompatActivity() {
             vm.rotateSteps = rotateSteps
             reloadPreview()
         }
-        Press.attach(binding.cropButton, binding.rotateButton)
+        Press.attach(binding.cropButton, binding.cropValue, binding.rotateButton)
         updateCropUi()
 
         binding.strengthSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {

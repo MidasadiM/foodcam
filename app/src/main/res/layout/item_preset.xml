@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 一格胶片：色卡 + 刻字名。选中是黄框，不填色 -->
+<!-- 一格胶片：色卡 + 刻字名。选中是黄框，不填色。
+     左右外边距由 EditActivity 的 ItemDecoration 统一给（列间距 8dp，首尾贴齐 16dp 内容线）。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:layout_marginStart="5dp"
-    android:layout_marginEnd="5dp"
     android:paddingTop="4dp"
     android:paddingBottom="4dp">
 
@@ -32,9 +31,9 @@
 
     <TextView
         android:id="@+id/name"
-        style="@style/EtchCN"
+        style="@style/RowLabel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="7dp"
+        android:layout_marginTop="8dp"
         android:gravity="center" />
 </LinearLayout>

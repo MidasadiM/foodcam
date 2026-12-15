@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 竖屏 44dp 行内的胶囊：背景上下各缩 6dp，视觉 32dp 高，触摸区仍是整行 44dp -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:top="6dp" android:bottom="6dp" android:drawable="@drawable/edit_pill" />
+</layer-list>
