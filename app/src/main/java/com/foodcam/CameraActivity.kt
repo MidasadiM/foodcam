@@ -1396,17 +1396,19 @@ class CameraActivity : AppCompatActivity() {
             }
         }
 
-        // 前后摄切换：右下角、角度读数正上方（和左上角闪光灯镜像对称），
-        // 和闪光灯一样钉死在屏幕固定位置，横屏只整体旋转、圆心不动
+        // 前后摄切换：右下角（快门右侧、底部控件区里，和快门同一条水平中线）。
+        // 和闪光灯/角度读数一样是固定屏幕坐标，横屏只整体旋转 90°、圆心不动，
+        // 所以手机横过来时它在屏幕物理位置上还是同一个点。
         run {
-            val size = binding.levelBadge.height.takeIf { it > 0 } ?: dp(28)
-            val pad = ((size - dp(18)) / 2).coerceAtLeast(0)
+            val size = dp(48)
+            val pad = ((size - dp(22)) / 2).coerceAtLeast(0)
             if (binding.switchButton.paddingLeft != pad) {
                 binding.switchButton.setPadding(pad, pad, pad, pad)
             }
             val lp = binding.switchButton.layoutParams as FrameLayout.LayoutParams
-            val wantRight = dp(12)
-            val wantBottom = dp(PHOTO_BOTTOM_DP) + dp(12) + size + dp(8)
+            val wantRight = dp(24)
+            // 快门 78dp、底边距 36dp：圆心在离底 36+39=75dp，按钮按同一圆心摆
+            val wantBottom = bars.bottom + dp(36) + (dp(78) - size) / 2
             if (lp.gravity != (Gravity.BOTTOM or Gravity.END) ||
                 lp.width != size || lp.height != size ||
                 lp.leftMargin != 0 || lp.rightMargin != wantRight || lp.bottomMargin != wantBottom

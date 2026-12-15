@@ -176,17 +176,17 @@
         android:padding="8dp"
         android:src="@drawable/ic_flash" />
 
-    <!-- 前后摄切换：右下角（角度读数正上方），位置由 layoutPreviewBox 钉死，横屏只整体旋转 -->
+    <!-- 前后摄切换：右下角快门右侧，位置由 layoutPreviewBox 钉死，横屏只整体旋转 -->
     <ImageView
         android:id="@+id/switchButton"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:layout_gravity="bottom|end"
         android:background="@drawable/bg_round_chip"
         android:clickable="true"
         android:contentDescription="@string/camera_switch"
         android:focusable="true"
-        android:padding="8dp"
+        android:padding="13dp"
         android:src="@drawable/ic_camera_switch" />
 
     <!-- 点按对焦，落点闪一下 -->
