@@ -357,6 +357,26 @@ class CameraActivity : AppCompatActivity() {
      * 只有取景画面跟着手机转，界面一个像素都不挪——系统相机就是这么做的。
      * 四个角落控件按手机朝向把"字"转 90°，见 setUiRotation。
      */
+    /**
+     * 顶栏上沿留多高（dp），不含系统栏。
+     *
+     * 竖屏 6：三颗胶囊本来就是 36dp 高，探不出去。
+     * 横屏 20：窗口锁着竖屏，胶囊是整颗转 90° 的，长度变成它竖屏时的宽度
+     *   （「提亮」两个字约 54dp），比 36dp 的行高上下各探出 9dp。vc42 的横屏截图量过：
+     *   胶囊顶边落在 40dp（状态栏下沿那条线）上被削掉约 3dp，用户看到的就是「胶囊左边被截」。
+     *   6dp 只够 36dp 的行高，所以横屏单独给到 20dp，让探出的那 9dp 也落在里面。
+     */
+    private fun topGapDp(): Int = if (glyphRotation == 0f) 6 else 20
+
+    private fun applyTopBarPadding() {
+        binding.topBar.setPadding(
+            dp(16) + bars.left,
+            bars.top + dp(topGapDp()),
+            dp(16) + bars.right,
+            dp(14)
+        )
+    }
+
     private fun applyLayout() {
         // 字躺下以后会比这一行高，默认 clipChildren 会把探出去的部分切掉
         binding.topBar.clipChildren = false
@@ -368,12 +388,8 @@ class CameraActivity : AppCompatActivity() {
         // （顶栏旧高度）。所以真正要给的不是"别裁"，而是"给够地方"：
         // 胶囊转 90° 后长度是它竖屏时的宽度（提亮 2 字 ≈ 54dp），比 36dp 行高高 18dp，
         // 上下各探出 9dp，顶栏底边必须落到 46+36+9 以下。留到 14dp，底边 96dp 收住。
-        binding.topBar.setPadding(
-            dp(16) + bars.left,
-            bars.top + dp(6),
-            dp(16) + bars.right,
-            dp(14)
-        )
+        // 上沿的那 9dp 在横屏会撞到状态栏下沿那条线（见 topGapDp）
+        applyTopBarPadding()
 
         val hintLp = binding.hint.layoutParams as FrameLayout.LayoutParams
         val expLp = binding.exposureRow.layoutParams as FrameLayout.LayoutParams
@@ -464,6 +480,8 @@ class CameraActivity : AppCompatActivity() {
         // 那排时间/电量会侧躺在用户左手边，顶栏还得为它让出 bars.top（约 40dp）。
         // 藏掉以后 insets 归零，下面这套布局自己就会贴边重算（见 setupInsets）。
         setSystemBarsHidden(landscape)
+        // 横屏的胶囊是整颗转 90° 的，上沿要多留一点才不会被那条线削平
+        applyTopBarPadding()
         // 转屏时比例菜单的位置就废了，先收掉，让用户自己再点
         aspectMenu?.dismiss()
 
