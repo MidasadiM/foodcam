@@ -26,6 +26,7 @@ import android.view.ScaleGestureDetector
 import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -273,6 +274,15 @@ class CameraActivity : AppCompatActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
+        // 挖孔：默认策略下窗口一律不许压到挖孔上，系统会把窗口整体往里让一条
+        // （竖屏让在状态栏里看不出来，手机横过来那条正好落在屏幕一边，就是实机截图里
+        //  顶上那条 120px 纯黑——「系统栏还是黑的」其实就是这段）。
+        // 拍摄页要的是整块画面，让到挖孔下面无所谓，改成 shortEdges 就不会再被让开。
+        // 控件位置仍然按 bars（含 displayCutout）摆，所以按钮不会压到孔上。
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         binding = ActivityCameraBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
