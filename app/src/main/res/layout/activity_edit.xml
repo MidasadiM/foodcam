@@ -195,8 +195,11 @@
             <TextView
                 android:id="@+id/sharpenToggle"
                 style="@style/ChipText"
-                android:layout_width="92dp"
-                android:layout_height="@dimen/pill_h"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:minWidth="72dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
                 android:background="@drawable/bg_toggle_pill"
                 android:gravity="center" />
         </LinearLayout>
@@ -233,10 +236,13 @@
             <TextView
                 android:id="@+id/rotateButton"
                 style="@style/ChipText"
-                android:layout_width="92dp"
-                android:layout_height="@dimen/pill_h"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
                 android:background="@drawable/chip_bg"
-                android:gravity="center" />
+                android:gravity="center"
+                android:text="@string/edit_rotate" />
         </LinearLayout>
 
         <!-- 按钮 -->
@@ -251,7 +257,7 @@
                 android:id="@+id/cancel"
                 style="@style/ActionText"
                 android:layout_width="0dp"
-                android:layout_height="@dimen/tap_h"
+                android:layout_height="40dp"
                 android:layout_weight="1"
                 android:gravity="start|center_vertical"
                 android:text="@string/edit_cancel"
@@ -260,8 +266,11 @@
             <TextView
                 android:id="@+id/save"
                 style="@style/ActionText"
-                android:layout_width="104dp"
-                android:layout_height="@dimen/button_h"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:minWidth="88dp"
+                android:paddingStart="24dp"
+                android:paddingEnd="24dp"
                 android:background="@drawable/bg_primary_button"
                 android:gravity="center"
                 android:text="@string/edit_save"
