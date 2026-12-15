@@ -1554,11 +1554,32 @@ class CameraActivity : AppCompatActivity() {
      */
     private val levelListener = object : SensorEventListener {
         private val matrix = FloatArray(9)
+        private val upright = FloatArray(9)
         private val orientation = FloatArray(3)
 
         override fun onSensorChanged(event: SensorEvent) {
             SensorManager.getRotationMatrixFromVector(matrix, event.values)
-            SensorManager.getOrientation(matrix, orientation)
+
+            // 传感器的坐标系是"手机自己的"：X 永远指向机身右侧、Y 指向机身顶部，
+            // 不管人怎么拿。竖着拿时"往下压"正好是绕 X 转，pitch 就是俯角；
+            // 横过来以后"往下压"变成绕 Y 转，pitch 几乎不动——读数就废了
+            // （实机就是：横屏怎么压都还是竖屏那个角）。
+            // 所以先按当前握持方向把坐标系转正，再取 pitch，这样两个朝向读的是同一个角。
+            val ok = when (lastRotation) {
+                Surface.ROTATION_90 -> SensorManager.remapCoordinateSystem(
+                    matrix, SensorManager.AXIS_Y, SensorManager.AXIS_MINUS_X, upright
+                )
+                Surface.ROTATION_180 -> SensorManager.remapCoordinateSystem(
+                    matrix, SensorManager.AXIS_MINUS_X, SensorManager.AXIS_MINUS_Y, upright
+                )
+                Surface.ROTATION_270 -> SensorManager.remapCoordinateSystem(
+                    matrix, SensorManager.AXIS_MINUS_Y, SensorManager.AXIS_X, upright
+                )
+                else -> SensorManager.remapCoordinateSystem(
+                    matrix, SensorManager.AXIS_X, SensorManager.AXIS_Y, upright
+                )
+            }
+            SensorManager.getOrientation(if (ok) upright else matrix, orientation)
 
             // 传感器给的是俯角：立起来 0°，镜头朝下 90°。
             // 界面上换成更顺的读数：手机放平是 0°，立起来才是 90°，所以取补角。
