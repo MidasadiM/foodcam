@@ -84,14 +84,31 @@ class ColorPipelineTest {
 
     @Test
     fun highlightCurveOnlyDarkens() {
+        // 这条只管「高光曲线」：braise 里带 shadows = 0.12，阴影提亮本来就会在暗部
+        // 给出正数，拿它断言「全程不许提亮」是自相矛盾的（0.1.27 接入 shadows 后
+        // 这条一直是红的）。把阴影摘掉，单看高光半条曲线。
+        val highlightsOnly = braise.copy(shadows = 0f)
         var previous = 0f
         for (i in 0..100) {
             val level = i / 100f
-            val tone = ColorPipeline.toneAt(level, braise)
+            val tone = ColorPipeline.toneAt(level, highlightsOnly)
             assertTrue("亮度 $level 处出现了提亮：$tone", tone <= 1e-6f)
             assertTrue("亮度 $level 处曲线回头了：$tone > $previous", tone <= previous + 1e-6f)
             previous = tone
         }
+    }
+
+    /**
+     * 纯黑处不许有提亮量，否则整片黑底发灰。
+     *
+     * 0.1.27 起 shadows 从拐点一路算到亮度 0，实测 0 处被抬了 2.7%
+     * （`亮度 0.0 处出现了提亮：0.027122509`），就是这条在挡。
+     */
+    @Test
+    fun shadowLiftVanishesAtPureBlack() {
+        assertEquals(0f, ColorPipeline.toneAt(0f, braise), 1e-6f)
+        // 正常的暗部（不是纯黑）还得照提，不然阴影这档等于没做
+        assertTrue(ColorPipeline.toneAt(0.2f, braise) > 0.01f)
     }
 
     /** 这条最要紧：压高光不能把亮的压得比暗的更暗。 */
@@ -144,7 +161,9 @@ class ColorPipelineTest {
     fun neutralMaskProtectsLowChromaOnly() {
         assertEquals(1f, ColorPipeline.neutralMask(0f), 1e-6f)
         assertEquals(0f, ColorPipeline.neutralMask(0.08f), 1e-6f)
-        assertTrue(ColorPipeline.neutralMask(0.04f) in 0.45f..0.55f)
+        // 保护带是 0.02（全保护）到 0.08（不保护），中点 0.05 才对半分；
+        // 0.04 是保护带还窄到 0.06 时的中点，0.1.28 放宽上限后这里就偏了
+        assertTrue(ColorPipeline.neutralMask(0.05f) in 0.45f..0.55f)
     }
 
     /** 强度拉满时纯白不该被压成灰——上一版 0.18 的暗角加 0.55 的 knee 就踩过这个。 */

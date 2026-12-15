@@ -61,6 +61,17 @@ object ColorPipeline {
     private const val SHADOW_KNEE = 0.42f
     private const val SHADOW_WIDTH = 0.30f
 
+    /**
+     * 纯黑不许被阴影提亮。
+     *
+     * 0.1.27 接入 shadows 时是从拐点一路算到亮度 0 的，纯黑处也被抬了 2.7%，
+     * 结果整片黑底发灰、暗部没黑位（ColorPipelineTest.highlightCurveOnlyDarkens
+     * 就是在这一条上红的）。这里给一个很窄的过渡段：亮度 0 处提亮量严格为 0，
+     * 到 [SHADOW_FLOOR] 以上完全按原曲线提，中间用 smoothstep 平滑过去，
+     * 不会在暗部出现一条折线。
+     */
+    private const val SHADOW_FLOOR = 0.06f
+
     /** 中性色保护：通道差低于 0.02 全保护，高于 0.08 不保护。 */
     private const val NEUTRAL_LOW = 0.02f
     private const val NEUTRAL_HIGH = 0.08f
@@ -236,8 +247,10 @@ object ColorPipeline {
 
             float l = dot(c, float3(LUM_R, LUM_G, LUM_B));
             if (l > 0.0001) {
+                // 阴影提亮在接近纯黑处归零（对应 CPU 的 shadowFloor），不然黑底会发灰
+                float shadowFloor = smoothstep(0.0, 0.06, l);
                 float tone = uHighlights * knee(l - H_KNEE, H_WIDTH)
-                           + uShadows * knee(S_KNEE - l, S_WIDTH);
+                           + uShadows * knee(S_KNEE - l, S_WIDTH) * shadowFloor;
                 c *= (l + tone) / l;
             }
             c = clamp(c, 0.0, 1.0);
@@ -309,9 +322,19 @@ object ColorPipeline {
         width * (1f - exp(-maxOf(distance, 0f) / width))
 
     /** 给定亮度，这个滤镜要给它多少曝光（正数提亮，负数压暗）。 */
-    internal fun toneAt(level: Float, adjust: Adjust): Float =
-        adjust.highlights * knee(level - HIGHLIGHT_KNEE, HIGHLIGHT_WIDTH) +
-            adjust.shadows * knee(SHADOW_KNEE - level, SHADOW_WIDTH)
+    internal fun toneAt(level: Float, adjust: Adjust): Float {
+        val highlight = adjust.highlights * knee(level - HIGHLIGHT_KNEE, HIGHLIGHT_WIDTH)
+        if (adjust.shadows == 0f) return highlight
+        // 乘一层「靠近纯黑就归零」的遮罩，见 SHADOW_FLOOR
+        return highlight +
+            adjust.shadows * knee(SHADOW_KNEE - level, SHADOW_WIDTH) * shadowFloor(level)
+    }
+
+    /** 亮度 0 处为 0、[SHADOW_FLOOR] 以上为 1 的平滑过渡（smoothstep，和 shader 里的一致）。 */
+    private fun shadowFloor(level: Float): Float {
+        val t = (level / SHADOW_FLOOR).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
 
     /** 通道差越小越接近白/灰等中性色；0 全保护，1 不保护。 */
     internal fun neutralMask(chroma: Float): Float {

@@ -48,7 +48,9 @@ import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import com.foodcam.databinding.ActivityCameraBinding
 import com.foodcam.ui.CompositionOverlay
@@ -161,6 +163,14 @@ class CameraActivity : AppCompatActivity() {
 
     /** 姿态监听开了没有：onCreate 先开一次，onResume 再调不重复注册。 */
     private var orientationOn = false
+
+    /**
+     * 系统栏当前是不是藏着的。
+     *
+     * 藏/显会触发一轮 insets 回调（bars 从 40dp 变 0），回调里又会摆一遍布局，
+     * 所以必须记状态，否则每摆一次就再调一次 hide，来回抖动。
+     */
+    private var systemBarsHidden = false
 
     /** 展开时拦返回键，先收起再说。 */
     private val collapseOnBack = object : OnBackPressedCallback(false) {
@@ -323,7 +333,12 @@ class CameraActivity : AppCompatActivity() {
 
     private fun setupInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
-            bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            // 横屏藏掉系统栏以后 systemBars 归零，但挖孔还在屏幕边上：
+            // 取两者的并集，挖孔那一段照样让开（竖屏时 systemBars 更大，结果不变）
+            bars = Insets.max(
+                insets.getInsets(WindowInsetsCompat.Type.systemBars()),
+                insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            )
             applyLayout()
             insets
         }
@@ -423,8 +438,32 @@ class CameraActivity : AppCompatActivity() {
      * 顶栏三颗胶囊（滤镜 / 比例 / 构图）尺寸一律不随朝向变，只有整颗转。
      * 转回竖屏时全部还原。
      */
+    /**
+     * 横屏时把状态栏/导航栏藏掉，竖屏恢复。
+     *
+     * 窗口锁了竖屏，所以系统栏不会跟着手机转：横过来以后那排时间、电量是竖着的，
+     * 贴在用户左手边，顶栏还得为它让出 bars.top。相机页横过来就该是一整块画面。
+     * 用 BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE：想瞄一眼时间，从边上划一下还会临时出来。
+     */
+    private fun setSystemBarsHidden(hidden: Boolean) {
+        if (systemBarsHidden == hidden || window == null) return
+        systemBarsHidden = hidden
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (hidden) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
     private fun applyOrientation(degrees: Float) {
         val landscape = degrees != 0f
+        // 横着拿的时候整页全屏：窗口锁着竖屏，系统栏并没有跟着转，
+        // 那排时间/电量会侧躺在用户左手边，顶栏还得为它让出 bars.top（约 40dp）。
+        // 藏掉以后 insets 归零，下面这套布局自己就会贴边重算（见 setupInsets）。
+        setSystemBarsHidden(landscape)
         // 转屏时比例菜单的位置就废了，先收掉，让用户自己再点
         aspectMenu?.dismiss()
 
