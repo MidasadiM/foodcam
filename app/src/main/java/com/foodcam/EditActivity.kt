@@ -44,6 +44,13 @@ class EditActivity : AppCompatActivity() {
         private const val PREVIEW_MAX = 1200
         private const val SAVE_MAX = 2048
         private const val SHARPEN_AMOUNT = 0.18f
+
+        /** 卡片缩略图的尺寸：卡片图区约 1.5:1，八张都从这一块上出。 */
+        private const val THUMB_W = 240
+        private const val THUMB_H = 160
+
+        /** 拖强度滑杆时每帧都会喊一次，等手停再算缩略图。 */
+        private const val THUMB_DEBOUNCE = 180L
     }
 
     private lateinit var binding: ActivityEditBinding
@@ -83,6 +90,15 @@ class EditActivity : AppCompatActivity() {
 
     /** 挂到 ViewModel 上的保存收尾回调；转屏时新实例会用自己那一份把旧的顶掉。 */
     private val saveFinished: (Boolean) -> Unit = { ok -> onSaveFinished(ok) }
+
+    /** 缩略图用的样张：原图居中裁成 3:2 再缩到 THUMB_W×THUMB_H。 */
+    private var thumbBase: Bitmap? = null
+
+    /** 每算一轮 +1，回来时对不上就丢掉（用户还在拖滑杆）。 */
+    private var thumbGeneration = 0
+
+    /** 抖动窗口到了以后真要跑的那一轮。 */
+    private val thumbTick = Runnable { generateThumbs() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -135,6 +151,8 @@ class EditActivity : AppCompatActivity() {
                 vm.strength = strength
                 binding.strengthValue.text =
                     getString(R.string.edit_strength_value, progress)
+                // 卡片跟着滑杆走：显示的就是这一档在当前强度下的样子
+                requestThumbs()
                 requestRender()
             }
 
@@ -154,6 +172,7 @@ class EditActivity : AppCompatActivity() {
         val cached = vm.original
         if (cached != null) {
             original = cached
+            prepareThumbs(cached)
             val out = vm.rendered
             if (out != null) {
                 rendered = out
@@ -208,6 +227,8 @@ class EditActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        // 抖动窗口还挂着的话，别让它在页面走后往已销毁的 adapter 上发图
+        main.removeCallbacks(thumbTick)
         // 只摘自己挂上去的回调：转屏时新实例已经接了，旧实例不能把它抹掉
         if (vm.onSaveFinished === saveFinished) vm.onSaveFinished = null
         // 真正退出才丢图；转屏重建留着，不然又要重新解码
@@ -274,6 +295,73 @@ class EditActivity : AppCompatActivity() {
         dirty = true
         if (rendering) return
         renderLoop()
+    }
+
+    // ---------- 卡片缩略图 ----------
+
+    /**
+     * 八格卡片用同一张样张（就是用户正在调的这张），各套一档滤镜。
+     *
+     * 以前每档配的是一盘不同的菜：红烧肉、鸡翅、豆角……看着热闹，但八张不同图里
+     * 眼睛比的是「哪盘菜好看」，分不清差别来自滤镜还是来自食材本身。同源以后
+     * 变量只剩滤镜，一眼就能挑。强度跟着滑杆走，卡片和右边那张大图永远一致。
+     */
+    private fun prepareThumbs(source: Bitmap) {
+        thumbBase = centerCropTo(source, THUMB_W, THUMB_H)
+        requestThumbs()
+    }
+
+    /** 居中裁成目标比例再缩：卡片是 centerCrop，直接缩整图会把构图压扁。 */
+    private fun centerCropTo(source: Bitmap, width: Int, height: Int): Bitmap {
+        val targetAspect = width.toFloat() / height
+        var cropW = source.width
+        var cropH = source.height
+        if (cropW.toFloat() / cropH > targetAspect) {
+            cropW = (cropH * targetAspect).toInt()
+        } else {
+            cropH = (cropW / targetAspect).toInt()
+        }
+        cropW = cropW.coerceAtLeast(1)
+        cropH = cropH.coerceAtLeast(1)
+        val x = (source.width - cropW) / 2
+        val y = (source.height - cropH) / 2
+        val cropped = Bitmap.createBitmap(source, x, y, cropW, cropH)
+        val scaled = Bitmap.createScaledBitmap(cropped, width, height, true)
+        // createBitmap 在裁剪框正好等于整图时会把原图自己返回，别把它回收了
+        if (cropped !== scaled && cropped !== source) cropped.recycle()
+        return scaled
+    }
+
+    private fun requestThumbs() {
+        // 拖滑杆时每帧都会调一次，等手停 180ms 再算，别跟主预览抢那个单线程池
+        main.removeCallbacks(thumbTick)
+        if (thumbBase == null) return
+        main.postDelayed(thumbTick, THUMB_DEBOUNCE)
+    }
+
+    private fun generateThumbs() {
+        val base = thumbBase ?: return
+        if (io.isShutdown) return
+        val generation = ++thumbGeneration
+        val strength = this.strength
+        try {
+            io.execute {
+                val out = HashMap<String, Bitmap>(FoodPreset.ALL.size)
+                for (item in FoodPreset.ALL) {
+                    // 卡片只有 240×160，锐化那点边缘看不见，省掉
+                    out[item.id] = ColorPipeline.apply(
+                        base,
+                        ColorPipeline.blend(item.adjust, strength)
+                    )
+                }
+                main.post {
+                    if (generation != thumbGeneration) return@post
+                    presetAdapter.submitThumbs(out)
+                }
+            }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            // 页面已经在销毁，这一轮不用算了
+        }
     }
 
     private fun renderLoop() {
@@ -364,6 +452,7 @@ class EditActivity : AppCompatActivity() {
                 vm.original = bitmap
                 vm.rendered = bitmap
                 binding.preview.setImageBitmap(bitmap)
+                prepareThumbs(bitmap)
                 requestRender()
             }
         }

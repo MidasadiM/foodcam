@@ -14,8 +14,10 @@ import com.foodcam.databinding.ItemPresetBinding
 /**
  * 调色页的预设卡片。
  *
- * 缩略图优先用 preset.imageRes；没填就按 preset_<id> 去 drawable 里找；
- * 都没有就退回色块。少放一张图不会崩，只是那格显示纯色。
+ * 缩略图优先用「用户自己这张照片套上该档滤镜」的结果（见 EditActivity 的
+ * makeThumbs）：八格同源，横向比的是滤镜而不是八盘不同的菜。
+ * 还没算好、或者照片读失败时，退回 preset.imageRes / preset_<id> / 色块，
+ * 少一张图不会崩，只是那格显示纯色。
  */
 class PresetAdapter(
     private val onPick: (FoodPreset) -> Unit
@@ -25,11 +27,19 @@ class PresetAdapter(
     private var selectedId: String = ""
     private val resolved = HashMap<String, Int>()
 
+    /** 同一张样张套上各档滤镜的结果，key 是 preset.id。 */
+    private var thumbs: Map<String, android.graphics.Bitmap> = emptyMap()
+
     class Holder(val binding: ItemPresetBinding) : RecyclerView.ViewHolder(binding.root)
 
     fun submit(list: List<FoodPreset>, selected: String) {
         items = list
         selectedId = selected
+        notifyDataSetChanged()
+    }
+
+    fun submitThumbs(map: Map<String, android.graphics.Bitmap>) {
+        thumbs = map
         notifyDataSetChanged()
     }
 
@@ -48,8 +58,11 @@ class PresetAdapter(
         val b = holder.binding
         val context = holder.itemView.context
 
+        val thumb = thumbs[preset.id]
         val drawableId = resolve(context, preset)
-        if (drawableId != 0) {
+        if (thumb != null) {
+            b.swatch.setImageBitmap(thumb)
+        } else if (drawableId != 0) {
             b.swatch.setImageResource(drawableId)
         } else {
             b.swatch.setImageDrawable(ColorDrawable(FoodPreset.swatch(preset)))
