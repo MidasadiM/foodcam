@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 切换镜头键的底：实心深灰圆面（无描边），对齐系统相机右下那颗参考键 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="#2E2E2E" />
+</shape>

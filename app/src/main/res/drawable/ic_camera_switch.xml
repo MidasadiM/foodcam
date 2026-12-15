@@ -1,12 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- 环形双箭头（Material autorenew）：和系统相机切换镜头键同一形态 -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M7.5,4.5L7.5,9L3,9L9,15L15,9L10.5,9L10.5,4.5z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M16.5,19.5L16.5,15L21,15L15,9L9,15L13.5,15L13.5,19.5z" />
+        android:pathData="M12,6v3l4,-4 -4,-4v3c-4.42,0 -8,3.58 -8,8 0,1.57 0.46,3.03 1.24,4.26L6.7,14.8c-0.45,-0.83 -0.7,-1.79 -0.7,-2.8 0,-3.31 2.69,-6 6,-6zM18.76,7.74L17.3,9.2c0.44,0.84 0.7,1.79 0.7,2.8 0,3.31 -2.69,6 -6,6v-3l-4,4 4,4v-3c4.42,0 8,-3.58 8,-8 0,-1.57 -0.46,-3.03 -1.24,-4.26z" />
 </vector>

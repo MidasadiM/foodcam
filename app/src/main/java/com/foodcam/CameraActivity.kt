@@ -1401,12 +1401,12 @@ class CameraActivity : AppCompatActivity() {
         // 所以手机横过来时它在屏幕物理位置上还是同一个点。
         run {
             val size = dp(48)
-            val pad = ((size - dp(22)) / 2).coerceAtLeast(0)
+            val pad = ((size - dp(24)) / 2).coerceAtLeast(0)
             if (binding.switchButton.paddingLeft != pad) {
                 binding.switchButton.setPadding(pad, pad, pad, pad)
             }
             val lp = binding.switchButton.layoutParams as FrameLayout.LayoutParams
-            val wantRight = dp(24)
+            val wantRight = dp(32)
             // 快门 78dp、底边距 36dp：圆心在离底 36+39=75dp，按钮按同一圆心摆
             val wantBottom = bars.bottom + dp(36) + (dp(78) - size) / 2
             if (lp.gravity != (Gravity.BOTTOM or Gravity.END) ||
