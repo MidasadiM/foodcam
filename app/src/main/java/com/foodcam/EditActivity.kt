@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.graphics.drawable.ColorDrawable
+import android.content.res.Configuration
 import android.media.ExifInterface
 import android.os.Bundle
 import android.os.Handler
@@ -15,6 +16,9 @@ import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import com.foodcam.databinding.ActivityEditBinding
 import com.foodcam.ui.PresetAdapter
@@ -84,6 +88,13 @@ class EditActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityEditBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        // 横屏把系统栏收掉：这一版是「照片占满左手 + 面板占满右手」，
+        // 顶上那条 40dp 的状态栏会把「返回」挤到照片外面去（vc43 横屏截图量过）。
+        // 竖屏照旧让出状态栏，不动。
+        setSystemBarsHidden(
+            resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        )
 
         prefs = Prefs(this)
         preset = FoodPreset.byId(
@@ -164,6 +175,21 @@ class EditActivity : AppCompatActivity() {
         super.onResume()
         // 回到前台／转屏重建后，按 ViewModel 里的真实状态摆按钮，别让旧实例的禁用态粘住
         syncSaveButton()
+    }
+
+    /**
+     * 横屏收掉系统栏（和拍摄页同一套做法，见 CameraActivity.setSystemBarsHidden）。
+     * 用 BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE：想瞄一眼时间，从边上划一下还会临时出来。
+     */
+    private fun setSystemBarsHidden(hidden: Boolean) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (hidden) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     /** 保存键的两种样子都从这里出，避免同一个判断写在三个地方。 */

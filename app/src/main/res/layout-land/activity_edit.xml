@@ -1,226 +1,228 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  横屏：左边预览、右边机身面板。滤镜卡片 4 列 2 行。
+  横屏：左手整块是照片，右手是机身面板，系统状态栏收掉（见 EditActivity.setSystemBarsHidden）。
+  所以这一版没有顶栏——「返回」和当前滤镜名直接压在照片的左上/右上角，
+  照片就能占满 360dp 的整屏高度。
+  面板里从上到下：滤镜网格（唯一可伸缩的一段）→ 说明 → 强度 → 锐化 → 取消/保存。
+  保存钉在最底下，屏幕再矮也只会挤网格，不会把它切掉。
   竖屏版见 layout/activity_edit.xml。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/surface"
-    android:orientation="vertical">
+    android:orientation="horizontal">
 
-    <!-- 顶栏 -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="10dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="4dp">
+    <!-- 预览：占满整屏高度 -->
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1">
 
+        <ImageView
+            android:id="@+id/preview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/edit_title"
+            android:scaleType="fitCenter" />
+
+        <ProgressBar
+            android:id="@+id/busy"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_gravity="center"
+            android:indeterminateTint="@color/brand"
+            android:visibility="gone" />
+
+        <!-- 角上的两颗和拍摄页的胶囊同一套材质：纯黑面 + 发丝线 -->
         <TextView
             android:id="@+id/back"
             style="@style/EtchCN"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:paddingStart="8dp"
-            android:paddingTop="8dp"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="14dp"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_hint"
+            android:paddingStart="14dp"
+            android:paddingTop="7dp"
             android:paddingEnd="14dp"
-            android:paddingBottom="8dp"
+            android:paddingBottom="7dp"
             android:text="@string/edit_back"
             android:textColor="@color/text_primary" />
-
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
 
         <TextView
             android:id="@+id/presetLabel"
             style="@style/EtchValue"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="20dp"
+            android:layout_marginEnd="16dp"
+            android:shadowColor="#99000000"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="3"
             android:textColor="@color/brand" />
-    </LinearLayout>
 
+        <TextView
+            android:id="@+id/compareHint"
+            style="@style/EtchCN"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/bg_hint"
+            android:paddingStart="12dp"
+            android:paddingTop="5dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="5dp"
+            android:text="@string/edit_hold_to_compare"
+            android:textColor="@color/text_primary" />
+    </FrameLayout>
+
+    <View
+        android:layout_width="1dp"
+        android:layout_height="match_parent"
+        android:background="@color/divider" />
+
+    <!-- 面板：固定宽，内容自上而下分段，只有滤镜网格会伸缩 -->
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:orientation="horizontal">
+        android:layout_width="336dp"
+        android:layout_height="match_parent"
+        android:background="@color/surface_raised"
+        android:orientation="vertical"
+        android:paddingStart="14dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="12dp">
 
-        <!-- 预览 -->
-        <FrameLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1">
+        <!-- 4 列 2 行，八档全部露出来，不滚动也能比 -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/presetList"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:overScrollMode="never" />
 
-            <ImageView
-                android:id="@+id/preview"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="@string/edit_title"
-                android:scaleType="fitCenter" />
-
-            <ProgressBar
-                android:id="@+id/busy"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:layout_gravity="center"
-                android:indeterminateTint="@color/brand"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/compareHint"
-                style="@style/EtchCN"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="bottom|center_horizontal"
-                android:layout_marginBottom="8dp"
-                android:background="@drawable/bg_hint"
-                android:paddingStart="10dp"
-                android:paddingTop="4dp"
-                android:paddingEnd="10dp"
-                android:paddingBottom="4dp"
-                android:text="@string/edit_hold_to_compare"
-                android:textColor="@color/text_primary" />
-        </FrameLayout>
+        <!-- 两行：适用菜 / 会变成什么样。以前给的是 weight=1，
+             固定高度一挤就被算成 0dp，这两行在横屏里根本看不见 -->
+        <TextView
+            android:id="@+id/tipText"
+            style="@style/EtchCN"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:lineSpacingExtra="2dp"
+            android:maxLines="2"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
 
         <View
-            android:layout_width="1dp"
-            android:layout_height="match_parent"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="8dp"
             android:background="@color/divider" />
 
-        <!-- 面板 -->
+        <!-- 强度 -->
         <LinearLayout
-            android:layout_width="316dp"
-            android:layout_height="match_parent"
-            android:background="@color/surface_raised"
-            android:orientation="vertical"
-            android:paddingStart="14dp"
-            android:paddingTop="10dp"
-            android:paddingEnd="14dp"
-            android:paddingBottom="10dp">
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/presetList"
-                android:layout_width="match_parent"
-                android:layout_height="150dp"
-                android:clipToPadding="false"
-                android:overScrollMode="never"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp" />
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <TextView
-                android:id="@+id/tipText"
-                style="@style/EtchCN"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_marginTop="10dp"
+                style="@style/Etch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/edit_strength" />
+
+            <SeekBar
+                android:id="@+id/strengthSeek"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
                 android:layout_weight="1"
-                android:lineSpacingExtra="3dp"
-                android:maxLines="4" />
+                android:max="100"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:progress="70"
+                android:progressBackgroundTint="@color/divider"
+                android:progressTint="@color/brand"
+                android:thumb="@drawable/seek_thumb" />
 
-            <View
-                android:layout_width="match_parent"
+            <TextView
+                android:id="@+id/strengthValue"
+                style="@style/ReadoutMid"
+                android:layout_width="58dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:textSize="20sp" />
+        </LinearLayout>
+
+        <!-- 锐化：默认关闭，只增强食物边缘，不动颜色 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/Etch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/edit_sharpen" />
+
+            <Space
+                android:layout_width="0dp"
                 android:layout_height="1dp"
-                android:layout_marginBottom="6dp"
-                android:background="@color/divider" />
+                android:layout_weight="1" />
 
-            <!-- 强度 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+            <TextView
+                android:id="@+id/sharpenToggle"
+                android:layout_width="92dp"
+                android:layout_height="34dp"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:textSize="12sp" />
+        </LinearLayout>
 
-                <TextView
-                    style="@style/Etch"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/edit_strength" />
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="8dp"
+            android:background="@color/divider" />
 
-                <SeekBar
-                    android:id="@+id/strengthSeek"
-                    android:layout_width="0dp"
-                    android:layout_height="36dp"
-                    android:layout_weight="1"
-                    android:max="100"
-                    android:paddingStart="6dp"
-                    android:paddingEnd="6dp"
-                    android:progress="70"
-                    android:progressBackgroundTint="@color/divider"
-                    android:progressTint="@color/brand"
-                    android:thumb="@drawable/seek_thumb" />
+        <!-- 按钮：钉在面板最底，不参与压缩 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/strengthValue"
-                    style="@style/ReadoutMid"
-                    android:layout_width="56dp"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:textSize="20sp" />
-            </LinearLayout>
+            <TextView
+                android:id="@+id/cancel"
+                style="@style/EtchCN"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:gravity="start|center_vertical"
+                android:text="@string/edit_cancel" />
 
-            <!-- 锐化：默认关闭，只增强食物边缘，不动颜色 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    style="@style/Etch"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/edit_sharpen" />
-
-                <Space
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
-
-                <TextView
-                    android:id="@+id/sharpenToggle"
-                    android:layout_width="92dp"
-                    android:layout_height="36dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:gravity="center"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <!-- 按钮 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/cancel"
-                    style="@style/EtchCN"
-                    android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_weight="1"
-                    android:gravity="start|center_vertical"
-                    android:text="@string/edit_cancel" />
-
-                <TextView
-                    android:id="@+id/save"
-                    android:layout_width="92dp"
-                    android:layout_height="40dp"
-                    android:background="@drawable/bg_primary_button"
-                    android:gravity="center"
-                    android:text="@string/edit_save"
-                    android:textColor="@color/on_action"
-                    android:textSize="13sp" />
-            </LinearLayout>
+            <TextView
+                android:id="@+id/save"
+                android:layout_width="100dp"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_primary_button"
+                android:gravity="center"
+                android:text="@string/edit_save"
+                android:textColor="@color/on_action"
+                android:textSize="14sp" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
