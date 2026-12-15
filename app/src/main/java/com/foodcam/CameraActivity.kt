@@ -286,15 +286,13 @@ class CameraActivity : AppCompatActivity() {
         binding = ActivityCameraBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // 读数胶囊锁成固定宽度（装得下最长的「88° 正好」）：一到位文字变长，wrap_content 会让它变宽，
+        // 读数胶囊宽度锁死在「两位数+°」这一档（如 88°）：monospace，一位数和两位数宽度不跳，
         // 横屏时它是绕自身中心转 90° 的，宽度一变中心就挪，整颗胶囊看着就偏了。
+        // 到位只改颜色，不再往字里加「正好」——加了胶囊会长一截，转过来就顶到底部控件栏上了。
         run {
             val badge = binding.levelBadge
-            var maxW = 0f
-            for (d in 0..90) {
-                maxW = maxOf(maxW, badge.paint.measureText(getString(R.string.camera_level_hit, d)))
-            }
-            badge.minWidth = kotlin.math.ceil(maxW).toInt() + badge.paddingLeft + badge.paddingRight
+            badge.minWidth = kotlin.math.ceil(badge.paint.measureText(getString(R.string.camera_level, 88))).toInt() +
+                badge.paddingLeft + badge.paddingRight
         }
 
         prefs = Prefs(this)
@@ -1621,8 +1619,8 @@ class CameraActivity : AppCompatActivity() {
     }
 
     /**
-     * 右侧那个角度条。到了建议角度就变橙，并加"正好"两个字——
-     * 光一个数字看不出该用多少，得有个到位的反馈。
+     * 右侧那个角度条。到了建议角度就变品牌黄——
+     * 胶囊宽度保持和普通状态一样（只放数字），不再加字，不然横屏转 90° 后会变长顶到底部控件。
      */
     private fun updateLevelBadge() {
         if (lastTilt < 0) return
@@ -1630,9 +1628,7 @@ class CameraActivity : AppCompatActivity() {
         val hit = target >= 0 && abs(currentTilt - target) <= 5.0
 
         binding.levelBadge.visibility = View.VISIBLE
-        binding.levelBadge.text =
-            if (hit) getString(R.string.camera_level_hit, lastTilt)
-            else getString(R.string.camera_level, lastTilt)
+        binding.levelBadge.text = getString(R.string.camera_level, lastTilt)
         binding.levelBadge.setTextColor(
             ContextCompat.getColor(
                 this,
