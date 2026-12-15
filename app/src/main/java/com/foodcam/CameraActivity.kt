@@ -1577,6 +1577,13 @@ class CameraActivity : AppCompatActivity() {
                     this, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture
                 )
                 imageCapture = capture
+                // 绑定前就把姿态对齐：orientationListener 的第一次回调在 enable() 之后几十毫秒
+                // 就到了，比 ProcessCameraProvider 回来早得多，那时 imageCapture 还是 null，
+                // 回调里那次同步落空；可它已经把 lastRotation 更成了横，之后再不会有"变化"回调。
+                // 结果 targetRotation 一直停在构造时的 ROTATION_0（窗口锁竖屏），
+                // JPEG 按竖屏写 EXIF —— 横着拍的照片存成 3:4 竖图，编辑页里整张躺倒，
+                // 滤镜卡片从竖图里横着切一块，看着就是"竖图硬拉成横的"。
+                capture.targetRotation = lastRotation
                 applyFlashMode()
                 binding.preparing.visibility = View.GONE
                 // 成片方向交给 orientationListener：窗口锁了竖屏，
@@ -1707,6 +1714,10 @@ class CameraActivity : AppCompatActivity() {
         }
         val file = TempFiles.newShot(this)
         val options = ImageCapture.OutputFileOptions.Builder(file).build()
+
+        // 按快门这一下再对齐一次姿态：连着拍、或者刚把手机转过来还没等到监听器回调，
+        // 都不会漏掉（真正的坑在绑定时那一次，见 startCamera）
+        if (capture.targetRotation != lastRotation) capture.targetRotation = lastRotation
 
         binding.shutter.isEnabled = false
         capture.takePicture(
