@@ -24,6 +24,16 @@
     <string name="selection_deleted">已删除 %1$d 张</string>
     <string name="selection_delete_failed">有 %1$d 张删不掉</string>
     <string name="selection_none">没选照片</string>
+    <string name="selection_filter">套滤镜</string>
+    <string name="selection_filter_title">给选中的 %1$d 张套哪档滤镜？</string>
+    <string name="selection_filter_applying">正在处理 %1$d 张…</string>
+    <string name="selection_filter_done">已处理 %1$d 张</string>
+    <string name="selection_filter_failed">有 %1$d 张处理失败</string>
+    <string name="selection_filter_busy">正在处理，稍等</string>
+
+    <!-- 调色页撤销/重做 -->
+    <string name="edit_undo">撤销</string>
+    <string name="edit_redo">重做</string>
 
     <!-- 分享 -->
     <string name="viewer_share">分享</string>
@@ -131,6 +141,10 @@
     <!-- 闪光灯：左下角那枚闪电圆圈，点开选策略 -->
     <string name="camera_flash">闪光灯</string>
     <string name="camera_flash_state">闪光灯：%1$s</string>
+    <string name="camera_switch">切换前后摄像头</string>
+    <string name="camera_front_on">已切到前置</string>
+    <string name="camera_burst_progress">连拍 %1$d/%2$d</string>
+    <string name="camera_burst_saved">连拍 %1$d 张已存入相册</string>
     <string name="camera_flash_title">闪光灯</string>
     <string name="flash_off">关闭</string>
     <string name="flash_auto">自动</string>

@@ -105,6 +105,17 @@
                 android:layout_weight="1" />
 
             <TextView
+                android:id="@+id/selectFilter"
+                style="@style/EtchCN"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:gravity="center"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="@string/selection_filter"
+                android:textColor="@color/brand" />
+
+            <TextView
                 android:id="@+id/selectCancel"
                 style="@style/EtchCN"
                 android:layout_width="wrap_content"

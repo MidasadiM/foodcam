@@ -65,6 +65,43 @@
             android:shadowRadius="3"
             android:textColor="@color/brand" />
 
+        <!-- 撤销 / 重做：和返回同一套角标材质，压在预设名下面 -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="54dp"
+            android:layout_marginEnd="16dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/undoButton"
+                style="@style/ActionText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_hint"
+                android:paddingStart="14dp"
+                android:paddingTop="7dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="7dp"
+                android:text="@string/edit_undo"
+                android:textColor="@color/text_primary" />
+
+            <TextView
+                android:id="@+id/redoButton"
+                style="@style/ActionText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_hint"
+                android:paddingStart="14dp"
+                android:paddingTop="7dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="7dp"
+                android:text="@string/edit_redo"
+                android:textColor="@color/text_primary" />
+        </LinearLayout>
+
         <TextView
             android:id="@+id/compareHint"
             style="@style/EtchCN"

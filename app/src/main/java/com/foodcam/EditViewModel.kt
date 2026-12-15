@@ -11,7 +11,19 @@ import androidx.lifecycle.ViewModel
  *
  * 只活到 Activity 真正结束（不是转屏），onDestroy 里自己清。
  */
+/** 一次可撤销的编辑状态：滤镜 + 强度 + 锐化 + 旋转 + 裁剪。 */
+data class EditSnapshot(
+    val presetId: String,
+    val strength: Float,
+    val sharpen: Boolean,
+    val rotateSteps: Int,
+    val cropRatio: Float?
+)
+
 class EditViewModel : ViewModel() {
+    /** 撤销 / 重做栈。转屏重建也保留，不然历史一转身就没了。 */
+    val undoStack = ArrayList<EditSnapshot>()
+    val redoStack = ArrayList<EditSnapshot>()
     var original: Bitmap? = null
     var rendered: Bitmap? = null
     var presetId: String? = null

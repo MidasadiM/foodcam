@@ -60,6 +60,16 @@ class PhotoViewerActivity : AppCompatActivity() {
 
     private lateinit var uri: Uri
 
+    /**
+     * 「再调色」→ 调色页。回来时把结果（被覆盖的那条 uri）原样带回主界面，
+     * 主界面据此作废缩略图缓存；和导入链路一样走 EXTRA_REPLACE_URI 原地覆盖。
+     */
+    private val editLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) setResult(RESULT_OK, result.data)
+            finish()
+        }
+
     private val scaleDetector by lazy {
         ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
@@ -223,11 +233,12 @@ class PhotoViewerActivity : AppCompatActivity() {
                 }
                 binding.reedit.isEnabled = true
                 if (ok) {
-                    startActivity(
+                    // 看图页这张已经是相册里的一条：调色存盘原地覆盖它，不再新建一张
+                    editLauncher.launch(
                         Intent(this, EditActivity::class.java)
                             .putExtra(EditActivity.EXTRA_PATH, file.absolutePath)
+                            .putExtra(EditActivity.EXTRA_REPLACE_URI, uri.toString())
                     )
-                    finish()
                 } else {
                     toast(getString(R.string.main_import_failed))
                 }

@@ -47,6 +47,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import java.util.concurrent.Executors
 import androidx.camera.core.Preview
 import androidx.camera.extensions.ExtensionMode
 import androidx.camera.extensions.ExtensionsManager
@@ -114,6 +115,18 @@ class CameraActivity : AppCompatActivity() {
 
     /** 当前这颗镜头的等效焦距，用来把 zoomRatio 折算成"看起来几倍"。 */
     private var currentLensEquiv = 26f
+
+    /** 当前朝向：后摄 / 前置（CameraCharacteristics.LENS_FACING_*）。 */
+    private var lensFacing = CameraCharacteristics.LENS_FACING_BACK
+
+    /** 连拍：一次长按连拍几张、已经拍到第几张、是否正在连拍。 */
+    private val burstCount = 5
+    private var burstRemaining = 0
+    private var burstDone = 0
+    private var bursting = false
+
+    /** 连拍落盘用独立线程：不能占着拍照主线程等压缩。 */
+    private val burstIo = Executors.newSingleThreadExecutor()
 
     /** 用户点过的那一档倍数（0 = 没点过，按相机状态反算）。胶囊高亮只认它。 */
     private var requestedStep = 0f
@@ -338,11 +351,23 @@ class CameraActivity : AppCompatActivity() {
         binding.composeButton.setOnClickListener { cycleCompose() }
         binding.aspectEntry.setOnClickListener { showCaptureMenu() }
         binding.flashButton.setOnClickListener { showFlashMenu() }
+        binding.switchButton.setOnClickListener {
+            Haptics.click(binding.switchButton)
+            switchLens()
+        }
+        // 长按快门 = 连拍 5 张，拍完直接存相册、不打断取景
+        binding.shutter.setOnLongClickListener {
+            if (bursting || countdownLeft > 0 || timerSeconds > 0) return@setOnLongClickListener true
+            Haptics.strong(binding.shutter)
+            startBurst()
+            true
+        }
         Press.attach(
             binding.filterEntry,
             binding.composeButton,
             binding.aspectEntry,
-            binding.flashButton
+            binding.flashButton,
+            binding.switchButton
         )
         applyFlashMode()
         updateEntryState()
@@ -414,6 +439,7 @@ class CameraActivity : AppCompatActivity() {
     override fun onDestroy() {
         main.removeCallbacks(hideZoom)
         main.removeCallbacks(hideFocus)
+        burstIo.shutdownNow()
         super.onDestroy()
     }
 
@@ -700,7 +726,8 @@ class CameraActivity : AppCompatActivity() {
             binding.hint,
             binding.guide,
             // 闪光灯是正圆，转它不影响位置，只让里面的闪电在你眼里保持竖着
-            binding.flashButton
+            binding.flashButton,
+            binding.switchButton
         )
         for (view in targets) view.rotation = degrees
         // 焦段那三个是正圆：外壳一律不转（转了也只是白转，还可能把字带歪），
@@ -1192,6 +1219,10 @@ class CameraActivity : AppCompatActivity() {
      * 两条都绑不上才保持原状并报一声，不假装成功了。
      */
     private fun cycleHdr() {
+        if (lensFacing == CameraCharacteristics.LENS_FACING_FRONT) {
+            toast(getString(R.string.camera_hdr_unavailable))
+            return
+        }
         if (!hdrAvailable) {
             toast(getString(R.string.camera_hdr_unavailable))
             return
@@ -1365,6 +1396,31 @@ class CameraActivity : AppCompatActivity() {
             }
         }
 
+        // 前后摄切换：闪光灯正上方，同一个左边距、同一个直径，竖着排
+        run {
+            val size = binding.levelBadge.height.takeIf { it > 0 } ?: dp(28)
+            val pad = ((size - dp(18)) / 2).coerceAtLeast(0)
+            if (binding.switchButton.paddingLeft != pad) {
+                binding.switchButton.setPadding(pad, pad, pad, pad)
+            }
+            val lp = binding.switchButton.layoutParams as FrameLayout.LayoutParams
+            val wantLeft = dp(12)
+            val wantBottom = dp(PHOTO_BOTTOM_DP) + dp(12) + size + dp(8)
+            if (lp.gravity != (Gravity.BOTTOM or Gravity.START) ||
+                lp.width != size || lp.height != size ||
+                lp.leftMargin != wantLeft || lp.bottomMargin != wantBottom
+            ) {
+                lp.gravity = Gravity.BOTTOM or Gravity.START
+                lp.width = size
+                lp.height = size
+                lp.leftMargin = wantLeft
+                lp.rightMargin = 0
+                lp.topMargin = 0
+                lp.bottomMargin = wantBottom
+                binding.switchButton.layoutParams = lp
+            }
+        }
+
         // 横屏：提示语是侧躺的长条，要压在「取景框底边（物理上的底部）的正中央」。
         // 画布不转，所以物理底部 = 画布的某一条竖边：正着转是左边，反着转（270°）是右边。
         // View 是绕自身中心转 90° 的，长轴在画布上会竖起来，所以摆的是它的中心点。
@@ -1474,9 +1530,11 @@ class CameraActivity : AppCompatActivity() {
      * 「自动」交给 ImageCapture 判环境亮度，不点灯。
      */
     private fun applyFlashMode() {
-        imageCapture?.flashMode = when (flashMode) {
-            1 -> ImageCapture.FLASH_MODE_AUTO
-            2 -> ImageCapture.FLASH_MODE_ON
+        val front = lensFacing == CameraCharacteristics.LENS_FACING_FRONT
+        imageCapture?.flashMode = when {
+            front -> ImageCapture.FLASH_MODE_OFF
+            flashMode == 1 -> ImageCapture.FLASH_MODE_AUTO
+            flashMode == 2 -> ImageCapture.FLASH_MODE_ON
             else -> ImageCapture.FLASH_MODE_OFF
         }
         val cam = camera
@@ -1873,7 +1931,8 @@ class CameraActivity : AppCompatActivity() {
                 // 能力问回来的这一刻菜单可能正开着，把 HDR 那枚从一开始的「压暗」刷成可用
                 renderCaptureMenu()
                 // 上次开着 HDR：启动时还没问到能力，先用普通后摄绑的，这里补一次
-                if (hdrEnabled && camera != null) {
+                if (hdrEnabled && camera != null &&
+                    lensFacing == CameraCharacteristics.LENS_FACING_BACK) {
                     if (extensionHdr && bindForHdr(true)) {
                         hdrViaExtension = true
                     } else if (hdrSceneAvailable && bindSceneHdr(true)) {
@@ -2253,14 +2312,27 @@ class CameraActivity : AppCompatActivity() {
                 previewUseCase = preview
                 captureUseCase = capture
 
-                lenses = dedupeLenses(collectBackLenses(provider))
-                baseEquiv = lenses.minByOrNull { abs(it.equiv - 26f) }?.equiv ?: 26f
-                currentLensEquiv = baseEquiv
+                val front = lensFacing == CameraCharacteristics.LENS_FACING_FRONT
+                if (front) {
+                    // 前置只有一颗，没有物理长焦清单；按 26mm 基准走纯数字变焦
+                    lenses = emptyList()
+                    baseEquiv = 26f
+                    currentLensEquiv = baseEquiv
+                } else {
+                    lenses = dedupeLenses(collectBackLenses(provider))
+                    baseEquiv = lenses.minByOrNull { abs(it.equiv - 26f) }?.equiv ?: 26f
+                    currentLensEquiv = baseEquiv
+                }
+                requestedStep = 0f
+                binding.flashButton.visibility = if (front) View.GONE else View.VISIBLE
 
                 provider.unbindAll()
-                camera = provider.bindToLifecycle(
-                    this, extensionHdrSelector() ?: CameraSelector.DEFAULT_BACK_CAMERA, preview, capture
-                )
+                val selector = if (front) {
+                    CameraSelector.DEFAULT_FRONT_CAMERA
+                } else {
+                    extensionHdrSelector() ?: CameraSelector.DEFAULT_BACK_CAMERA
+                }
+                camera = provider.bindToLifecycle(this, selector, preview, capture)
                 imageCapture = capture
                 // 绑定前就把姿态对齐：orientationListener 的第一次回调在 enable() 之后几十毫秒
                 // 就到了，比 ProcessCameraProvider 回来早得多，那时 imageCapture 还是 null，
@@ -2417,6 +2489,138 @@ class CameraActivity : AppCompatActivity() {
         }
     }
 
+    // ---------- 前后摄切换 ----------
+
+    /** 前置拍出来的成片要镜像（和取景里看到的自己一致）；后摄不镜像。 */
+    private fun mirrorMetadata(): ImageCapture.Metadata =
+        ImageCapture.Metadata().apply { isReversedHorizontal = true }
+
+    /**
+     * 切前置 / 后摄：换 lensFacing 后重新走一遍 startCamera（unbindAll + bind）。
+     * 前置走 DEFAULT_FRONT_CAMERA，不挂 HDR 扩展、不用物理镜头清单、闪光灯不可用。
+     */
+    private fun switchLens() {
+        if (bursting || countdownLeft > 0) return
+        val provider = cameraProvider ?: return
+        val next = if (lensFacing == CameraCharacteristics.LENS_FACING_BACK) {
+            CameraCharacteristics.LENS_FACING_FRONT
+        } else {
+            CameraCharacteristics.LENS_FACING_BACK
+        }
+        val selector = if (next == CameraCharacteristics.LENS_FACING_FRONT) {
+            CameraSelector.DEFAULT_FRONT_CAMERA
+        } else {
+            CameraSelector.DEFAULT_BACK_CAMERA
+        }
+        if (!runCatching { provider.hasCamera(selector) }.getOrDefault(false)) {
+            toast(getString(R.string.camera_failed, getString(R.string.camera_switch)))
+            return
+        }
+        lensFacing = next
+        if (lensFacing == CameraCharacteristics.LENS_FACING_FRONT && hdrEnabled) {
+            // 前置没有 HDR 扩展/场景模式这条路：切过去顺手关掉，切回后摄需要再手动开
+            hdrEnabled = false
+            hdrViaExtension = false
+            prefs.hdrEnabled = false
+            updateEntryState()
+            renderCaptureMenu()
+        }
+        try {
+            camera?.cameraControl?.enableTorch(false)
+            cameraProvider = provider
+            startCamera()
+        } catch (t: Throwable) {
+            toast(getString(R.string.camera_failed, t.message ?: ""))
+        }
+    }
+
+    // ---------- 连拍 ----------
+
+    /** 长按快门：连拍 [burstCount] 张，逐张存进相册，不跳复盘页、不中断取景。 */
+    private fun startBurst() {
+        if (bursting) return
+        if (imageCapture == null) {
+            toast(getString(R.string.camera_not_ready))
+            return
+        }
+        bursting = true
+        burstRemaining = burstCount
+        burstDone = 0
+        binding.countdown.text = getString(R.string.camera_burst_progress, 0, burstCount)
+        binding.countdown.visibility = View.VISIBLE
+        burstStep()
+    }
+
+    private fun burstStep() {
+        if (!bursting) return
+        val capture = imageCapture
+        if (capture == null || burstRemaining <= 0) {
+            finishBurst()
+            return
+        }
+        val file = TempFiles.newShot(this)
+        val builder = ImageCapture.OutputFileOptions.Builder(file)
+        if (lensFacing == CameraCharacteristics.LENS_FACING_FRONT) {
+            builder.setMetadata(mirrorMetadata())
+        }
+        if (capture.targetRotation != lastRotation) capture.targetRotation = lastRotation
+        val aspectNow = aspect
+        val presetNow = preset
+        val strengthNow = prefs.strength / 100f
+        val sharpenNow = prefs.sharpenEnabled
+        capture.takePicture(
+            builder.build(),
+            ContextCompat.getMainExecutor(this),
+            object : ImageCapture.OnImageSavedCallback {
+                override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                    if (!bursting) {
+                        TempFiles.delete(file)
+                        return
+                    }
+                    tagExif(file)
+                    burstDone++
+                    burstRemaining--
+                    binding.countdown.text =
+                        getString(R.string.camera_burst_progress, burstDone, burstCount)
+                    val index = burstDone
+                    burstIo.execute {
+                        runCatching {
+                            ShotExport.save(
+                                applicationContext,
+                                file.absolutePath,
+                                aspectNow,
+                                presetNow,
+                                strengthNow,
+                                sharpenNow,
+                                "shiguang_${System.currentTimeMillis()}_$index.jpg"
+                            )
+                        }
+                        TempFiles.delete(file)
+                    }
+                    if (burstRemaining > 0) {
+                        burstStep()
+                    } else {
+                        finishBurst()
+                    }
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    TempFiles.delete(file)
+                    toast(getString(R.string.camera_failed, exception.message ?: ""))
+                    finishBurst()
+                }
+            }
+        )
+    }
+
+    private fun finishBurst() {
+        if (!bursting) return
+        bursting = false
+        burstRemaining = 0
+        binding.countdown.visibility = View.GONE
+        if (burstDone > 0) toast(getString(R.string.camera_burst_saved, burstDone))
+    }
+
     private fun shoot() {
         // 倒计时进行中：再点一下快门是「取消」，不能莫名其妙又排一次
         if (countdownLeft > 0) {
@@ -2440,7 +2644,12 @@ class CameraActivity : AppCompatActivity() {
             return
         }
         val file = TempFiles.newShot(this)
-        val options = ImageCapture.OutputFileOptions.Builder(file).build()
+        val optionsBuilder = ImageCapture.OutputFileOptions.Builder(file)
+        // 前置成片镜像：取景里看到的和存下来的方向一致
+        if (lensFacing == CameraCharacteristics.LENS_FACING_FRONT) {
+            optionsBuilder.setMetadata(mirrorMetadata())
+        }
+        val options = optionsBuilder.build()
 
         // 按快门这一下再对齐一次姿态：连着拍、或者刚把手机转过来还没等到监听器回调，
         // 都不会漏掉（真正的坑在绑定时那一次，见 startCamera）

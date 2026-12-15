@@ -31,6 +31,25 @@
             android:paddingEnd="14dp"
             android:text="@string/edit_back" />
 
+        <TextView
+            android:id="@+id/undoButton"
+            style="@style/ActionText"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/tap_h"
+            android:gravity="center_vertical"
+            android:paddingStart="4dp"
+            android:paddingEnd="14dp"
+            android:text="@string/edit_undo" />
+
+        <TextView
+            android:id="@+id/redoButton"
+            style="@style/ActionText"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/tap_h"
+            android:gravity="center_vertical"
+            android:paddingEnd="14dp"
+            android:text="@string/edit_redo" />
+
         <Space
             android:layout_width="0dp"
             android:layout_height="1dp"

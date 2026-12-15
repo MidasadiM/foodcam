@@ -176,6 +176,19 @@
         android:padding="8dp"
         android:src="@drawable/ic_flash" />
 
+    <!-- 前后摄切换：在闪光灯正上方同一条左边线上，同尺寸圆圈 -->
+    <ImageView
+        android:id="@+id/switchButton"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_gravity="top|start"
+        android:background="@drawable/bg_round_chip"
+        android:clickable="true"
+        android:contentDescription="@string/camera_switch"
+        android:focusable="true"
+        android:padding="8dp"
+        android:src="@drawable/ic_camera_switch" />
+
     <!-- 点按对焦，落点闪一下 -->
     <View
         android:id="@+id/focusRing"

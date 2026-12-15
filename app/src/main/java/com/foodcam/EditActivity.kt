@@ -28,6 +28,7 @@ import com.foodcam.ui.PresetAdapter
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * 调色页。
@@ -56,7 +57,7 @@ class EditActivity : AppCompatActivity() {
         const val EXTRA_ASPECT = "aspect"
         private const val PREVIEW_MAX = 1200
         private const val SAVE_MAX = 4096
-        private const val SHARPEN_AMOUNT = 0.18f
+        const val SHARPEN_AMOUNT = 0.18f
 
         /** 卡片缩略图的尺寸：卡片图区约 1.5:1，八张都从这一块上出。 */
         private const val THUMB_W = 240
@@ -135,6 +136,9 @@ class EditActivity : AppCompatActivity() {
     /** 已经在播收起动画了：保存成功和返回连点两次也只关一次，别两个 collapse 叠着跑。 */
     private var closing = false
 
+    /** 拖强度滑杆前的状态：松手时和现在不一样才记一条撤销。 */
+    private var strengthEditStart: EditSnapshot? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityEditBinding.inflate(layoutInflater)
@@ -177,7 +181,16 @@ class EditActivity : AppCompatActivity() {
             closeWithTransition()
         }
         binding.save.setOnClickListener { save() }
-        Press.attach(binding.back, binding.cancel, binding.save)
+        Press.attach(binding.back, binding.cancel, binding.save, binding.undoButton, binding.redoButton)
+        binding.undoButton.setOnClickListener {
+            Haptics.tick(binding.undoButton)
+            undo()
+        }
+        binding.redoButton.setOnClickListener {
+            Haptics.tick(binding.redoButton)
+            redo()
+        }
+        updateUndoUi()
 
         // 返回手势跟手，松手往下退一点淡出（见 Transitions.installBackGesture / exit）
         Transitions.enter(this)
@@ -187,6 +200,7 @@ class EditActivity : AppCompatActivity() {
         binding.strengthValue.text = getString(R.string.edit_strength_value, (strength * 100).toInt())
         binding.sharpenToggle.setOnClickListener {
             Haptics.click(binding.sharpenToggle)
+            pushHistory()
             sharpen = !sharpen
             vm.sharpen = sharpen
             prefs.sharpenEnabled = sharpen
@@ -201,6 +215,7 @@ class EditActivity : AppCompatActivity() {
         }
         binding.rotateButton.setOnClickListener {
             Haptics.click(binding.rotateButton)
+            pushHistory()
             rotateSteps = (rotateSteps + 1) % 4
             vm.rotateSteps = rotateSteps
             reloadPreview()
@@ -225,8 +240,19 @@ class EditActivity : AppCompatActivity() {
                 requestRender()
             }
 
-            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                strengthEditStart = snapshot()
+            }
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                val start = strengthEditStart ?: return
+                strengthEditStart = null
+                if (start != snapshot()) {
+                    vm.undoStack.add(start)
+                    vm.redoStack.clear()
+                    updateUndoUi()
+                }
+            }
         })
 
         bindHoldToCompare()
@@ -324,6 +350,7 @@ class EditActivity : AppCompatActivity() {
 
     private fun pick(picked: FoodPreset) {
         Haptics.tick(binding.presetList)
+        if (picked.id != preset.id) pushHistory()
         preset = picked
         prefs.presetId = picked.id
         vm.presetId = picked.id
@@ -375,6 +402,7 @@ class EditActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.edit_crop_title))
             .setItems(labels) { _, which ->
+                pushHistory()
                 cropRatio = ratios[which].second
                 vm.cropRatio = cropRatio
                 updateCropUi()
@@ -428,6 +456,62 @@ class EditActivity : AppCompatActivity() {
                 requestRender()
             }
         }
+    }
+
+    // ---------- 撤销 / 重做 ----------
+
+    private fun snapshot(): EditSnapshot =
+        EditSnapshot(preset.id, strength, sharpen, rotateSteps, cropRatio)
+
+    /** 改动之前先把当前状态压进撤销栈；任何新动作都会清空重做栈。 */
+    private fun pushHistory() {
+        vm.undoStack.add(snapshot())
+        vm.redoStack.clear()
+        updateUndoUi()
+    }
+
+    private fun undo() {
+        if (vm.undoStack.isEmpty()) return
+        vm.redoStack.add(snapshot())
+        restore(vm.undoStack.removeAt(vm.undoStack.size - 1))
+    }
+
+    private fun redo() {
+        if (vm.redoStack.isEmpty()) return
+        vm.undoStack.add(snapshot())
+        restore(vm.redoStack.removeAt(vm.redoStack.size - 1))
+    }
+
+    private fun restore(s: EditSnapshot) {
+        preset = FoodPreset.byId(s.presetId)
+        strength = s.strength
+        sharpen = s.sharpen
+        rotateSteps = s.rotateSteps
+        cropRatio = s.cropRatio
+        vm.presetId = preset.id
+        vm.strength = strength
+        vm.sharpen = sharpen
+        vm.rotateSteps = rotateSteps
+        vm.cropRatio = cropRatio
+        presetAdapter.select(preset.id)
+        updateTip()
+        updateSharpenUi()
+        updateCropUi()
+        val pct = (strength * 100).roundToInt()
+        binding.strengthSeek.progress = pct
+        binding.strengthValue.text = getString(R.string.edit_strength_value, pct)
+        updateUndoUi()
+        reloadPreview()
+    }
+
+    /** 撤销/重做按钮：栈空时压暗并禁点，不给假按钮。 */
+    private fun updateUndoUi() {
+        val canUndo = vm.undoStack.isNotEmpty()
+        val canRedo = vm.redoStack.isNotEmpty()
+        binding.undoButton.isEnabled = canUndo
+        binding.undoButton.alpha = if (canUndo) 1f else 0.35f
+        binding.redoButton.isEnabled = canRedo
+        binding.redoButton.alpha = if (canRedo) 1f else 0.35f
     }
 
     // ---------- 渲染 ----------

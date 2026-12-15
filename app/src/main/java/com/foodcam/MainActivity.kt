@@ -60,7 +60,8 @@ class MainActivity : AppCompatActivity() {
     private var generation = 0
 
     private var selecting = false
-    private val selected = LinkedHashSet<String>()
+    private var selected = LinkedHashSet<String>()
+    private var batchBusy = false
 
     /**
      * 多选时的返回键。
@@ -90,6 +91,18 @@ class MainActivity : AppCompatActivity() {
             if (result.resultCode == RESULT_OK) {
                 result.data?.getStringExtra(EditActivity.EXTRA_RESULT_URI)?.let {
                     adapter.invalidate(Uri.parse(it))
+                }
+            }
+        }
+
+    /** 看图页里「再调色」覆盖了原图：回来拿 uri 作废那一格缓存并重读。 */
+    private val viewerLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                val raw = result.data?.getStringExtra(EditActivity.EXTRA_RESULT_URI)
+                if (raw != null) {
+                    adapter.invalidate(Uri.parse(raw))
+                    refresh()
                 }
             }
         }
@@ -155,6 +168,11 @@ class MainActivity : AppCompatActivity() {
         }
         Press.attach(binding.selectCancel, 0.94f)
         Press.attach(binding.selectDelete, 0.94f)
+        Press.attach(binding.selectFilter, 0.94f)
+        binding.selectFilter.setOnClickListener {
+            Haptics.tick(binding.selectFilter)
+            confirmBatchFilter()
+        }
 
         // 滚到底自动接下一页：不再"只列最近 300 张"，老照片也能翻到
         binding.grid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -323,6 +341,118 @@ class MainActivity : AppCompatActivity() {
         backForSelection.isEnabled = selecting
     }
 
+    // ---------- 批量套滤镜 ----------
+
+    /** 选中若干张后，挑一档滤镜一次性全部套上（原地覆盖，不新建）。 */
+    private fun confirmBatchFilter() {
+        if (batchBusy) {
+            toast(getString(R.string.selection_filter_busy))
+            return
+        }
+        if (selected.isEmpty()) {
+            toast(getString(R.string.selection_none))
+            return
+        }
+        val presets = FoodPreset.ALL
+        val labels = presets.map { it.label }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.selection_filter_title, selected.size))
+            .setItems(labels) { _, which ->
+                applyBatchFilter(presets[which], selected.toList())
+            }
+            .setNegativeButton(R.string.selection_cancel, null)
+            .show()
+    }
+
+    private fun applyBatchFilter(preset: FoodPreset, uris: List<String>) {
+        if (batchBusy) return
+        batchBusy = true
+        val prefs = Prefs(this)
+        val adjust = ColorPipeline.blend(preset.adjust, prefs.strength / 100f).copy(
+            sharpen = if (prefs.sharpenEnabled) EditActivity.SHARPEN_AMOUNT else 0f
+        )
+        toast(getString(R.string.selection_filter_applying, uris.size))
+        io.execute {
+            var done = 0
+            var failed = 0
+            for (raw in uris) {
+                val uri = Uri.parse(raw)
+                val ok = runCatching { applyFilterToUri(uri, adjust) }.getOrDefault(false)
+                if (ok) done++ else failed++
+            }
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                batchBusy = false
+                if (done > 0) Haptics.strong(binding.selectFilter)
+                if (done > 0) toast(getString(R.string.selection_filter_done, done))
+                if (failed > 0) toast(getString(R.string.selection_filter_failed, failed))
+                // 原地覆盖 uri 没变，缓存里的旧缩略图要逐张作废
+                for (raw in uris) adapter.invalidate(Uri.parse(raw))
+                exitSelection()
+                refresh()
+            }
+        }
+    }
+
+    /** 单张：拷到临时文件 → 解码（含 EXIF 转正）→ 套滤镜 → 原条目覆盖 → 删临时文件。 */
+    private fun applyFilterToUri(uri: Uri, adjust: ColorPipeline.Adjust): Boolean {
+        val tmp = TempFiles.newImport(this)
+        try {
+            val copied = runCatching {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                }
+                tmp.length() > 0
+            }.getOrDefault(false)
+            if (!copied) return false
+
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(tmp.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+            var sample = 1
+            val longest = maxOf(bounds.outWidth, bounds.outHeight)
+            while (longest / (sample * 2) >= 4096) sample *= 2
+            val decoded = android.graphics.BitmapFactory.decodeFile(
+                tmp.absolutePath,
+                android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+            ) ?: return false
+
+            // EXIF 方向转正（同 EditActivity.applyExif 的做法）
+            val exif = runCatching {
+                android.media.ExifInterface(tmp.absolutePath).getAttributeInt(
+                    android.media.ExifInterface.TAG_ORIENTATION,
+                    android.media.ExifInterface.ORIENTATION_NORMAL
+                )
+            }.getOrDefault(android.media.ExifInterface.ORIENTATION_NORMAL)
+            val matrix = android.graphics.Matrix()
+            when (exif) {
+                android.media.ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                android.media.ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                android.media.ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                android.media.ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    matrix.postRotate(90f); matrix.postScale(-1f, 1f)
+                }
+                android.media.ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    matrix.postRotate(270f); matrix.postScale(-1f, 1f)
+                }
+                else -> Unit
+            }
+            val source = if (matrix.isIdentity) decoded else
+                android.graphics.Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+                    .also { if (it !== decoded) decoded.recycle() }
+
+            val out = ColorPipeline.apply(source, adjust)
+            source.recycle()
+            val ok = ImageStore.overwrite(applicationContext, uri, out, tmp.absolutePath)
+            out.recycle()
+            return ok
+        } finally {
+            TempFiles.delete(tmp)
+        }
+    }
+
     private fun confirmDeleteSelected() {
         if (selected.isEmpty()) {
             toast(getString(R.string.selection_none))
@@ -415,7 +545,7 @@ class MainActivity : AppCompatActivity() {
         Haptics.tick(binding.grid)
         // 应用内看图：捏合放大、删除、再调色。以前这里是 ACTION_VIEW，把人送去系统看图应用
         val position = adapter.currentList.indexOf(photo)
-        startActivity(
+        viewerLauncher.launch(
             Intent(this, PhotoViewerActivity::class.java)
                 .putExtra(PhotoViewerActivity.EXTRA_URI, photo.uri.toString())
                 .putExtra(PhotoViewerActivity.EXTRA_INDEX, position)
