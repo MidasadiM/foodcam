@@ -1406,7 +1406,9 @@ class CameraActivity : AppCompatActivity() {
                 binding.switchButton.setPadding(pad, pad, pad, pad)
             }
             val lp = binding.switchButton.layoutParams as FrameLayout.LayoutParams
-            val wantRight = dp(32)
+            // 和左侧引导图镜像对称：离快门边缘同样 16dp（引导图：快门半宽 39 + 间隙 16 + 宽 88），
+            // 不再按屏幕右边缘硬钉 32dp——那样左边贴着快门、右边离快门老远，视觉重量不平。
+            val wantRight = resources.displayMetrics.widthPixels / 2 - dp(39) - dp(16) - size
             // 快门 78dp、底边距 36dp：圆心在离底 36+39=75dp，按钮按同一圆心摆
             val wantBottom = bars.bottom + dp(36) + (dp(78) - size) / 2
             if (lp.gravity != (Gravity.BOTTOM or Gravity.END) ||
