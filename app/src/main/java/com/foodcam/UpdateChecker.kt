@@ -24,6 +24,8 @@ object UpdateChecker {
     const val ISSUES_PAGE = "https://github.com/$REPO/issues"
     const val LICENSE_PAGE = "https://github.com/$REPO/blob/main/LICENSE"
     private const val API_LATEST = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val RELEASE_LATEST_PAGE = "https://github.com/$REPO/releases/latest"
+    private const val APK_LATEST_URL = "https://github.com/$REPO/releases/latest/download/app-debug.apk"
 
     data class Release(
         /** 形如 v0.1.25 */
@@ -37,37 +39,72 @@ object UpdateChecker {
         val sha256: String?
     )
 
-    /** 查最新正式版。网络/解析失败直接抛，调用方转成界面上的错误文案。 */
+    /**
+     * 查最新正式版。GitHub API 被限流或被拦截时，退到 releases/latest 的 302 跳转里读 tag；
+     * 跳转路径拿不到说明和 SHA，就只按固定 APK 地址下载，签名仍由系统安装器校验。
+     */
     fun latest(): Release {
+        return runCatching { latestFromApi() }
+            .getOrElse { apiError ->
+                runCatching { latestFromReleasePage() }.getOrElse { throw apiError }
+            }
+    }
+
+    private fun latestFromApi(): Release {
         val body = httpGet(API_LATEST)
         val json = JSONObject(body)
         val tag = json.optString("tag_name").ifEmpty { throw IllegalStateException("没有 tag") }
         val assets = json.optJSONArray("assets")
             ?: throw IllegalStateException("这个 release 没有资产")
 
-        var apkUrl = ""
         var apkSize = 0L
         var digest: String? = null
         for (i in 0 until assets.length()) {
             val asset = assets.getJSONObject(i)
             val name = asset.optString("name")
             if (!name.endsWith(".apk")) continue
-            apkUrl = asset.optString("browser_download_url")
             apkSize = asset.optLong("size")
             digest = asset.optString("digest").takeIf { it.startsWith("sha256:") }
                 ?.removePrefix("sha256:")
             break
         }
-        if (apkUrl.isEmpty()) throw IllegalStateException("没有 apk 资产")
 
         return Release(
             tag = tag,
             version = tag.removePrefix("v"),
             notes = json.optString("body").trim(),
-            apkUrl = apkUrl,
+            apkUrl = APK_LATEST_URL,
             apkSize = apkSize,
             sha256 = digest?.lowercase()
         )
+    }
+
+    private fun latestFromReleasePage(): Release {
+        val conn = (URL(RELEASE_LATEST_PAGE).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            instanceFollowRedirects = false
+            setRequestProperty("User-Agent", "foodcam-update")
+            setRequestProperty("Accept", "text/html")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 300..399) throw IllegalStateException("HTTP $code")
+            val location = conn.getHeaderField("Location")
+                ?: throw IllegalStateException("没有跳转地址")
+            val tag = Regex("/releases/tag/([^?#/]+)").find(location)?.groupValues?.get(1)
+                ?: throw IllegalStateException("无法解析最新版本")
+            return Release(
+                tag = tag,
+                version = tag.removePrefix("v"),
+                notes = "",
+                apkUrl = APK_LATEST_URL,
+                apkSize = 0L,
+                sha256 = null
+            )
+        } finally {
+            conn.disconnect()
+        }
     }
 
     /** latest 比 current 新吗。按 . 分段比数字，段数不同就补 0。 */
@@ -93,7 +130,7 @@ object UpdateChecker {
 
         val conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
-            readTimeout = 30_000
+            readTimeout = 60_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "foodcam-update")
             setRequestProperty("Accept", "application/octet-stream")

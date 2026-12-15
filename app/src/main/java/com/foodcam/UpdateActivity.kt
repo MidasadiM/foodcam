@@ -1,8 +1,8 @@
 package com.foodcam
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -93,7 +93,7 @@ class UpdateActivity : AppCompatActivity() {
                     .onFailure { t ->
                         pending = null
                         showStatus(
-                            getString(R.string.update_failed, t.message ?: "网络不通"),
+                            getString(R.string.update_failed, friendlyError(t)),
                             R.color.warn
                         )
                     }
@@ -131,7 +131,7 @@ class UpdateActivity : AppCompatActivity() {
                 main.post {
                     if (isFinishing || isDestroyed) return@post
                     resetAfterDownload()
-                    showStatus(getString(R.string.update_download_failed, t.message ?: "网络不通"), R.color.warn)
+                    showStatus(getString(R.string.update_download_failed, friendlyError(t)), R.color.warn)
                 }
                 return@execute
             }
@@ -158,14 +158,51 @@ class UpdateActivity : AppCompatActivity() {
     }
 
     private fun install(apk: File) {
-        val uri: Uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+        if (!canInstallPackages()) {
+            showStatus(getString(R.string.update_install_permission_hint), R.color.warn)
+            openUnknownAppSettings()
+            return
+        }
+
+        val uri = try {
+            FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+        } catch (t: Exception) {
+            showStatus(getString(R.string.update_install_failed_detail, friendlyError(t)), R.color.warn)
+            return
+        }
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             startActivity(intent)
-        } catch (t: ActivityNotFoundException) {
+        } catch (t: Exception) {
+            showStatus(getString(R.string.update_install_failed_detail, friendlyError(t)), R.color.warn)
             Toast.makeText(this, R.string.update_install_failed, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun canInstallPackages(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
+
+    private fun openUnknownAppSettings() {
+        val intent = Intent("android.settings.MANAGE_UNKNOWN_APP", Uri.parse("package:$packageName"))
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent("android.settings.SETTINGS"))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun friendlyError(t: Throwable): String {
+        val raw = t.message?.takeIf { it.isNotBlank() }
+        return when (t) {
+            is java.net.UnknownHostException -> "域名无法解析，GitHub 可能被拦截"
+            is java.net.SocketTimeoutException -> "连接超时，请检查网络或 VPN"
+            is javax.net.ssl.SSLException -> "连接被中断或证书校验失败，换网络/VPN 试试"
+            else -> raw ?: "网络不通"
         }
     }
 
