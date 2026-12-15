@@ -1410,22 +1410,34 @@ class CameraActivity : AppCompatActivity() {
                 binding.switchButton.setPadding(pad, pad, pad, pad)
             }
             val lp = binding.switchButton.layoutParams as FrameLayout.LayoutParams
-            // 放在「快门右边缘 ~ 屏幕右边缘」这段间距的正中间：按 Zand 要求取两端的中心点
+            // 竖屏 / 横屏 90°：放在快门右侧间距的中点；横屏 270° 时引导图会镜像到右侧
+            //（见 applyOrientation 的 flipped），切换键跟着镜像到快门左侧间距的中点，免得被引导图盖住。
             val screenW = resources.displayMetrics.widthPixels
-            val shutterRight = screenW / 2 + dp(39)
-            val centerX = (shutterRight + screenW) / 2f
-            val wantRight = (screenW - centerX - size / 2f).toInt()
+            val flipped = glyphRotation == 270f
+            val wantGravity = Gravity.BOTTOM or (if (flipped) Gravity.START else Gravity.END)
+            val wantMargin: Int
+            if (flipped) {
+                val shutterLeft = screenW / 2 - dp(39)
+                val centerX = shutterLeft / 2f
+                wantMargin = (centerX - size / 2f).toInt().coerceAtLeast(0)
+            } else {
+                val shutterRight = screenW / 2 + dp(39)
+                val centerX = (shutterRight + screenW) / 2f
+                wantMargin = (screenW - centerX - size / 2f).toInt()
+            }
             // 快门 78dp、底边距 36dp：圆心在离底 36+39=75dp，按钮按同一圆心摆
             val wantBottom = bars.bottom + dp(36) + (dp(78) - size) / 2
-            if (lp.gravity != (Gravity.BOTTOM or Gravity.END) ||
+            if (lp.gravity != wantGravity ||
                 lp.width != size || lp.height != size ||
-                lp.leftMargin != 0 || lp.rightMargin != wantRight || lp.bottomMargin != wantBottom
+                lp.leftMargin != (if (flipped) wantMargin else 0) ||
+                lp.rightMargin != (if (flipped) 0 else wantMargin) ||
+                lp.bottomMargin != wantBottom
             ) {
-                lp.gravity = Gravity.BOTTOM or Gravity.END
+                lp.gravity = wantGravity
                 lp.width = size
                 lp.height = size
-                lp.leftMargin = 0
-                lp.rightMargin = wantRight
+                lp.leftMargin = if (flipped) wantMargin else 0
+                lp.rightMargin = if (flipped) 0 else wantMargin
                 lp.topMargin = 0
                 lp.bottomMargin = wantBottom
                 binding.switchButton.layoutParams = lp
