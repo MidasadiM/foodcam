@@ -48,6 +48,7 @@ import androidx.camera.extensions.ExtensionMode
 import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -181,7 +182,7 @@ class CameraActivity : AppCompatActivity() {
         const val PANEL_W_DP = 200
 
         /** 画幅菜单那张卡片的宽度：左右内边距 14×2 + 三枚 76dp 瓦片 + 两条 4dp 间隔。 */
-        const val MENU_CARD_W_DP = 264
+        const val MENU_CARD_W_DP = 236
 
         /** 菜单里一枚瓦片的宽度：圆盘 52dp 居中，上下留白后约 76dp 才排得开小字。 */
         const val MENU_TILE_W_DP = 76
@@ -841,18 +842,30 @@ class CameraActivity : AppCompatActivity() {
         popup.showAsDropDown(binding.filterEntry, 0, dp(6))
     }
 
-    // ---------- 画幅 / 定时 / HDR 菜单 ----------
+    // ---------- 设置菜单（画幅 / 定时 / HDR）----------
 
     /**
-     * 顶栏中间那颗：画幅 / 定时 / HDR。
+     * 菜单里的三枚按钮。
      *
-     * 样式照系统相机那张「网格圆钮」面板做：每个选项是一枚圆盘 + 底下一行小字，
-     * 当前生效的那枚是品牌黄实心、字也变黄；没选中的是半透明白圆盘。
-     * 这样一眼能看出「这组里现在选的是哪个」，比之前一列纯文字行更好点。
+     * 学系统相机那套：一枚按钮就是一个「模式开关」——点一下换下一档，底下小字告诉你现在是哪一档，
+     * 不再是「三个选项排一排选一个」。这样顶栏那颗入口只负责开门，菜单里也是三个动作，
+     * 而不是八个静态选项，横屏竖屏都只有一行。
      *
-     * 以前这三样各占一颗常驻胶囊，顶栏挤成五颗；现在只留一个入口，
-     * 「有额外开关开着」这件事交给入口胶囊自己的黄描边表示（见 updateEntryState）。
+     * 点完菜单不关：换档立刻能看到小字变化和取景框收缩，要连按两下换到 10 秒也不用重开。
      */
+    private var tileAspect: MenuTile? = null
+    private var tileTimer: MenuTile? = null
+    private var tileHdr: MenuTile? = null
+
+    /** 一枚菜单按钮：一个圆盘 + 底下一行小字，圆盘里可能是图标也可能是字（HDR）。 */
+    private class MenuTile(
+        val root: LinearLayout,
+        val circle: FrameLayout,
+        val icon: ImageView,
+        val glyph: TextView,
+        val caption: TextView
+    )
+
     private fun showCaptureMenu() {
         Haptics.click(binding.aspectEntry)
         menuPopup?.dismiss()
@@ -862,164 +875,84 @@ class CameraActivity : AppCompatActivity() {
             setPadding(dp(14), dp(12), dp(14), dp(14))
             background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.bg_aspect_menu)
         }
-
-        // 1. 画幅
-        card.addView(menuSectionTitle(R.string.camera_section_aspect))
-        card.addView(
-            menuTileRow(
-                menuTile(R.drawable.ic_ratio_43, null, getString(CaptureAspect.FOUR_THREE.labelRes), aspect == CaptureAspect.FOUR_THREE) {
-                    pickAspect(CaptureAspect.FOUR_THREE)
-                },
-                menuTile(R.drawable.ic_ratio_169, null, getString(CaptureAspect.SIXTEEN_NINE.labelRes), aspect == CaptureAspect.SIXTEEN_NINE) {
-                    pickAspect(CaptureAspect.SIXTEEN_NINE)
-                },
-                menuTile(R.drawable.ic_ratio_full, null, getString(CaptureAspect.SCREEN.labelRes), aspect == CaptureAspect.SCREEN) {
-                    pickAspect(CaptureAspect.SCREEN)
-                }
-            )
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        val tiles = listOf(
+            buildMenuTile(R.string.setting_aspect) { cycleAspect() },
+            buildMenuTile(R.string.setting_timer) { cycleTimer() },
+            buildMenuTile(R.string.setting_hdr) { cycleHdr() }
         )
-
-        // 2. 定时
-        card.addView(menuSectionTitle(R.string.camera_section_timer))
-        card.addView(
-            menuTileRow(
-                menuTile(R.drawable.ic_timer, null, getString(R.string.camera_timer_row_off), timerSeconds == 0) {
-                    pickTimer(0)
-                },
-                menuTile(R.drawable.ic_timer, null, getString(R.string.camera_timer_row_3), timerSeconds == 3) {
-                    pickTimer(3)
-                },
-                menuTile(R.drawable.ic_timer, null, getString(R.string.camera_timer_row_10), timerSeconds == 10) {
-                    pickTimer(10)
-                }
-            )
-        )
-
-        // 3. HDR：这台机器没开放扩展就整段不显示，不给一个点了没用的按钮
-        if (hdrAvailable) {
-            card.addView(menuSectionTitle(R.string.camera_section_hdr))
-            card.addView(
-                menuTileRow(
-                    menuTile(0, "HDR", getString(R.string.camera_switch_off), !hdrEnabled) {
-                        setHdr(false)
-                    },
-                    menuTile(0, "HDR", getString(R.string.camera_switch_on), hdrEnabled) {
-                        setHdr(true)
-                    }
-                )
+        tileAspect = tiles[0]
+        tileTimer = tiles[1]
+        tileHdr = tiles[2]
+        for ((index, tile) in tiles.withIndex()) {
+            row.addView(
+                tile.root,
+                LinearLayout.LayoutParams(dp(MENU_TILE_W_DP), LinearLayout.LayoutParams.WRAP_CONTENT)
+                    .apply { if (index > 0) marginStart = dp(4) }
             )
         }
+        card.addView(row)
+
+        renderCaptureMenu()
 
         val popup = orientedMenuPopup(card, dp(MENU_CARD_W_DP))
         popup.setOnDismissListener {
             menuPopup = null
             menuOpen = false
             collapseOnBack.isEnabled = false
+            tileAspect = null
+            tileTimer = null
+            tileHdr = null
         }
         menuPopup = popup
         menuOpen = true
         collapseOnBack.isEnabled = true
 
-        // 挂在画幅胶囊下面，居中对齐。横屏时菜单元是转过来的、宽高互换过，
+        // 挂在入口胶囊下面，居中对齐。横屏时菜单元是转过来的、宽高互换过，
         // 所以 dx 用 popup.width（旋转后的宽度）来算，视觉上仍然对准那颗胶囊。
         val dx = (binding.aspectEntry.width - popup.width) / 2
         popup.showAsDropDown(binding.aspectEntry, dx, dp(6))
     }
 
-    /** 菜单里的小标题：一行灰字，压低存在感，只起分组作用。 */
-    private fun menuSectionTitle(textRes: Int): TextView =
-        TextView(this).apply {
-            setText(textRes)
-            textSize = 11f
-            letterSpacing = 0.08f
-            setTextColor(ContextCompat.getColor(this@CameraActivity, R.color.text_tertiary))
-            setPadding(dp(2), dp(2), 0, dp(6))
-        }
-
-    /** 一行瓦片，横向等间距排开，整体居中。 */
-    private fun menuTileRow(vararg tiles: View): LinearLayout =
-        LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            for ((index, tile) in tiles.withIndex()) {
-                addView(
-                    tile,
-                    LinearLayout.LayoutParams(dp(MENU_TILE_W_DP), LinearLayout.LayoutParams.WRAP_CONTENT)
-                        .apply { if (index > 0) marginStart = dp(4) }
-                )
-            }
-            setPadding(0, 0, 0, dp(10))
-        }
-
-    /**
-     * 一枚圆形瓦片：圆盘里放图标（没有图标就用文字，HDR 那种），底下跟一行小字。
-     *
-     * @param iconRes 图标资源，0 表示用 [iconText] 直接画字
-     * @param on 当前是不是这一组里生效的那个：生效则黄底 + 黄字，圆盘里的图案转成深色
-     */
-    private fun menuTile(
-        iconRes: Int,
-        iconText: String?,
-        label: String,
-        on: Boolean,
-        onClick: () -> Unit
-    ): LinearLayout {
+    /** 造一枚圆盘按钮：外壳、圆盘、图标、替代图标的字、底下的说明小字，全部先建好，状态由 render 刷。 */
+    private fun buildMenuTile(@StringRes labelRes: Int, onClick: () -> Unit): MenuTile {
         val circle = FrameLayout(this).apply {
-            background = ContextCompat.getDrawable(
-                this@CameraActivity,
-                if (on) R.drawable.bg_menu_tile_on else R.drawable.bg_menu_tile
-            )
+            background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.bg_menu_tile)
         }
-        // 黄底上的图案要是黑的，不然白字压在黄上糊成一片
-        val glyphColor = ContextCompat.getColor(
-            this,
-            if (on) R.color.surface else R.color.text_primary
+        val icon = ImageView(this)
+        circle.addView(icon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        val glyph = TextView(this).apply {
+            textSize = 12f
+            letterSpacing = 0.02f
+            visibility = View.GONE
+        }
+        circle.addView(
+            glyph,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
         )
-        if (iconRes != 0) {
-            circle.addView(
-                ImageView(this).apply {
-                    setImageResource(iconRes)
-                    imageTintList = android.content.res.ColorStateList.valueOf(glyphColor)
-                },
-                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)
-            )
-        } else {
-            circle.addView(
-                TextView(this).apply {
-                    text = iconText
-                    textSize = 12f
-                    letterSpacing = 0.02f
-                    setTextColor(glyphColor)
-                },
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    Gravity.CENTER
-                )
-            )
-        }
-
         val caption = TextView(this).apply {
-            text = label
             textSize = 11f
             gravity = Gravity.CENTER
-            setTextColor(
-                ContextCompat.getColor(
-                    this@CameraActivity,
-                    if (on) R.color.brand else R.color.text_secondary
-                )
-            )
         }
-
-        return LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(circle, LinearLayout.LayoutParams(dp(52), dp(52)))
             addView(
                 caption,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = dp(7) }
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(7) }
             )
+            contentDescription = getString(labelRes)
             isClickable = true
             isFocusable = true
             setOnClickListener {
@@ -1028,9 +961,118 @@ class CameraActivity : AppCompatActivity() {
             }
             Press.attach(this, 0.92f)
         }
+        return MenuTile(root, circle, icon, glyph, caption)
     }
 
-    // ---------- 构图 ----------
+    /** 把三枚按钮按当前状态刷一遍：黄盘＝这一档正在起作用，灰字＝没开。 */
+    private fun renderCaptureMenu() {
+        tileAspect?.let { tile ->
+            renderMenuTile(
+                tile,
+                on = false,
+                iconRes = when (aspect) {
+                    CaptureAspect.FOUR_THREE -> R.drawable.ic_ratio_43
+                    CaptureAspect.SIXTEEN_NINE -> R.drawable.ic_ratio_169
+                    CaptureAspect.SCREEN -> R.drawable.ic_ratio_full
+                },
+                glyphText = null,
+                caption = getString(aspect.labelRes),
+                enabled = true
+            )
+        }
+        tileTimer?.let { tile ->
+            renderMenuTile(
+                tile,
+                on = timerSeconds > 0,
+                iconRes = R.drawable.ic_timer,
+                glyphText = null,
+                caption = getString(
+                    when (timerSeconds) {
+                        3 -> R.string.camera_timer_row_3
+                        10 -> R.string.camera_timer_row_10
+                        else -> R.string.camera_timer_row_off
+                    }
+                ),
+                enabled = true
+            )
+        }
+        tileHdr?.let { tile ->
+            renderMenuTile(
+                tile,
+                on = hdrEnabled,
+                iconRes = 0,
+                glyphText = "HDR",
+                caption = getString(R.string.setting_hdr),
+                // 机器没开放 HDR 扩展：按钮留着（用户找得到），但压暗、点了只提示不支持
+                enabled = hdrAvailable
+            )
+        }
+    }
+
+    private fun renderMenuTile(
+        tile: MenuTile,
+        on: Boolean,
+        iconRes: Int,
+        glyphText: String?,
+        caption: String,
+        enabled: Boolean
+    ) {
+        tile.circle.setBackgroundResource(if (on) R.drawable.bg_menu_tile_on else R.drawable.bg_menu_tile)
+        // 黄底上的图案要是黑的，白字压在黄上会糊成一片
+        val fg = ContextCompat.getColor(this, if (on) R.color.surface else R.color.text_primary)
+        if (iconRes != 0) {
+            tile.icon.visibility = View.VISIBLE
+            tile.glyph.visibility = View.GONE
+            tile.icon.setImageResource(iconRes)
+            tile.icon.imageTintList = android.content.res.ColorStateList.valueOf(fg)
+        } else {
+            tile.icon.visibility = View.GONE
+            tile.glyph.visibility = View.VISIBLE
+            tile.glyph.text = glyphText
+            tile.glyph.setTextColor(fg)
+        }
+        tile.caption.text = caption
+        tile.caption.setTextColor(
+            ContextCompat.getColor(
+                this,
+                when {
+                    !enabled -> R.color.text_tertiary
+                    on -> R.color.brand
+                    else -> R.color.text_secondary
+                }
+            )
+        )
+        tile.root.alpha = if (enabled) 1f else 0.45f
+    }
+
+    /** 画幅：4:3 → 16:9 → 全屏 → 4:3，点一下换一档。 */
+    private fun cycleAspect() {
+        aspect = when (aspect) {
+            CaptureAspect.FOUR_THREE -> CaptureAspect.SIXTEEN_NINE
+            CaptureAspect.SIXTEEN_NINE -> CaptureAspect.SCREEN
+            CaptureAspect.SCREEN -> CaptureAspect.FOUR_THREE
+        }
+        prefs.aspectId = aspect.id
+        applyAspect()
+        renderCaptureMenu()
+    }
+
+    /** HDR：开 ↔ 关。绑不上扩展就保持原状并报一声，不假装成功了。 */
+    private fun cycleHdr() {
+        if (!hdrAvailable) {
+            toast(getString(R.string.camera_hdr_unavailable))
+            return
+        }
+        val next = !hdrEnabled
+        if (!bindForHdr(next)) {
+            toast(getString(R.string.camera_hdr_failed))
+            return
+        }
+        hdrEnabled = next
+        prefs.hdrEnabled = next
+        updateEntryState()
+        renderCaptureMenu()
+    }
 
     // ---------- 构图 ----------
 
@@ -1057,7 +1099,7 @@ class CameraActivity : AppCompatActivity() {
     /** 把当前比例同步给取景框和暗角层。这两层原来都写死 4:3，不跟着变的话换了比例看不出来。 */
     private fun applyAspect() {
         val shortOverLong = WindowSize.shortOverLong(this, aspect)
-        binding.aspectLabel.text = getString(aspect.labelRes)
+
         binding.composeOverlay.aspect = shortOverLong
         binding.vignetteOverlay.aspect = shortOverLong
         binding.aspectEntry.contentDescription = getString(
@@ -1597,22 +1639,25 @@ class CameraActivity : AppCompatActivity() {
 
     // ---------- 定时 / HDR ----------
 
-    /** 菜单里选了定时档位：0 / 3 / 10 秒，立刻落盘并收菜单。 */
-    private fun pickTimer(seconds: Int) {
-        dismissMenu()
-        if (seconds == timerSeconds) return
-        timerSeconds = seconds
-        prefs.timerSeconds = seconds
+    /** 定时：关 → 3 秒 → 10 秒 → 关，点一下换一档，菜单不关。 */
+    private fun cycleTimer() {
+        timerSeconds = when (timerSeconds) {
+            0 -> 3
+            3 -> 10
+            else -> 0
+        }
+        prefs.timerSeconds = timerSeconds
         // 倒计时还没走完就改档：把旧的撤掉，免得数到一半又按新档重来
         if (countdownLeft > 0) cancelCountdown()
         updateEntryState()
+        renderCaptureMenu()
     }
 
     /**
      * 顶栏中间那颗胶囊的状态。
      *
-     * 定时 / HDR 都收进这一个入口了，所以入口本身只显示画幅值；
-     * 「里面还有额外开关开着」靠描黄边表示——用户不看菜单也知道有事在生效。
+     * 入口本身只是一颗九点图标（见 activity_camera），说不清里面装了什么，
+     * 所以「定时或 HDR 正开着」这件事靠描黄边表示——不看菜单也知道有额外开关在生效。
      */
     private fun updateEntryState() {
         binding.aspectEntry.isSelected = timerSeconds > 0 || hdrEnabled
@@ -1690,27 +1735,12 @@ class CameraActivity : AppCompatActivity() {
                     prefs.hdrEnabled = false
                 }
                 updateEntryState()
+                // 能力问回来的这一刻菜单可能正开着，把 HDR 那枚从一开始的「压暗」刷成可用
+                renderCaptureMenu()
                 // 上次开着 HDR：启动时还没问到能力，先用普通后摄绑的，这里补一次扩展绑定
                 if (available && hdrEnabled && camera != null) bindForHdr(true)
             }, ContextCompat.getMainExecutor(this))
         }, ContextCompat.getMainExecutor(this))
-    }
-
-    /** 菜单里选了 HDR 开 / 关。真去重绑相机，绑不上就保持原状并报一声。 */
-    private fun setHdr(on: Boolean) {
-        dismissMenu()
-        if (!hdrAvailable) {
-            toast(getString(R.string.camera_hdr_unavailable))
-            return
-        }
-        if (on == hdrEnabled) return
-        if (!bindForHdr(on)) {
-            toast(getString(R.string.camera_hdr_failed))
-            return
-        }
-        hdrEnabled = on
-        prefs.hdrEnabled = on
-        updateEntryState()
     }
 
     /** HDR 打开时绑定的 selector；没开或者管理器还没回来就返回 null（走普通后摄）。 */

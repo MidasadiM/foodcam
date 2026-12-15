@@ -96,7 +96,8 @@
             android:textSize="13sp" />
     </LinearLayout>
 
-        <!-- 比例入口：只留当前比例的刻字读数（4:3 / 16:9 / 全屏），文字居中，不带箭头 -->
+        <!-- 设置入口：一颗九点图标，点开是「画幅 / 定时 / HDR」那张菜单，
+             不再是「当前值 + 下箭头」——三样都收进去了，任何单一读数都说不清它装了什么 -->
         <LinearLayout
             android:id="@+id/aspectEntry"
             android:layout_width="wrap_content"
@@ -110,23 +111,12 @@
             android:paddingStart="14dp"
             android:paddingEnd="14dp">
 
-            <TextView
-                android:id="@+id/aspectLabel"
-                style="@style/EtchValue"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:includeFontPadding="false"
-                android:textSize="12sp" />
-
-            <!-- 下箭头：告诉人这颗是「点开选」，不再是一点就换下一档 -->
             <ImageView
-                android:layout_width="10dp"
-                android:layout_height="10dp"
-                android:layout_marginStart="5dp"
-                android:alpha="0.6"
+                android:id="@+id/aspectIcon"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
                 android:contentDescription="@null"
-                android:src="@drawable/ic_chevron_down"
+                android:src="@drawable/ic_grid_menu"
                 app:tint="@color/text_primary" />
         </LinearLayout>
     </FrameLayout>
