@@ -83,6 +83,17 @@
             android:textColor="@color/warn" />
 
         <TextView
+            android:id="@+id/share"
+            style="@style/EtchCN"
+            android:layout_width="88dp"
+            android:layout_height="44dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/chip_bg"
+            android:gravity="center"
+            android:text="@string/viewer_share"
+            android:textColor="@color/text_primary" />
+
+        <TextView
             android:id="@+id/reedit"
             android:layout_width="104dp"
             android:layout_height="44dp"

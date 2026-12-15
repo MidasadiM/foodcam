@@ -44,6 +44,7 @@
                     android:id="@+id/importButton"
                     android:layout_width="wrap_content"
                     android:layout_height="32dp"
+                    android:layout_marginEnd="4dp"
                     android:background="@drawable/chip_bg"
                     android:gravity="center"
                     android:paddingStart="14dp"
@@ -51,6 +52,16 @@
                     android:text="@string/main_import"
                     android:textColor="@color/text_primary"
                     android:textSize="12sp" />
+
+                <!-- 设置：以前只有"长按标题"这一条暗道，没人找得到 -->
+                <ImageView
+                    android:id="@+id/settingsButton"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/main_settings"
+                    android:padding="6dp"
+                    android:src="@drawable/ic_settings" />
             </LinearLayout>
 
             <!-- 读数条：照片数量就是这台机器的快门计数 -->
@@ -68,6 +79,52 @@
                 android:layout_height="1dp"
                 android:layout_marginTop="14dp"
                 android:background="@color/divider" />
+        </LinearLayout>
+
+        <!-- 多选条：长按一张照片才出现，取消或删完自己收起来 -->
+        <LinearLayout
+            android:id="@+id/selectBar"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/selectCount"
+                style="@style/EtchValue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/brand" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/selectCancel"
+                style="@style/EtchCN"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:gravity="center"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="@string/selection_cancel"
+                android:textColor="@color/text_primary" />
+
+            <TextView
+                android:id="@+id/selectDelete"
+                style="@style/EtchCN"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:gravity="center"
+                android:paddingStart="14dp"
+                android:paddingEnd="4dp"
+                android:text="@string/selection_delete"
+                android:textColor="@color/warn" />
         </LinearLayout>
 
         <FrameLayout

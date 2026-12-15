@@ -257,6 +257,12 @@ class CameraActivity : AppCompatActivity() {
         }
         onBackPressedDispatcher.addCallback(this, collapseOnBack)
         binding.shutter.setOnClickListener { shoot() }
+        // 相机没起来时的重试：重新走一遍绑定，成功就把错误页收掉
+        binding.cameraRetry.setOnClickListener {
+            Haptics.click(binding.cameraRetry)
+            startCamera()
+        }
+        Press.attach(binding.cameraRetry)
         // 快门只缩内盘，外环不动：整颗键一起缩会像在抖，系统相机也是只压里面那个圆
         Press.attachInner(binding.shutter, binding.shutterInner, SHUTTER_PRESS_SCALE)
         binding.exposureSeek.setOnSeekBarChangeListener(exposureListener)
@@ -1592,6 +1598,9 @@ class CameraActivity : AppCompatActivity() {
     // ---------- 相机 ----------
 
     private fun startCamera() {
+        // 重试时先把上一次的错误页收起来，准备中的提示重新亮出来
+        binding.cameraError.visibility = View.GONE
+        binding.preparing.visibility = View.VISIBLE
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
             try {
@@ -1630,10 +1639,26 @@ class CameraActivity : AppCompatActivity() {
                 bindExposure()
                 buildZoomChips()
             } catch (t: Throwable) {
-                binding.preparing.visibility = View.GONE
-                toast(getString(R.string.camera_failed, t.message ?: ""))
+                showCameraError(t)
             }
         }, ContextCompat.getMainExecutor(this))
+    }
+
+    /**
+     * 相机起不来：盖一张说明 + 重试，不再只是弹一句 toast 留人对着黑屏。
+     *
+     * 常见的几种都在这里：相机被别的应用占着（微信视频）、系统回收了相机权限、
+     * 厂商把 Camera2 接口改了。文案给出原因，重试按钮再绑一次。
+     */
+    private fun showCameraError(t: Throwable) {
+        binding.preparing.visibility = View.GONE
+        binding.cameraErrorText.text = getString(
+            R.string.camera_failed,
+            t.message ?: t.javaClass.simpleName
+        )
+        binding.cameraError.visibility = View.VISIBLE
+        // 出错了要让人立刻注意到，给最实的一下
+        Haptics.strong(binding.cameraError)
     }
 
     /**

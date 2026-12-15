@@ -74,6 +74,12 @@
             android:exported="false"
             android:screenOrientation="portrait" />
 
+        <!-- 设置页：主界面右上角齿轮。竖屏深色，不开转屏 -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
         <activity
             android:name=".UpdateActivity"
             android:exported="false"

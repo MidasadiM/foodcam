@@ -126,10 +126,15 @@ class PhotoViewerActivity : AppCompatActivity() {
             Haptics.tick(binding.delete)
             confirmDelete()
         }
+        // 拍完最想干的一件事：发出去。以前这里没有出口，只能退回主屏再翻系统相册
+        binding.share.setOnClickListener {
+            Haptics.click(binding.share)
+            Share.send(this, uri, getString(R.string.share_chooser))
+        }
         // 返回手势跟手：这一页是"看一张图"，退回去没有哪颗按钮可以缩回去，
         // 所以只做跟手缩放，松手直接 finish
         Transitions.installBackGesture(this)
-        Press.attach(binding.back, binding.reedit, binding.delete)
+        Press.attach(binding.back, binding.reedit, binding.delete, binding.share)
         binding.photoBox.setOnTouchListener { _, event ->
             scaleDetector.onTouchEvent(event)
             gestureDetector.onTouchEvent(event)

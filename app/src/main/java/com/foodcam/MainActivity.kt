@@ -14,6 +14,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.foodcam.databinding.ActivityMainBinding
 import com.foodcam.ui.PhotoAdapter
 import java.util.concurrent.Executors
@@ -25,11 +26,18 @@ import java.util.concurrent.Executors
  *
  * "选张照片"走系统照片选择器（Photo Picker）：用户点哪张就只给那一张的读权限，
  * 不需要声明任何存储权限，跟这个 App 的权限模型一致。
+ *
+ * 列表是分页的（滚到底自动接下一页），长按照片进多选、可批量删除。
  */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
-    private val adapter = PhotoAdapter { photo -> openPhoto(photo) }
+    private val adapter = PhotoAdapter(
+        onClick = { photo ->
+            if (selecting) toggleSelection(photo) else openPhoto(photo)
+        },
+        onLongClick = { photo -> enterSelection(photo) }
+    )
     private val io = Executors.newSingleThreadExecutor()
 
     /**
@@ -41,6 +49,17 @@ class MainActivity : AppCompatActivity() {
      */
     private val upkeep = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+
+    /** 手上这一份列表。分页时往里追加，提交给 adapter 的永远是它的副本。 */
+    private val photos = ArrayList<PhotoRepository.Photo>()
+    private var hasMore = false
+    private var loading = false
+
+    /** 每刷新一次 +1；回来时对不上说明用户已经刷新过，这一批结果丢掉。 */
+    private var generation = 0
+
+    private var selecting = false
+    private val selected = LinkedHashSet<String>()
 
     private val pickImage =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -88,8 +107,34 @@ class MainActivity : AppCompatActivity() {
         }
         Press.attach(binding.cameraButton, 0.9f)
         Press.attach(binding.importButton)
+        Press.attach(binding.settingsButton, 0.9f)
 
-        // 长按「食光」进关于页（软件更新也在里面）
+        binding.settingsButton.setOnClickListener {
+            Haptics.tick(binding.settingsButton)
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+
+        binding.selectCancel.setOnClickListener {
+            Haptics.tick(binding.selectCancel)
+            exitSelection()
+        }
+        binding.selectDelete.setOnClickListener {
+            Haptics.tick(binding.selectDelete)
+            confirmDeleteSelected()
+        }
+        Press.attach(binding.selectCancel, 0.94f)
+        Press.attach(binding.selectDelete, 0.94f)
+
+        // 滚到底自动接下一页：不再"只列最近 300 张"，老照片也能翻到
+        binding.grid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (dy <= 0) return
+                val lm = recyclerView.layoutManager as? GridLayoutManager ?: return
+                if (lm.findLastVisibleItemPosition() >= adapter.itemCount - 6) loadMore()
+            }
+        })
+
+        // 长按「食光」进关于页（软件更新也在里面）——设置页之外的第二条路，留着不冲突
         binding.appTitle.setOnLongClickListener {
             Haptics.strong(binding.appTitle)
             startActivity(Intent(this, AboutActivity::class.java))
@@ -142,40 +187,140 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** 重新读第一页 + 总数。删完照片、从拍摄页回来都走这里。 */
     private fun refresh() {
+        val gen = ++generation
+        loading = true
         io.execute {
-            when (val result = PhotoRepository.load(this)) {
-                is PhotoRepository.Result.Ok -> {
-                    val photos = result.photos
-                    val total = result.total
-                    // 张数记下来，下次冷启动第一帧就有数，不用等查询
-                    Prefs(applicationContext).lastPhotoCount = total
-                    main.post {
-                        // 是否相同交给 DiffUtil：它按 URI 认同一张图，再比较照片内容；
-                        // List 引用每次都是新的，不能用来跳过提交。
-                        adapter.submitList(photos)
-                        binding.empty.visibility =
-                            if (photos.isEmpty()) View.VISIBLE else View.GONE
-                        binding.empty.text = getString(R.string.main_empty)
-                        // 网格只列最近 limit 张，数字却按真实张数报，看着像丢图——
-                        // 超了就明说只列了最近多少张
-                        binding.count.text =
-                            if (total > photos.size) {
-                                getString(R.string.main_count_partial, total, photos.size)
-                            } else {
-                                getString(R.string.main_count, total)
-                            }
-                    }
-                }
-
-                is PhotoRepository.Result.Denied -> main.post {
-                    if (adapter.currentList.isNotEmpty()) {
-                        adapter.submitList(emptyList())
-                    }
+            val page = PhotoRepository.loadPage(this, 0, PAGE_SIZE)
+            val total = PhotoRepository.count(this)
+            main.post {
+                if (gen != generation || isFinishing || isDestroyed) return@post
+                loading = false
+                if (page is PhotoRepository.Result.Denied) {
+                    photos.clear()
+                    hasMore = false
+                    adapter.submitList(emptyList())
                     binding.empty.visibility = View.VISIBLE
                     binding.empty.text = getString(R.string.main_denied)
                     binding.count.text = getString(R.string.main_count, 0)
+                    exitSelection()
+                    return@post
                 }
+                val list = (page as PhotoRepository.Result.Ok)
+                photos.clear()
+                photos.addAll(list.photos)
+                hasMore = list.hasMore
+                adapter.submitList(photos.toList())
+
+                // 删掉的、别处删掉的照片要从选中集合里剔掉，否则删完还会剩一个"幽灵选中"
+                val alive = photos.map { it.uri.toString() }.toSet()
+                if (selected.retainAll(alive) && selected.isEmpty()) {
+                    exitSelection()
+                } else {
+                    renderSelection()
+                }
+
+                binding.empty.visibility = if (photos.isEmpty()) View.VISIBLE else View.GONE
+                binding.empty.text = getString(R.string.main_empty)
+                binding.count.text = getString(R.string.main_count, total)
+                Prefs(applicationContext).lastPhotoCount = total
+            }
+        }
+    }
+
+    /** 接下一页。总数里已经有的，不重复读。 */
+    private fun loadMore() {
+        if (loading || !hasMore) return
+        loading = true
+        val gen = generation
+        val offset = photos.size
+        io.execute {
+            val page = PhotoRepository.loadPage(this, offset, PAGE_SIZE)
+            main.post {
+                if (gen != generation || isFinishing || isDestroyed) return@post
+                loading = false
+                if (page !is PhotoRepository.Result.Ok) {
+                    hasMore = false
+                    return@post
+                }
+                if (page.photos.isEmpty()) {
+                    hasMore = false
+                    return@post
+                }
+                photos.addAll(page.photos)
+                hasMore = page.hasMore
+                adapter.submitList(photos.toList())
+            }
+        }
+    }
+
+    // ---------- 多选 ----------
+
+    private fun enterSelection(photo: PhotoRepository.Photo) {
+        if (selecting) return
+        Haptics.click(binding.grid)
+        selecting = true
+        selected.clear()
+        selected.add(photo.uri.toString())
+        renderSelection()
+    }
+
+    private fun toggleSelection(photo: PhotoRepository.Photo) {
+        Haptics.tick(binding.grid)
+        val key = photo.uri.toString()
+        if (!selected.remove(key)) selected.add(key)
+        // 全取消掉就等于退出多选，不用再点一次「取消」
+        if (selected.isEmpty()) exitSelection() else renderSelection()
+    }
+
+    private fun exitSelection() {
+        selecting = false
+        selected.clear()
+        renderSelection()
+    }
+
+    private fun renderSelection() {
+        binding.selectBar.visibility = if (selecting) View.VISIBLE else View.GONE
+        binding.selectCount.text = getString(R.string.selection_count, selected.size)
+        adapter.setSelection(selecting, selected.toSet())
+    }
+
+    private fun confirmDeleteSelected() {
+        if (selected.isEmpty()) {
+            toast(getString(R.string.selection_none))
+            return
+        }
+        val count = selected.size
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.selection_delete_title, count))
+            .setMessage(getString(R.string.selection_delete_msg))
+            .setNegativeButton(getString(R.string.selection_cancel), null)
+            .setPositiveButton(getString(R.string.selection_delete)) { _, _ ->
+                deleteSelected(selected.toList())
+            }
+            .show()
+    }
+
+    private fun deleteSelected(uris: List<String>) {
+        io.execute {
+            var removed = 0
+            var failed = 0
+            for (raw in uris) {
+                val ok = runCatching {
+                    contentResolver.delete(Uri.parse(raw), null, null)
+                }.getOrDefault(0)
+                if (ok > 0) removed++ else failed++
+            }
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                if (removed > 0) {
+                    Haptics.strong(binding.selectDelete)
+                    toast(getString(R.string.selection_deleted, removed))
+                }
+                if (failed > 0) toast(getString(R.string.selection_delete_failed, failed))
+                exitSelection()
+                refresh()
             }
         }
     }
@@ -237,8 +382,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
     private companion object {
         /** 自动检查更新的最小间隔：24 小时。 */
         const val CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
+
+        /** 每页多少张。3 列网格，一屏十来行，120 张够滚几屏。 */
+        const val PAGE_SIZE = 120
     }
 }

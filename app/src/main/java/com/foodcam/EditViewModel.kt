@@ -18,6 +18,12 @@ class EditViewModel : ViewModel() {
     var strength: Float = -1f
     var sharpen: Boolean? = null
 
+    /** 用户手动旋转了几个 90°（0–3）。转屏重建后要保留，不然转个屏照片就转回去了。 */
+    var rotateSteps: Int = 0
+
+    /** 手动裁剪的比例（短边/长边）；null 表示不额外裁。 */
+    var cropRatio: Float? = null
+
     /** 保存中。转屏重建后新页面要知道这件事，不然「保存」能再按一次。 */
     var saving: Boolean = false
 

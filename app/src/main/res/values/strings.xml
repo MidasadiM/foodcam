@@ -12,6 +12,37 @@
     <string name="main_no_viewer">没有能打开这张图的应用</string>
     <string name="main_import">选张照片</string>
     <string name="main_import_failed">这张图读不出来</string>
+    <string name="main_settings">设置</string>
+
+    <!-- 多选 -->
+    <string name="selection_count">已选 %1$d 张</string>
+    <string name="selection_hint">长按照片可多选</string>
+    <string name="selection_delete">删除</string>
+    <string name="selection_cancel">取消</string>
+    <string name="selection_delete_title">删除这 %1$d 张？</string>
+    <string name="selection_delete_msg">从相册里删掉，删了不能恢复。</string>
+    <string name="selection_deleted">已删除 %1$d 张</string>
+    <string name="selection_delete_failed">有 %1$d 张删不掉</string>
+    <string name="selection_none">没选照片</string>
+
+    <!-- 分享 -->
+    <string name="viewer_share">分享</string>
+    <string name="share_chooser">分享到</string>
+    <string name="share_no_app">没有能接收图片的应用</string>
+
+    <!-- 设置页 -->
+    <string name="settings_title">设置</string>
+    <string name="settings_section_shoot">拍摄与调色</string>
+    <string name="settings_sharpen">默认开锐化</string>
+    <string name="settings_sharpen_sub">进调色页时直接把轻度锐化打开</string>
+    <string name="settings_section_update">更新</string>
+    <string name="settings_auto_update">自动检查更新</string>
+    <string name="settings_auto_update_sub">启动时查一次正式版，有新版本才提醒</string>
+    <string name="settings_update">软件更新</string>
+    <string name="settings_update_sub">检查新版本 · 正式版</string>
+    <string name="settings_section_about">关于</string>
+    <string name="settings_about">关于食光</string>
+    <string name="settings_about_sub">版本、构建信息与开源许可</string>
 
     <!-- 拍摄页 -->
     <string name="camera_shutter">拍照</string>
@@ -23,6 +54,8 @@
     <string name="camera_filter_title">滤镜</string>
     <string name="camera_filter_close">收起</string>
     <string name="camera_not_ready">相机还在准备，等一下再拍</string>
+    <string name="camera_error_title">相机没起来</string>
+    <string name="camera_error_retry">点一下重试</string>
     <string name="camera_guide">拍摄角度示意</string>
     <string name="camera_zoom">%1$.1f×</string>
     <string name="camera_zoom_step">%1$d×</string>
@@ -51,6 +84,17 @@
     <string name="edit_save_failed">保存失败</string>
     <string name="edit_load_failed">图片读不出来</string>
     <string name="edit_applies_to">适合：%1$s</string>
+
+    <!-- 调色页：裁剪与旋转 -->
+    <string name="edit_crop">裁剪</string>
+    <string name="edit_crop_value">%1$s</string>
+    <string name="edit_crop_original">原始比例</string>
+    <string name="edit_crop_1_1">1:1 方正</string>
+    <string name="edit_crop_4_3">4:3</string>
+    <string name="edit_crop_3_2">3:2</string>
+    <string name="edit_crop_16_9">16:9 宽</string>
+    <string name="edit_crop_title">裁剪比例</string>
+    <string name="edit_rotate">旋转 90°</string>
 
     <!-- 拍摄页：讲怎么拍。角度是手机倾斜读数，0° = 放平俯拍 -->
     <string name="preset_tip_braise">手机放平，0°，酱色自己沉下去</string>

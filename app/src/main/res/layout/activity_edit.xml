@@ -188,6 +188,46 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
+        <!-- 裁切 / 旋转：手持拍歪、或者想切成方图时用，不动滤镜 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/cropButton"
+                style="@style/EtchCN"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:gravity="center_vertical"
+                android:paddingStart="2dp"
+                android:paddingEnd="10dp"
+                android:text="@string/edit_crop"
+                android:textColor="@color/text_primary" />
+
+            <TextView
+                android:id="@+id/cropValue"
+                style="@style/EtchValue"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="@color/brand" />
+
+            <TextView
+                android:id="@+id/rotateButton"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:background="@drawable/chip_bg"
+                android:gravity="center"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="@string/edit_rotate"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
         <!-- 按钮 -->
         <LinearLayout
             android:layout_width="match_parent"

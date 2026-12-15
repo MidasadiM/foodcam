@@ -15,6 +15,7 @@ import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -24,6 +25,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import com.foodcam.databinding.ActivityEditBinding
 import com.foodcam.ui.PresetAdapter
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.max
 
 /**
@@ -82,6 +84,12 @@ class EditActivity : AppCompatActivity() {
     /** 拍摄时选的成片比例；null 表示不裁（相册导入的图走这条）。 */
     private var aspect: CaptureAspect? = null
 
+    /** 用户在调色页里手动转了几个 90°（0–3）。和解码时的 EXIF 方向是两个独立的东西。 */
+    private var rotateSteps = 0
+
+    /** 手动裁切比例（短边/长边）；null = 不额外裁。 */
+    private var cropRatio: Float? = null
+
     @Volatile
     private var rendering = false
 
@@ -133,6 +141,9 @@ class EditActivity : AppCompatActivity() {
         vm.presetId = preset.id
         vm.strength = strength
         vm.sharpen = sharpen
+        // 转屏重建后拉回来：裁切和旋转是用户做的动作，不能一转身就还原
+        rotateSteps = vm.rotateSteps
+        cropRatio = vm.cropRatio
 
         binding.presetList.layoutManager = GridLayoutManager(this, 4)
         binding.presetList.adapter = presetAdapter
@@ -164,6 +175,19 @@ class EditActivity : AppCompatActivity() {
             requestRender()
         }
         updateSharpenUi()
+
+        binding.cropButton.setOnClickListener {
+            Haptics.tick(binding.cropButton)
+            showCropMenu()
+        }
+        binding.rotateButton.setOnClickListener {
+            Haptics.click(binding.rotateButton)
+            rotateSteps = (rotateSteps + 1) % 4
+            vm.rotateSteps = rotateSteps
+            reloadPreview()
+        }
+        Press.attach(binding.cropButton, binding.rotateButton)
+        updateCropUi()
 
         binding.strengthSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -310,6 +334,82 @@ class EditActivity : AppCompatActivity() {
         toggle.setTextColor(
             getColor(if (sharpen) R.color.on_action else R.color.text_secondary)
         )
+    }
+
+    // ---------- 裁剪 / 旋转 ----------
+
+    /**
+     * 裁剪只提供「按比例居中裁」这一种。
+     *
+     * 不做拖框自由裁：那要一整块手势层、八向把手和实时预览，代价比这一屏其他东西加起来都大；
+     * 而食物照真正需要的就两件事——歪了转正、构图松了裁紧。比例裁正好覆盖后者。
+     * 注意 AspectCrop 只认「短边/长边」，所以 4:3 和 3:4 是同一个框，菜单里只列一个。
+     */
+    private fun showCropMenu() {
+        val ratios = arrayOf(
+            R.string.edit_crop_original to null,
+            R.string.edit_crop_1_1 to 1f,
+            R.string.edit_crop_4_3 to 0.75f,
+            R.string.edit_crop_3_2 to 2f / 3f,
+            R.string.edit_crop_16_9 to 9f / 16f
+        )
+        val labels = ratios.map { getString(it.first) }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.edit_crop_title))
+            .setItems(labels) { _, which ->
+                cropRatio = ratios[which].second
+                vm.cropRatio = cropRatio
+                updateCropUi()
+                reloadPreview()
+            }
+            .setNegativeButton(getString(R.string.edit_cancel), null)
+            .show()
+    }
+
+    private fun updateCropUi() {
+        val labelRes = when {
+            cropRatio == null -> R.string.edit_crop_original
+            abs(cropRatio!! - 1f) < 0.01f -> R.string.edit_crop_1_1
+            abs(cropRatio!! - 0.75f) < 0.01f -> R.string.edit_crop_4_3
+            abs(cropRatio!! - 2f / 3f) < 0.01f -> R.string.edit_crop_3_2
+            else -> R.string.edit_crop_16_9
+        }
+        binding.cropValue.text = getString(labelRes)
+    }
+
+    /**
+     * 旋转或换裁剪比例后重新解码一次。
+     *
+     * 不复用已解码的图：尺寸和像素都变了，缓存画布（buffers）的宽高也对不上，
+     * 与其在旧图上补一刀，不如从源文件按新参数重来——1200 长边，几十毫秒的事。
+     */
+    private fun reloadPreview() {
+        val path = intent.getStringExtra(EXTRA_PATH) ?: return
+        binding.busy.visibility = View.VISIBLE
+        // 尺寸变了，旧画布留着只会拖内存；不回收，可能还有渲染任务在往上画（同 onDestroy 的理由）
+        buffers.clear()
+        io.execute {
+            val bitmap = decode(path, PREVIEW_MAX)
+            main.post {
+                if (isFinishing || isDestroyed) {
+                    bitmap?.recycle()
+                    return@post
+                }
+                binding.busy.visibility = View.GONE
+                if (bitmap == null) {
+                    toast(getString(R.string.edit_load_failed))
+                    return@post
+                }
+                original = bitmap
+                rendered = bitmap
+                vm.original = bitmap
+                vm.rendered = bitmap
+                binding.preview.setImageBitmap(bitmap)
+                fadeInPreview()
+                prepareThumbs(bitmap)
+                requestRender()
+            }
+        }
     }
 
     // ---------- 渲染 ----------
@@ -502,9 +602,12 @@ class EditActivity : AppCompatActivity() {
         prefs.strength = (strength * 100).toInt()
         prefs.sharpenEnabled = sharpen
         val adjust = currentAdjust()
+        // 存盘要用的是"按下保存这一刻"的裁切/旋转；跑在后台那几百毫秒里用户再转一下不该影响这张
+        val rotate = rotateSteps
+        val crop = cropRatio
 
         io.execute {
-            val full = decode(path, SAVE_MAX)
+            val full = decode(path, SAVE_MAX, rotate, crop)
             if (full == null) {
                 finishSave(path, false)
                 return@execute
@@ -576,7 +679,12 @@ class EditActivity : AppCompatActivity() {
 
     // ---------- 图片解码 ----------
 
-    private fun decode(path: String, maxSize: Int): Bitmap? {
+    private fun decode(
+        path: String,
+        maxSize: Int,
+        rotate: Int = rotateSteps,
+        crop: Float? = cropRatio
+    ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -596,11 +704,17 @@ class EditActivity : AppCompatActivity() {
         val oriented = applyExif(decoded, path)
         if (oriented !== decoded) decoded.recycle()
 
-        // 按拍摄时选的比例居中裁：预览和存盘都走这里，取景框看到什么就存什么
-        val cropped = aspect?.let {
+        // 用户在调色页里手动转的角度（EXIF 之后，像素是真的转了）
+        val rotated = rotateBy(oriented, rotate)
+        if (rotated !== oriented) oriented.recycle()
+
+        // 手动裁切优先于拍摄比例：用户明确切过，就别再按拍摄时那个框裁一次
+        val cropped = when {
+            crop != null -> rotated.cropToAspect(crop)
             // 和取景器同一个尺寸来源，否则「全屏」成片的比例和取景框会差几个百分点
-            oriented.cropToAspect(WindowSize.shortOverLong(this, it))
-        } ?: oriented
+            aspect != null -> rotated.cropToAspect(WindowSize.shortOverLong(this, aspect!!))
+            else -> rotated
+        }
 
         val scale = maxSize.toFloat() / max(cropped.width, cropped.height)
         if (scale >= 1f) return cropped
@@ -613,6 +727,14 @@ class EditActivity : AppCompatActivity() {
         )
         if (scaled !== cropped) cropped.recycle()
         return scaled
+    }
+
+    /** 按 90° 的整数倍转像素。0 的时候原样返回，别白复制一张大图。 */
+    private fun rotateBy(bitmap: Bitmap, steps: Int): Bitmap {
+        val turns = ((steps % 4) + 4) % 4
+        if (turns == 0) return bitmap
+        val matrix = Matrix().apply { postRotate(90f * turns) }
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 
     /** 相机的 JPEG 用 EXIF 记方向，像素本身没转，这里补上。 */

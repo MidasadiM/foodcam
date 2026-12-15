@@ -355,5 +355,47 @@
         android:text="@string/camera_preparing"
         android:textColor="@color/text_secondary"
         android:textSize="14sp" />
+
+    <!-- 相机起不来时挡在中间的说明 + 重试。以前只弹一句 toast，画面还是一片黑，
+         人不知道该怎么办，只能杀进程重开 -->
+    <LinearLayout
+        android:id="@+id/cameraError"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/surface"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="32dp"
+        android:visibility="gone">
+
+        <TextView
+            style="@style/ScreenTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/camera_error_title"
+            android:textColor="@color/text_primary" />
+
+        <TextView
+            android:id="@+id/cameraErrorText"
+            style="@style/EtchCN"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center"
+            android:lineSpacingExtra="4dp" />
+
+        <TextView
+            android:id="@+id/cameraRetry"
+            android:layout_width="140dp"
+            android:layout_height="44dp"
+            android:layout_marginTop="22dp"
+            android:background="@drawable/bg_primary_button"
+            android:gravity="center"
+            android:text="@string/camera_error_retry"
+            android:textColor="@color/on_action"
+            android:textSize="14sp" />
+    </LinearLayout>
 </FrameLayout>
 
