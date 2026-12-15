@@ -19,7 +19,7 @@ import kotlin.math.max
 object ShotExport {
 
     /** 保存时的最长边，和调色页保持一致，改一处要同步另一处。 */
-    const val SAVE_MAX = 2048
+    const val SAVE_MAX = 4096
 
     /** 锐化强度，和调色页的 SHARPEN_AMOUNT 一致。 */
     private const val SHARPEN_AMOUNT = 0.18f
@@ -79,7 +79,8 @@ object ShotExport {
             .copy(sharpen = if (sharpen) SHARPEN_AMOUNT else 0f)
         val out = ColorPipeline.apply(full, adjust)
         full.recycle()
-        val uri = ImageStore.saveJpeg(context, out, displayName)
+        // sourcePath 交给它去把原图的 EXIF（机型 / ISO / 快门 / 光圈 / 位置）抄回来
+        val uri = ImageStore.saveJpeg(context, out, displayName, path)
         out.recycle()
         return uri
     }

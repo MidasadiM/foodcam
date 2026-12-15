@@ -25,6 +25,7 @@ import android.view.OrientationEventListener
 import android.view.ScaleGestureDetector
 import android.view.Surface
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -113,6 +114,9 @@ class CameraActivity : AppCompatActivity() {
     /** 当前这颗镜头的等效焦距，用来把 zoomRatio 折算成"看起来几倍"。 */
     private var currentLensEquiv = 26f
 
+    /** 用户点过的那一档倍数（0 = 没点过，按相机状态反算）。胶囊高亮只认它。 */
+    private var requestedStep = 0f
+
     /** 主摄的等效焦距，当 1× 的基准。各家不一定是 26mm。 */
     private var baseEquiv = 26f
 
@@ -163,7 +167,8 @@ class CameraActivity : AppCompatActivity() {
     private var previewBox: IntArray? = null
 
     /** 滤镜下拉、画幅菜单共用的那个弹窗。同一时刻只留一个，开新的先把旧的收掉。 */
-    private var menuPopup: PopupWindow? = null
+    /** 当前开着的菜单层（遮罩 + 卡片），null = 没开。 */
+    private var menuLayer: FrameLayout? = null
 
     /** 有菜单开着的时候，点画面只负责收菜单，不再对焦。 */
     private var menuOpen = false
@@ -197,7 +202,7 @@ class CameraActivity : AppCompatActivity() {
         const val PANEL_W_DP = 200
 
         /** 画幅菜单那张卡片的宽度：左右内边距 14×2 + 三枚 76dp 瓦片 + 两条 4dp 间隔。 */
-        const val MENU_CARD_W_DP = 236
+        const val MENU_CARD_W_DP = 264
 
         /** 菜单里一枚瓦片的宽度：圆盘 52dp 居中，上下留白后约 76dp 才排得开小字。 */
         const val MENU_TILE_W_DP = 76
@@ -256,6 +261,10 @@ class CameraActivity : AppCompatActivity() {
                 finish()
             }
         }
+
+    /** 定位权限：只是决定成片要不要写 GPS，拒了继续拍。 */
+    private val requestLocation =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 让预览铺到状态栏和导航栏底下，不然四周会有一圈黑边
@@ -338,6 +347,10 @@ class CameraActivity : AppCompatActivity() {
         } else {
             requestCamera.launch(Manifest.permission.CAMERA)
         }
+        // 定位只为了给成片写 GPS（相册里那张信息卡要显示地点）。
+        // 拒了也照常拍，只是不写坐标，所以单独问、不拦着相机。
+        PhotoExif.appContext = applicationContext
+        if (!Geo.hasPermission(this)) requestLocation.launch(Geo.permissions[0])
         // 厂商有没有开放 HDR 扩展，得问 ExtensionsManager；问完才决定那颗胶囊显不显示
         initExtensions()
     }
@@ -357,7 +370,7 @@ class CameraActivity : AppCompatActivity() {
 
     override fun onPause() {
         // 弹窗是独立窗口，页面走了要收掉，不然会飘在别的页面上
-        menuPopup?.dismiss()
+        dismissMenu()
 
         // 倒计时中途离开：不能让它在后台数完突然拍一张
         if (countdownLeft > 0) {
@@ -566,7 +579,7 @@ class CameraActivity : AppCompatActivity() {
         // 横屏的胶囊是整颗转 90° 的，上沿要多留一点才不会被那条线削平
         applyTopBarPadding()
         // 转屏时比例菜单的位置就废了，先收掉，让用户自己再点
-        menuPopup?.dismiss()
+        dismissMenu()
 
         // 比例按钮永远在顶栏正中间；横屏那排胶囊加高到 64dp，得跟着改成竖直居中
         val aspectLp = binding.aspectEntry.layoutParams as FrameLayout.LayoutParams
@@ -775,9 +788,19 @@ class CameraActivity : AppCompatActivity() {
 
     // ---------- 菜单 ----------
 
-    /** 收掉当前开着的菜单（滤镜 / 画幅 / 闪光灯共用这一个入口）。 */
+    /** 收掉当前开着的菜单（滤镜 / 设置 / 闪光灯共用这一个入口）。 */
     private fun dismissMenu() {
-        menuPopup?.dismiss()
+        val layer = menuLayer ?: return
+        menuLayer = null
+        menuOpen = false
+        collapseOnBack.isEnabled = false
+        binding.filterEntry.isSelected = false
+        tileAspect = null
+        tileTimer = null
+        tileHdr = null
+        layer.animate().alpha(0f).setDuration(120).withEndAction {
+            (layer.parent as? ViewGroup)?.removeView(layer)
+        }.start()
     }
 
     /**
@@ -785,89 +808,162 @@ class CameraActivity : AppCompatActivity() {
      *
      * 竖着拿时它占用屏幕竖向空间，预算按屏幕高算；
      * 横着拿时「往下展开」落在屏幕上其实是往右铺，占用的是屏幕横向空间，所以按屏幕宽算。
-     * 算出来的值交给 orientedMenuPopup 夹一下，超了由 ScrollView 自己滚，不会被切掉。
+     * 超了由卡片自己滚（见 showMenu 里的 ScrollView）。
      */
     private fun menuMaxHeight(): Int {
         val dm = resources.displayMetrics
         return if (glyphRotation == 0f) {
-            (dm.heightPixels - dp(TOP_BAR_DP + 28)).coerceAtLeast(dp(200))
+            (dm.heightPixels - dp(TOP_BAR_DP + 40)).coerceAtLeast(dp(200))
         } else {
-            (dm.widthPixels - dp(TOP_BAR_DP + 28)).coerceAtLeast(dp(180))
+            (dm.widthPixels - dp(TOP_BAR_DP + 40)).coerceAtLeast(dp(180))
         }
     }
 
     /**
-     * 滤镜下拉：从入口胶囊下面长出来的一条，八档单列，选中的那行变黄。
+     * 所有菜单的统一出口：整页盖一层半透明遮罩，中间一张卡片贴着锚点展开。
      *
-     * 以前是「上面点、底部升起一块整宽面板」，视线要从左上角甩到屏幕最下面；
-     * 横屏时那块面板又变成左侧一条竖带，两套形状完全不搭，全靠 applyFilterPanelLayout 单独算。
-     * 现在不管竖着拿还是横着拿，都是「贴着入口往下展开」：横屏时这块内容跟着整页转 90°，
-     * 落在用户眼里的位置就是屏幕左边那一条——和以前横屏面板的物理位置一致，但只有一套实现。
+     * 以前用的是 PopupWindow + 自己算旋转外接矩形，横屏时量出来的高度和实际差一截，
+     * 于是「HDR 被裁」「三枚只显示一枚」「八档只露四档、还不能滑」。这里改成挂在页面自己
+     * 的视图树上：坐标系和四个角落的胶囊完全一致，量出来多少就是多少；装不下就给 ScrollView 滚；
+     * 顺便白拿一个「点空白处关掉」。
+     *
+     * @param anchor 从哪颗胶囊长出来（用它的中心和下沿定位）
+     * @param content 卡片内容，宽度会被定成 [naturalWidth]
+     * @param above true 时往上弹（闪光灯那颗在底部）
+     */
+    private fun showMenu(anchor: View, content: View, naturalWidth: Int, above: Boolean = false) {
+        dismissMenu()
+
+        val maxH = menuMaxHeight()
+        content.measure(
+            View.MeasureSpec.makeMeasureSpec(naturalWidth, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val fullH = content.measuredHeight
+        val shownH = fullH.coerceAtMost(maxH)
+
+        val body: View = if (shownH < fullH) {
+            android.widget.ScrollView(this).apply {
+                isVerticalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                addView(
+                    content,
+                    ViewGroup.LayoutParams(naturalWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
+                )
+            }
+        } else {
+            content
+        }
+
+        val card = FrameLayout(this).apply {
+            background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.bg_aspect_menu)
+            clipToOutline = true
+            rotation = glyphRotation
+            alpha = 0f
+        }
+        card.addView(body, FrameLayout.LayoutParams(naturalWidth, shownH))
+
+        // 卡片绕自身中心转了 glyphRotation，视觉外接矩形要按宽高互换算，定位才对得上
+        val quarter = glyphRotation == 90f || glyphRotation == 270f
+        val boxW = if (quarter) shownH else naturalWidth
+        val boxH = if (quarter) naturalWidth else shownH
+
+        val rootLoc = IntArray(2)
+        binding.root.getLocationOnScreen(rootLoc)
+        val anchorLoc = IntArray(2)
+        anchor.getLocationOnScreen(anchorLoc)
+        val ax = anchorLoc[0] - rootLoc[0] + anchor.width / 2
+        val ay = anchorLoc[1] - rootLoc[1]
+
+        val margin = dp(12)
+        val maxX = (binding.root.width - boxW - margin).coerceAtLeast(margin)
+        val x = (ax - boxW / 2).coerceIn(margin, maxX)
+        var y = if (above) ay - boxH - dp(8) else ay + anchor.height + dp(8)
+        if (y + boxH > binding.root.height - margin) {
+            y = (binding.root.height - boxH - margin).coerceAtLeast(margin)
+        }
+        if (y < margin) y = margin
+
+        val layer = FrameLayout(this)
+        layer.addView(
+            View(this).apply {
+                setBackgroundColor(0x40000000)
+                isClickable = true
+                setOnClickListener { dismissMenu() }
+            },
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        // 卡片中心对齐外接矩形中心，转多少都不会偏
+        layer.addView(
+            card,
+            FrameLayout.LayoutParams(naturalWidth, shownH).apply {
+                leftMargin = x + (boxW - naturalWidth) / 2
+                topMargin = y + (boxH - shownH) / 2
+            }
+        )
+        binding.root.addView(
+            layer,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        card.animate().alpha(1f).setDuration(110).start()
+        menuLayer = layer
+        menuOpen = true
+        collapseOnBack.isEnabled = true
+    }
+
+    /**
+     * 滤镜下拉：八档单列，选中的那行是品牌色 + 一块很淡的黄底。
+     *
+     * 行高 46dp、左右 16dp，整行可点；卡片宽度固定，放不下就滚（见 showMenu）。
      */
     private fun showFilterMenu() {
         Haptics.click(binding.filterEntry)
-        menuPopup?.dismiss()
 
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.bg_aspect_menu)
         }
         for (item in FoodPreset.ALL) {
             val on = item.id == preset.id
             val row = RotatingLabel(this).apply {
                 text = item.label
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), 0, dp(12), 0)
-                textSize = 14f
+                setPadding(dp(16), 0, dp(16), 0)
+                textSize = 15f
+                letterSpacing = 0.04f
+                setBackgroundResource(
+                    if (on) R.drawable.bg_menu_row_on else R.drawable.bg_menu_row
+                )
                 setTextColor(
                     ContextCompat.getColor(
                         this@CameraActivity,
                         if (on) R.color.brand else R.color.text_primary
                     )
                 )
+                // 行是满宽的，字躺下的时候点哪都算
+                isClickable = true
                 setOnClickListener {
                     Haptics.tick(this)
                     selectPreset(item)
                 }
-                Press.attach(this, 0.94f)
             }
-            list.addView(row, LinearLayout.LayoutParams(dp(184), dp(44)))
+            list.addView(
+                row,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(46)
+                )
+            )
         }
 
-        // 不再套 ScrollView：八档一共 352dp，横屏竖屏都放得下；
-        // 套了以后 ScrollView 会把 AT_MOST 的高度全吃掉，横屏就成了「一大块空黑 + 四行字挤在角上」。
-        // 尺寸交给 orientedMenuPopup 按内容量，卡片才贴着八档收紧。
-        val popup = orientedMenuPopup(list, dp(PANEL_W_DP))
-        popup.setOnDismissListener {
-            menuPopup = null
-            menuOpen = false
-            collapseOnBack.isEnabled = false
-            binding.filterEntry.isSelected = false
-        }
-        menuPopup = popup
-        menuOpen = true
-        collapseOnBack.isEnabled = true
+        showMenu(binding.filterEntry, list, dp(PANEL_W_DP))
         binding.filterEntry.isSelected = true
-        // 贴着自己那颗胶囊往下长、水平居中，并夹在屏幕里（横屏时旋转后的盒子宽高互换过）
-        showMenuBelow(binding.filterEntry, popup)
-    }
-
-    /**
-     * 把菜单挂在某个胶囊下面。
-     *
-     * 不用 showAsDropDown：它只会往右下铺，横屏时旋转后的盒子宽高互换过，很容易顶出屏幕边被切。
-     * 这里自己按锚点位置算，再夹进窗口安全区。
-     */
-    private fun showMenuBelow(anchor: View, popup: PopupWindow) {
-        val loc = IntArray(2)
-        anchor.getLocationOnScreen(loc)
-        val dm = resources.displayMetrics
-        val margin = dp(12)
-        val maxX = (dm.widthPixels - popup.width - margin).coerceAtLeast(margin)
-        val x = (loc[0] + (anchor.width - popup.width) / 2).coerceIn(margin, maxX)
-        val y = loc[1] + anchor.height + dp(6)
-        popup.showAtLocation(binding.root, Gravity.TOP or Gravity.START, x, y)
     }
 
     // ---------- 设置菜单（画幅 / 定时 / HDR）----------
@@ -896,12 +992,10 @@ class CameraActivity : AppCompatActivity() {
 
     private fun showCaptureMenu() {
         Haptics.click(binding.aspectEntry)
-        menuPopup?.dismiss()
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(14))
-            background = ContextCompat.getDrawable(this@CameraActivity, R.drawable.bg_aspect_menu)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -926,21 +1020,8 @@ class CameraActivity : AppCompatActivity() {
 
         renderCaptureMenu()
 
-        val popup = orientedMenuPopup(card, dp(MENU_CARD_W_DP))
-        popup.setOnDismissListener {
-            menuPopup = null
-            menuOpen = false
-            collapseOnBack.isEnabled = false
-            tileAspect = null
-            tileTimer = null
-            tileHdr = null
-        }
-        menuPopup = popup
-        menuOpen = true
-        collapseOnBack.isEnabled = true
-
-        // 挂在入口胶囊下面、居中对齐（showMenuBelow 负责夹进屏幕）
-        showMenuBelow(binding.aspectEntry, popup)
+        // 三枚 76dp + 两处 4dp 间隔 + 左右各 12dp，宽度必须给够，不然最右边那枚会被裁一半
+        showMenu(binding.aspectEntry, card, dp(MENU_CARD_W_DP))
     }
 
     /** 造一枚圆盘按钮：外壳、圆盘、图标、替代图标的字、底下的说明小字，全部先建好，状态由 render 刷。 */
@@ -1341,64 +1422,8 @@ class CameraActivity : AppCompatActivity() {
             row.setOnClickListener { pickFlash(mode) }
         }
 
-        val popup = orientedMenuPopup(menu, dp(160))
-        popup.setOnDismissListener { menuPopup = null }
-        menuPopup = popup
-
-        // 按钮贴着取景框底边，菜单得往上弹：抬升量 = 菜单自己的高度 + 间隙
-        val dx = (binding.flashButton.width - popup.width) / 2
-        popup.showAsDropDown(
-            binding.flashButton,
-            dx,
-            -binding.flashButton.height - popup.height - dp(6)
-        )
-    }
-
-    /**
-     * 菜单弹窗前统一过这一道：让菜单和整个界面同一个朝向。
-     *
-     * 窗口锁着竖屏，横屏时整块界面只是"画"成转过来的样子（见 setUiRotation），
-     * 而菜单是独立窗口，不跟着转就会横七竖八——上一版横屏点比例就是这个毛病。
-     *
-     * 做法：菜单装进一层 FrameLayout，窗口按菜单**旋转后**的外接矩形开（宽高互换），
-     * 菜单本身在原尺寸上绕自己中心转 [glyphRotation] 度，正好铺满这层容器，
-     * 既不会露在窗口外面被切，尺寸也和竖屏那套一模一样。
-     *
-     * @param naturalWidth 菜单在竖屏下的宽度（px）
-     * @param maxHeight 菜单在竖屏坐标系里的最高值（px），0 表示不限。超了由调用方套 ScrollView 自己滚
-     * @return 尺寸和内容都定好的 PopupWindow，位置由调用方自己 showAsDropDown
-     */
-    private fun orientedMenuPopup(content: View, naturalWidth: Int, maxHeight: Int = 0): PopupWindow {
-        content.measure(
-            View.MeasureSpec.makeMeasureSpec(naturalWidth, View.MeasureSpec.EXACTLY),
-            if (maxHeight > 0) View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST)
-            else View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        val w = content.measuredWidth
-        val h = content.measuredHeight
-        val deg = glyphRotation
-        content.rotation = deg
-
-        val box = FrameLayout(this)
-        box.addView(
-            content,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
-            )
-        )
-        val quarterTurn = deg == 90f || deg == 270f
-        return PopupWindow(
-            box,
-            if (quarterTurn) h else w,
-            if (quarterTurn) w else h,
-            true
-        ).apply {
-            isOutsideTouchable = true
-            elevation = dp(8).toFloat()
-            setBackgroundDrawable(null)
-        }
+        // 按钮贴着取景框底边，菜单往上弹（showMenu 的 above）
+        showMenu(binding.flashButton, menu, dp(160), above = true)
     }
 
     private fun pickFlash(mode: Int) {
@@ -1598,6 +1623,8 @@ class CameraActivity : AppCompatActivity() {
                     val next = (zoomState.zoomRatio * detector.scaleFactor)
                         .coerceIn(zoomState.minZoomRatio, zoomState.maxZoomRatio)
                     cam.cameraControl.setZoomRatio(next)
+                    // 捏合不落在整档上：清掉"点过的档"，让高亮按实际倍率反算
+                    requestedStep = 0f
                     updateZoomChips()
                     // 角标显示的是"看起来几倍"，要含镜头本身的等效焦距，不能只报 zoomRatio
                     showZoom(next * (currentLensEquiv / baseEquiv))
@@ -1842,8 +1869,8 @@ class CameraActivity : AppCompatActivity() {
         val previousCapture = captureUseCase
 
         val previewBuilder = Preview.Builder()
-        val captureBuilder = ImageCapture.Builder()
-            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+        // 和普通模式用同一个建法：最高分辨率 + 会话回调（EXIF 要用真实参数）
+        val captureBuilder = newCaptureBuilder()
         if (on) {
             // 场景模式要求 CONTROL_MODE 切到 USE_SCENE_MODE，只设 SCENE_MODE 是不生效的
             Camera2Interop.Extender(previewBuilder)
@@ -2057,13 +2084,22 @@ class CameraActivity : AppCompatActivity() {
         Haptics.click(binding.zoomRow)
         val cam = camera ?: return
         val state = cam.cameraInfo.zoomState.value ?: return
-        val lens = pickLensFor(step)
 
-        // 没枚举到物理镜头：倍数就是 zoomRatio 本身，直接数字变焦
+        // 先记下"用户点了这一档"，再去操作相机。
+        // 不能等 zoomState 回调再算高亮：setZoomRatio 是异步的，回调来之前
+        // effectiveZoom() 还是旧值，胶囊就一个都不亮（以前 1×→2× 没变黄就是这个）。
+        requestedStep = step
+        updateZoomChips()
+
+        // HDR 开着时是厂商扩展/场景模式管线，只认一颗镜头：换物理镜头会把 HDR 冲掉，
+        // 所以这一档退化成纯数字变焦。以前这里直接 return 且没更新 currentLensEquiv，
+        // 3× 的 targetZoom 是按长焦算的 1.07，显示出来就成了 1×。
+        val lens = if (hdrEnabled) null else pickLensFor(step)
+
+        // 没枚举到物理镜头 / HDR 中：倍数就是 zoomRatio 本身，直接数字变焦
         if (lens == null) {
-            cam.cameraControl.setZoomRatio(
-                step.coerceIn(state.minZoomRatio, state.maxZoomRatio)
-            )
+            val digital = (baseEquiv * step / currentLensEquiv).coerceAtLeast(1f)
+            cam.cameraControl.setZoomRatio(digital.coerceIn(state.minZoomRatio, state.maxZoomRatio))
             updateZoomChips()
             return
         }
@@ -2080,8 +2116,14 @@ class CameraActivity : AppCompatActivity() {
         updateZoomChips()
     }
 
+    /**
+     * 高亮当前倍数。
+     *
+     * 优先用 [requestedStep]：那是用户刚点的那一档，不依赖 zoomState 何时回调。
+     * 只有在双指捏合（没有"档"的概念）或者没点过的时候才回退到按相机状态反算。
+     */
     private fun updateZoomChips() {
-        val current = effectiveZoom()
+        val current = if (requestedStep > 0f) requestedStep else effectiveZoom()
         zoomChips.forEach { chip ->
             val step = chip.tag as Float
             val on = abs(step - current) < 0.15f
@@ -2097,6 +2139,52 @@ class CameraActivity : AppCompatActivity() {
 
     // ---------- 相机 ----------
 
+    /** 最近一次 CaptureResult：EXIF 里的 ISO / 快门 / 光圈 / 焦距都是从它读的。 */
+    private var lastCaptureResult: android.hardware.camera2.TotalCaptureResult? = null
+
+    /**
+     * 建快门用例。
+     *
+     * 两件事这里定死：
+     *  1. 分辨率要最高档。以前用默认值，出来的就是 1536×2048（3MP），系统相机同一台机器能拍 12MP，
+     *     相册里那张信息卡一比就露怯。这里显式要 HIGHEST_AVAILABLE + 4:3，拍摄比例靠后面裁。
+     *  2. 挂一个 Camera2 会话回调，把每帧的 CaptureResult 存下来——成片 EXIF 要用真实的
+     *     ISO / 快门 / 光圈 / 焦距，这些只能从相机回包里拿，不能编。
+     */
+    @SuppressLint("UnsafeOptInUsageError")
+    private fun newCapture(): ImageCapture = newCaptureBuilder().build()
+
+    /** 同上，但把 builder 交出去，HDR 场景模式要往上面挂 capture request option。 */
+    @SuppressLint("UnsafeOptInUsageError")
+    private fun newCaptureBuilder(): ImageCapture.Builder {
+        val builder = ImageCapture.Builder()
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+            .setResolutionSelector(
+                androidx.camera.core.resolutionselector.ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(
+                        androidx.camera.core.resolutionselector.AspectRatioStrategy
+                            .RATIO_4_3_FALLBACK_AUTO_STRATEGY
+                    )
+                    .setResolutionStrategy(
+                        androidx.camera.core.resolutionselector.ResolutionStrategy
+                            .HIGHEST_AVAILABLE_STRATEGY
+                    )
+                    .build()
+            )
+        Camera2Interop.Extender(builder).setSessionCaptureCallback(
+            object : android.hardware.camera2.CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureCompleted(
+                    session: android.hardware.camera2.CameraCaptureSession,
+                    request: CaptureRequest,
+                    result: android.hardware.camera2.TotalCaptureResult
+                ) {
+                    lastCaptureResult = result
+                }
+            }
+        )
+        return builder
+    }
+
     private fun startCamera() {
         // 重试时先把上一次的错误页收起来，准备中的提示重新亮出来
         binding.cameraError.visibility = View.GONE
@@ -2110,9 +2198,7 @@ class CameraActivity : AppCompatActivity() {
                 val preview = Preview.Builder().build().also {
                     it.setSurfaceProvider(binding.cameraPreview.surfaceProvider)
                 }
-                val capture = ImageCapture.Builder()
-                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                    .build()
+                val capture = newCapture()
                 previewUseCase = preview
                 captureUseCase = capture
 
@@ -2232,6 +2318,7 @@ class CameraActivity : AppCompatActivity() {
             camera?.cameraControl?.setZoomRatio(
                 zoomAfter.coerceIn(state.minZoomRatio, state.maxZoomRatio)
             )
+            updateZoomChips()
             return
         }
         val capture = captureUseCase ?: return
@@ -2315,6 +2402,9 @@ class CameraActivity : AppCompatActivity() {
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                     binding.shutter.isEnabled = true
+                    // 趁这张 jpg 还是"原图"，把机型 / ISO / 快门 / 光圈 / 焦距 / 时间 / 位置
+                    // 写进它的 EXIF。后面再解码重压时，ImageStore 会把这些抄到相册那张上去。
+                    tagExif(file)
                     // 不进 finish()：拍摄页留在后面，复盘页关掉就直接回到这里继续拍，
                     // 不用重新点相机、相机也不用重新冷启动（以前是 cancel 直接掉回首页）
                     // 复盘页要解码这张图，头一两百毫秒是空的：它自己往上推 + 淡入（见 Transitions.enter），
@@ -2335,6 +2425,25 @@ class CameraActivity : AppCompatActivity() {
                 }
             }
         )
+    }
+
+    /**
+     * 把这一张的拍摄参数写进刚出的临时 jpg。
+     *
+     * ISO / 快门 / 光圈 / 焦距全部取自 Camera2 真正回过的 CaptureResult（见 newCaptureBuilder），
+     * 35mm 等效焦距用我们自己枚举到的镜头等效值——这两个数才是相册里那张信息卡要显示的。
+     * 位置写的是最近一次定位；没有定位权限就不写，宁可显示"暂无地点信息"也不编坐标。
+     */
+    private fun tagExif(file: java.io.File) {
+        val result = lastCaptureResult
+        val meta = PhotoExif.Meta(
+            iso = result?.get(android.hardware.camera2.CaptureResult.SENSOR_SENSITIVITY),
+            exposureNanos = result?.get(android.hardware.camera2.CaptureResult.SENSOR_EXPOSURE_TIME),
+            fNumber = result?.get(android.hardware.camera2.CaptureResult.LENS_APERTURE),
+            focalLengthMm = result?.get(android.hardware.camera2.CaptureResult.LENS_FOCAL_LENGTH),
+            focalLength35mm = currentLensEquiv.roundToInt()
+        )
+        PhotoExif.tagCapture(file.absolutePath, meta, PhotoExif.lastLocation())
     }
 
     private fun dp(value: Int): Int =

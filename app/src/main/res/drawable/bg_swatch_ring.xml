@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   选中的那格套黄框（跟胶卷条上「最大曝光帧」同一个信号）。
-  描边整体往里收 3dp：不收的话黄线正好压在缩略图的边上、圆角又是同一个 12dp，
-  看着像给图描了两层边。收进去之后黄线跟图之间留一道黑缝，才像"套了个取景框"。
+
+  黄框必须套住整张缩略图：早先版本用 <inset 3dp> 把描边往里收，结果黄线落在照片内部、
+  圆角还跟照片的 12dp 对不上，看着像"照片里画了个小方框"。现在描边贴着照片外沿走，
+  圆角跟 bg_swatch 的 12dp 一致，描边（2dp）由 GradientDrawable 画在边界内侧，
+  不会有一半被裁掉，也不会多出一层"双层边"。
 -->
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:inset="3dp">
-    <shape android:shape="rectangle">
-        <stroke
-            android:width="2dp"
-            android:color="@color/brand" />
-        <corners android:radius="9dp" />
-    </shape>
-</inset>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <stroke
+        android:width="2dp"
+        android:color="@color/brand" />
+    <corners android:radius="12dp" />
+</shape>

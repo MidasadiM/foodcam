@@ -17,6 +17,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!--
+      成片要写 GPS（相册那张信息卡上「地点」一栏）。只在拍摄页要，且拒了也照常拍，
+      所以不加 required，靠运行时申请（见 CameraActivity.requestLocation）。
+    -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <application
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="true"

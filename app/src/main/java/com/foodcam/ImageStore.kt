@@ -81,18 +81,25 @@ object ImageStore {
      *
      * 用 "wt" 截断打开：默认 "w" 在某些实现上是接着写，图会变成"新图 + 旧图尾巴"。
      */
-    fun overwrite(context: Context, uri: Uri, bitmap: Bitmap): Boolean {
+    fun overwrite(context: Context, uri: Uri, bitmap: Bitmap, sourcePath: String? = null): Boolean {
         val resolver = context.contentResolver
         return try {
             val out = resolver.openOutputStream(uri, "wt") ?: return false
-            out.use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+            out.use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            // 重压会把原图的 EXIF 抹掉，机型 / ISO / 快门 / 光圈 / 位置靠这里补回来
+            PhotoExif.copyInto(context, uri, sourcePath, PhotoExif.lastLocation())
             true
         } catch (t: Throwable) {
             false
         }
     }
 
-    fun saveJpeg(context: Context, bitmap: Bitmap, displayName: String): Uri? {
+    fun saveJpeg(
+        context: Context,
+        bitmap: Bitmap,
+        displayName: String,
+        sourcePath: String? = null
+    ): Uri? {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
@@ -111,9 +118,10 @@ object ImageStore {
                 return null
             }
             stream.use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
             }
 
+            PhotoExif.copyInto(context, uri, sourcePath, PhotoExif.lastLocation())
             val done = ContentValues().apply {
                 put(MediaStore.Images.Media.IS_PENDING, 0)
             }

@@ -55,7 +55,7 @@ class EditActivity : AppCompatActivity() {
         /** 拍摄时选的比例。相册导入的图不带这个 extra，就保持原样不裁。 */
         const val EXTRA_ASPECT = "aspect"
         private const val PREVIEW_MAX = 1200
-        private const val SAVE_MAX = 2048
+        private const val SAVE_MAX = 4096
         private const val SHARPEN_AMOUNT = 0.18f
 
         /** 卡片缩略图的尺寸：卡片图区约 1.5:1，八张都从这一块上出。 */
@@ -635,7 +635,7 @@ class EditActivity : AppCompatActivity() {
             full.recycle()
             // 导入来的照片覆盖它自己那条，不产生第二张；其它来源（拍摄、再调色）照旧新建
             val target = replaceUri
-            val uri = if (target != null && ImageStore.overwrite(applicationContext, target, out)) {
+            val uri = if (target != null && ImageStore.overwrite(applicationContext, target, out, path)) {
                 target
             } else {
                 ImageStore.saveJpeg(
