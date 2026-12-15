@@ -15,6 +15,7 @@ import androidx.annotation.RequiresApi
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * 调色的全部算法都在这里，纯 Bitmap 进出，不依赖 Context，方便单测和对拍。
@@ -60,10 +61,14 @@ object ColorPipeline {
     private const val SHADOW_KNEE = 0.42f
     private const val SHADOW_WIDTH = 0.30f
 
+    /** 中性色保护：通道差低于 0.02 全保护，高于 0.08 不保护。 */
+    private const val NEUTRAL_LOW = 0.02f
+    private const val NEUTRAL_HIGH = 0.08f
+
     /** 亮度→曝光量 的查找表精度。1024 档够用，逐像素只做一次查表。 */
     private const val TONE_STEPS = 1024
 
-    /** warmth/tint: -1..1；saturation/contrast: 1.0 = 不变；vignette: 0..1；highlights/shadows: -1..1 */
+    /** warmth/tint: -1..1；saturation/contrast: 1.0 = 不变；vignette: 0..1；highlights/shadows: -1..1；sharpen: 0..0.3 */
     data class Adjust(
         val warmth: Float,
         val saturation: Float,
@@ -74,7 +79,11 @@ object ColorPipeline {
         /** 负数压高光，0 不动 */
         val highlights: Float = 0f,
         /** 正数提暗部，0 不动 */
-        val shadows: Float = 0f
+        val shadows: Float = 0f,
+        /** 0 不锐化；>0 做轻度 3×3 边缘锐化 */
+        val sharpen: Float = 0f,
+        /** 1 = 保护低饱和中性色不被色温/色调带偏；0 不保护 */
+        val neutralProtect: Float = 1f
     )
 
     /**
@@ -90,7 +99,9 @@ object ColorPipeline {
             vignette = target.vignette * t,
             tint = target.tint * t,
             highlights = target.highlights * t,
-            shadows = target.shadows * t
+            shadows = target.shadows * t,
+            sharpen = target.sharpen * t,
+            neutralProtect = target.neutralProtect
         )
     }
 
@@ -192,6 +203,7 @@ object ColorPipeline {
         uniform float uSaturation;
         uniform float uHighlights;
         uniform float uShadows;
+        uniform float uNeutralProtect;
 
         const float LUM_R = 0.2126;
         const float LUM_G = 0.7152;
@@ -209,9 +221,15 @@ object ColorPipeline {
             half4 src = colorInput.eval(fragCoord);
             float3 c = float3(src.rgb);
 
-            c.r *= 1.0 + uWarmth * 0.12;
-            c.g *= 1.0 - uTint * 0.10;
-            c.b *= 1.0 - uWarmth * 0.12;
+            float neutralChroma = max(max(c.r, c.g), c.b) - min(min(c.r, c.g), c.b);
+            float neutralMask = 1.0 - smoothstep(0.02, 0.08, neutralChroma);
+            float neutralKeep = 1.0 - uNeutralProtect * neutralMask;
+            float warmEff = uWarmth * neutralKeep;
+            float tintEff = uTint * neutralKeep;
+
+            c.r *= 1.0 + warmEff * 0.12;
+            c.g *= 1.0 - tintEff * 0.10;
+            c.b *= 1.0 - warmEff * 0.12;
 
             c = (c - 0.5) * uContrast + 0.5;
             c = clamp(c, 0.0, 1.0);
@@ -242,6 +260,7 @@ object ColorPipeline {
         shader.setFloatUniform("uSaturation", adjust.saturation.coerceIn(0f, 2f))
         shader.setFloatUniform("uHighlights", adjust.highlights.coerceIn(-1f, 1f))
         shader.setFloatUniform("uShadows", adjust.shadows.coerceIn(-1f, 1f))
+        shader.setFloatUniform("uNeutralProtect", adjust.neutralProtect.coerceIn(0f, 1f))
         return RenderEffect.createRuntimeShaderEffect(shader, "colorInput")
     }
 
@@ -274,13 +293,16 @@ object ColorPipeline {
         if (adjust.vignette > 0.005f) {
             drawVignette(Canvas(out), out.width, out.height, adjust.vignette)
         }
+        if (adjust.sharpen > 0.005f) {
+            applySharpen(out, adjust.sharpen)
+        }
         return out
     }
 
     private fun isActive(adjust: Adjust): Boolean =
         adjust.warmth != 0f || adjust.tint != 0f ||
             adjust.saturation != 1f || adjust.contrast != 1f ||
-            adjust.highlights != 0f || adjust.shadows != 0f
+            adjust.highlights != 0f || adjust.shadows != 0f || adjust.sharpen != 0f
 
     /** knee：从拐点往外平滑逼近上限，没有断口。internal 是为了单测能直接验曲线。 */
     internal fun knee(distance: Float, width: Float): Float =
@@ -290,6 +312,58 @@ object ColorPipeline {
     internal fun toneAt(level: Float, adjust: Adjust): Float =
         adjust.highlights * knee(level - HIGHLIGHT_KNEE, HIGHLIGHT_WIDTH) +
             adjust.shadows * knee(SHADOW_KNEE - level, SHADOW_WIDTH)
+
+    /** 通道差越小越接近白/灰等中性色；0 全保护，1 不保护。 */
+    internal fun neutralMask(chroma: Float): Float {
+        val x = ((chroma - NEUTRAL_LOW) / (NEUTRAL_HIGH - NEUTRAL_LOW)).coerceIn(0f, 1f)
+        return 1f - x * x * (3f - 2f * x)
+    }
+
+    /** 轻度 3×3 锐化：只在 RGB 上做边缘增强，强度封顶 0.3，避免把噪点锐成颗粒。 */
+    private fun applySharpen(bitmap: Bitmap, amount: Float) {
+        val width = bitmap.width
+        val height = bitmap.height
+        val strength = amount.coerceIn(0f, 0.3f)
+        val center = 1f + 8f * strength
+        val neighbor = -strength
+
+        val src = IntArray(width * height)
+        bitmap.getPixels(src, 0, width, 0, 0, width, height)
+        val dst = IntArray(width)
+
+        for (y in 0 until height) {
+            val yUp = if (y == 0) 0 else y - 1
+            val yDown = if (y == height - 1) height - 1 else y + 1
+            for (x in 0 until width) {
+                val xLeft = if (x == 0) 0 else x - 1
+                val xRight = if (x == width - 1) width - 1 else x + 1
+
+                val centerPixel = src[y * width + x]
+                val left = src[y * width + xLeft]
+                val right = src[y * width + xRight]
+                val up = src[yUp * width + x]
+                val down = src[yDown * width + x]
+                val upLeft = src[yUp * width + xLeft]
+                val upRight = src[yUp * width + xRight]
+                val downLeft = src[yDown * width + xLeft]
+                val downRight = src[yDown * width + xRight]
+
+                fun channel(pixel: Int, shift: Int): Int = (pixel shr shift) and 0xFF
+                fun sharp(shift: Int): Int {
+                    val c = channel(centerPixel, shift)
+                    val n = channel(left, shift) + channel(right, shift) +
+                        channel(up, shift) + channel(down, shift) +
+                        channel(upLeft, shift) + channel(upRight, shift) +
+                        channel(downLeft, shift) + channel(downRight, shift)
+                    return (center * c + neighbor * n).roundToInt().coerceIn(0, 255)
+                }
+
+                dst[x] = (centerPixel and (0xFF shl 24)) or
+                    (sharp(16) shl 16) or (sharp(8) shl 8) or sharp(0)
+            }
+            bitmap.setPixels(dst, 0, width, 0, y, width, 1)
+        }
+    }
 
     /**
      * 逐像素处理。按行分块，避免大图一次性铺开三份全图数组。
@@ -303,17 +377,14 @@ object ColorPipeline {
         val width = source.width
         val height = source.height
 
-        // 没有非线性项就退回矩阵，快一个数量级
-        if (adjust.highlights == 0f && adjust.shadows == 0f) {
+        // 没有非线性项、也不做逐像素中性色保护时，退回矩阵，快一个数量级
+        if (adjust.highlights == 0f && adjust.shadows == 0f && adjust.neutralProtect <= 0f) {
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             paint.colorFilter = ColorMatrixColorFilter(matrixOf(adjust))
             Canvas(out).drawBitmap(source, 0f, 0f, paint)
             return
         }
 
-        val redGain = 1f + adjust.warmth * WARM_GAIN
-        val greenGain = 1f - adjust.tint * TINT_GAIN
-        val blueGain = 1f - adjust.warmth * WARM_GAIN
         val contrast = adjust.contrast.coerceIn(0.5f, 1.5f)
         val saturation = adjust.saturation.coerceIn(0f, 2f)
 
@@ -334,9 +405,18 @@ object ColorPipeline {
                 val pixel = buffer[i]
                 val alpha = pixel and (0xFF shl 24)
 
-                var r = ((pixel shr 16) and 0xFF) * INV255 * redGain
-                var g = ((pixel shr 8) and 0xFF) * INV255 * greenGain
-                var b = (pixel and 0xFF) * INV255 * blueGain
+                val r0 = ((pixel shr 16) and 0xFF) * INV255
+                val g0 = ((pixel shr 8) and 0xFF) * INV255
+                val b0 = (pixel and 0xFF) * INV255
+
+                val chroma0 = maxOf(r0, g0, b0) - minOf(r0, g0, b0)
+                val neutralKeep = 1f - adjust.neutralProtect.coerceIn(0f, 1f) * neutralMask(chroma0)
+                val warm = adjust.warmth * neutralKeep
+                val tint = adjust.tint * neutralKeep
+
+                var r = r0 * (1f + warm * WARM_GAIN)
+                var g = g0 * (1f - tint * TINT_GAIN)
+                var b = b0 * (1f - warm * WARM_GAIN)
 
                 r = (r - 0.5f) * contrast + 0.5f
                 g = (g - 0.5f) * contrast + 0.5f

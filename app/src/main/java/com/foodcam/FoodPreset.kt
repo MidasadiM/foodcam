@@ -15,8 +15,8 @@ import androidx.annotation.StringRes
  * 两处文案分工不同：拍摄页的 shootTip 讲怎么拍（带建议俯角），
  * 调色页的 editTip 讲这个滤镜把照片变成什么样。
  *
- * 参数范围：warmth -0.15..0.60，saturation 1.00..1.14，contrast 0.92..1.06，vignette 0..0.10。
- * 引导图 guideRes 先留 0，以后放 drawable-nodpi/guide_<id>.webp。
+ * 参数范围：warmth -0.15..0.60，saturation 1.00..1.14，contrast 0.92..1.06，vignette 0..0.10，
+ * highlights/shadows 走 ColorPipeline 的亮度滚降。引导图 guideRes 先留 0，以后放 drawable-nodpi/guide_<id>.webp。
  */
 data class FoodPreset(
     val id: String,
@@ -39,6 +39,8 @@ data class FoodPreset(
     val tint: Float = 0f,
     /** 负数压高光。油光、酱汁反光、白瓷盘最容易烧成死白 */
     val highlights: Float = 0f,
+    /** 正数提暗部，保留酱汁、炭烤和锅底的层次 */
+    val shadows: Float = 0f,
     @DrawableRes val guideRes: Int = 0,
     @DrawableRes val imageRes: Int = 0
 ) {
@@ -49,7 +51,8 @@ data class FoodPreset(
             contrast = contrast,
             vignette = vignette,
             tint = tint,
-            highlights = highlights
+            highlights = highlights,
+            shadows = shadows
         )
 
     /** 红烧肉 · 卤味 · 酱鸭 */
@@ -67,7 +70,7 @@ data class FoodPreset(
                 editTipRes = R.string.preset_edit_braise,
                 shootTilt = 0,
                 warmth = 0.55f, saturation = 1.10f, contrast = 0.98f, vignette = 0.10f,
-                tint = 0.05f, highlights = -0.30f,
+                tint = 0.05f, highlights = -0.30f, shadows = 0.12f,
                 guideRes = R.drawable.guide_braise,
                 imageRes = R.drawable.preset_braise
             ),
@@ -78,7 +81,7 @@ data class FoodPreset(
                 editTipRes = R.string.preset_edit_caramel,
                 shootTilt = 45,
                 warmth = 0.60f, saturation = 1.08f, contrast = 1.06f, vignette = 0.10f,
-                tint = 0.03f, highlights = -0.35f,
+                tint = 0.03f, highlights = -0.35f, shadows = 0.15f,
                 guideRes = R.drawable.guide_caramel,
                 imageRes = R.drawable.preset_caramel
             ),
@@ -89,7 +92,7 @@ data class FoodPreset(
                 editTipRes = R.string.preset_edit_wok,
                 shootTilt = 45,
                 warmth = 0.52f, saturation = 1.14f, contrast = 1.04f, vignette = 0.06f,
-                tint = 0.06f, highlights = -0.32f,
+                tint = 0.06f, highlights = -0.32f, shadows = 0.10f,
                 guideRes = R.drawable.guide_wok,
                 imageRes = R.drawable.preset_wok
             ),
@@ -143,7 +146,7 @@ data class FoodPreset(
                 editTipRes = R.string.preset_edit_bright,
                 shootTilt = -1,
                 warmth = 0.05f, saturation = 1.00f, contrast = 0.92f, vignette = 0f,
-                highlights = -0.15f,
+                highlights = -0.15f, shadows = 0.18f,
                 guideRes = R.drawable.guide_bright,
                 imageRes = R.drawable.preset_bright
             )

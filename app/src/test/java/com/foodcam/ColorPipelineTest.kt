@@ -19,7 +19,10 @@ class ColorPipelineTest {
         contrast = 0.98f,
         vignette = 0.10f,
         tint = 0.05f,
-        highlights = -0.30f
+        highlights = -0.30f,
+        shadows = 0.12f,
+        sharpen = 0.18f,
+        neutralProtect = 1f
     )
 
     @Test
@@ -32,6 +35,8 @@ class ColorPipelineTest {
         assertEquals(0f, a.tint, 1e-6f)
         assertEquals(0f, a.highlights, 1e-6f)
         assertEquals(0f, a.shadows, 1e-6f)
+        assertEquals(0f, a.sharpen, 1e-6f)
+        assertEquals(1f, a.neutralProtect, 1e-6f)
     }
 
     @Test
@@ -43,6 +48,9 @@ class ColorPipelineTest {
         assertEquals(braise.vignette, a.vignette, 1e-6f)
         assertEquals(braise.tint, a.tint, 1e-6f)
         assertEquals(braise.highlights, a.highlights, 1e-6f)
+        assertEquals(braise.shadows, a.shadows, 1e-6f)
+        assertEquals(braise.sharpen, a.sharpen, 1e-6f)
+        assertEquals(braise.neutralProtect, a.neutralProtect, 1e-6f)
     }
 
     @Test
@@ -53,6 +61,9 @@ class ColorPipelineTest {
         assertEquals(1f + (braise.saturation - 1f) * 0.5f, half.saturation, 1e-6f)
         assertEquals(1f + (braise.contrast - 1f) * 0.5f, half.contrast, 1e-6f)
         assertEquals(braise.highlights * 0.5f, half.highlights, 1e-6f)
+        assertEquals(braise.shadows * 0.5f, half.shadows, 1e-6f)
+        assertEquals(braise.sharpen * 0.5f, half.sharpen, 1e-6f)
+        assertEquals(braise.neutralProtect, half.neutralProtect, 1e-6f)
     }
 
     @Test
@@ -123,7 +134,17 @@ class ColorPipelineTest {
             assertTrue("${preset.id} vignette 越界", a.vignette in 0f..1f)
             assertTrue("${preset.id} tint 越界", a.tint in -1f..1f)
             assertTrue("${preset.id} highlights 越界", a.highlights in -1f..1f)
+            assertTrue("${preset.id} shadows 越界", a.shadows in -1f..1f)
+            assertTrue("${preset.id} sharpen 越界", a.sharpen in 0f..0.3f)
+            assertTrue("${preset.id} neutralProtect 越界", a.neutralProtect in 0f..1f)
         }
+    }
+
+    @Test
+    fun neutralMaskProtectsLowChromaOnly() {
+        assertEquals(1f, ColorPipeline.neutralMask(0f), 1e-6f)
+        assertEquals(0f, ColorPipeline.neutralMask(0.08f), 1e-6f)
+        assertTrue(ColorPipeline.neutralMask(0.04f) in 0.45f..0.55f)
     }
 
     /** 强度拉满时纯白不该被压成灰——上一版 0.18 的暗角加 0.55 的 knee 就踩过这个。 */
