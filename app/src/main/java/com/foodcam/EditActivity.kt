@@ -16,6 +16,7 @@ import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -51,6 +52,9 @@ class EditActivity : AppCompatActivity() {
 
         /** 拖强度滑杆时每帧都会喊一次，等手停再算缩略图。 */
         private const val THUMB_DEBOUNCE = 180L
+
+        /** 解码完成到完全显示用的淡入时长。再长会显得"加载中"。 */
+        private const val FADE_IN_MS = 180L
     }
 
     private lateinit var binding: ActivityEditBinding
@@ -103,6 +107,9 @@ class EditActivity : AppCompatActivity() {
     /** 强度滑杆上一次给过触感的位置，见 onProgressChanged。 */
     private var lastStrengthTick = Int.MIN_VALUE
 
+    /** 已经在播收起动画了：保存成功和返回连点两次也只关一次，别两个 collapse 叠着跑。 */
+    private var closing = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityEditBinding.inflate(layoutInflater)
@@ -134,13 +141,16 @@ class EditActivity : AppCompatActivity() {
 
         binding.back.setOnClickListener {
             Haptics.tick(binding.back)
-            finish()
+            closeWithTransition()
         }
         binding.cancel.setOnClickListener {
             Haptics.tick(binding.cancel)
-            finish()
+            closeWithTransition()
         }
         binding.save.setOnClickListener { save() }
+
+        // 返回手势跟手，松手缩回快门（见 Transitions.installBackGesture）
+        Transitions.installBackGesture(this, ContextCompat.getColor(this, R.color.surface))
 
         binding.strengthSeek.progress = (strength * 100).toInt()
         binding.strengthValue.text = getString(R.string.edit_strength_value, (strength * 100).toInt())
@@ -192,6 +202,7 @@ class EditActivity : AppCompatActivity() {
             if (out != null) {
                 rendered = out
                 binding.preview.setImageBitmap(out)
+                fadeInPreview()
             } else {
                 requestRender()
             }
@@ -471,6 +482,7 @@ class EditActivity : AppCompatActivity() {
                 vm.original = bitmap
                 vm.rendered = bitmap
                 binding.preview.setImageBitmap(bitmap)
+                fadeInPreview()
                 prepareThumbs(bitmap)
                 requestRender()
             }
@@ -534,11 +546,31 @@ class EditActivity : AppCompatActivity() {
             // 落地了才给最实的一下：这一下是"存好了"的信号，比 toast 先被感知到
             Haptics.strong(binding.save)
             toast(getString(R.string.edit_saved))
-            finish()
+            closeWithTransition()
         } else {
             syncSaveButton()
             toast(getString(R.string.edit_save_failed))
         }
+    }
+
+    // ---------- 进出场 ----------
+
+    /**
+     * 缩回快门再关页。
+     *
+     * 保存成功、取消、左上角返回都走这里——三条路都是"回拍摄页"，
+     * 动作一致才不会觉得返回有时有动画有时没有。
+     */
+    private fun closeWithTransition() {
+        if (closing || isFinishing) return
+        closing = true
+        Transitions.collapse(this, ContextCompat.getColor(this, R.color.surface)) { finish() }
+    }
+
+    /** 图解码完淡入：遮罩盖过来的那一下是黑的，图直接蹦出来会闪。 */
+    private fun fadeInPreview() {
+        binding.preview.alpha = 0f
+        binding.preview.animate().alpha(1f).setDuration(FADE_IN_MS).start()
     }
 
     // ---------- 图片解码 ----------

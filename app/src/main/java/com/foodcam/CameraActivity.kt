@@ -283,6 +283,8 @@ class CameraActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 从调色页回来时把「照片从快门里长出来」那块遮罩摘掉
+        Transitions.clear(this)
         rotationSensor?.let {
             sensorManager.registerListener(levelListener, it, SensorManager.SENSOR_DELAY_UI)
         }
@@ -1754,12 +1756,19 @@ class CameraActivity : AppCompatActivity() {
                     binding.shutter.isEnabled = true
                     // 不进 finish()：拍摄页留在后面，调色页点「取消」或保存完就直接回到这里继续拍，
                     // 不用重新点相机、相机也不用重新冷启动（以前是 cancel 直接掉回首页）
-                    startActivity(
-                        Intent(this@CameraActivity, EditActivity::class.java)
-                            .putExtra(EditActivity.EXTRA_PATH, file.absolutePath)
-                            .putExtra(EditActivity.EXTRA_PRESET, preset.id)
-                            .putExtra(EditActivity.EXTRA_ASPECT, aspect.id)
-                    )
+                    // 调色页要解码这张图，头一两百毫秒是空的；让黑遮罩从快门里长出来盖住，
+                    // 图解码完再淡入（见 EditActivity 的 fadeInPreview），中间不会闪一下白
+                    val next = Intent(this@CameraActivity, EditActivity::class.java)
+                        .putExtra(EditActivity.EXTRA_PATH, file.absolutePath)
+                        .putExtra(EditActivity.EXTRA_PRESET, preset.id)
+                        .putExtra(EditActivity.EXTRA_ASPECT, aspect.id)
+                    Transitions.expand(
+                        this@CameraActivity,
+                        binding.shutter,
+                        ContextCompat.getColor(this@CameraActivity, R.color.surface)
+                    ) {
+                        startActivity(next)
+                    }
                 }
 
                 override fun onError(exception: ImageCaptureException) {

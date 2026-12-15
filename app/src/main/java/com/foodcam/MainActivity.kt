@@ -12,6 +12,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import com.foodcam.databinding.ActivityMainBinding
 import com.foodcam.ui.PhotoAdapter
@@ -69,7 +70,15 @@ class MainActivity : AppCompatActivity() {
 
         binding.cameraButton.setOnClickListener {
             Haptics.click(binding.cameraButton)
-            startActivity(Intent(this, CameraActivity::class.java))
+            // 相机从这颗圆按钮里"长"出来（见 Transitions.expand）：
+            // 拍摄页要等相机绑上才有画面，用遮罩顶住这段空窗，看起来是连续的
+            Transitions.expand(
+                this,
+                binding.cameraButton,
+                ContextCompat.getColor(this, R.color.surface)
+            ) {
+                startActivity(Intent(this, CameraActivity::class.java))
+            }
         }
         binding.importButton.setOnClickListener {
             Haptics.click(binding.importButton)
@@ -96,6 +105,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 从拍摄页回来时把展开时那块遮罩摘掉，不然整页还被它盖着
+        Transitions.clear(this)
         refresh()
     }
 
