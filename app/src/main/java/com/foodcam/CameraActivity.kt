@@ -564,14 +564,13 @@ class CameraActivity : AppCompatActivity() {
         shutterLp.rightMargin = 0
         shutterLp.bottomMargin = bars.bottom + dp(36)
 
-        // 引导图靠快门左边、底边对齐。143 = 快门半宽 39 + 间隙 16 + 图宽 88
+        // 引导图：竖屏居中于「屏幕左边缘 ~ 快门左边缘」这段间距（见 guideLeftMargin）
         guideLp.width = dp(88)
         guideLp.height = dp(88)
         guideLp.gravity = Gravity.BOTTOM or Gravity.START
         guideLp.rightMargin = 0
         guideLp.bottomMargin = bars.bottom + dp(36)
-        val screenWidth = resources.displayMetrics.widthPixels
-        guideLp.leftMargin = (screenWidth / 2 - dp(143)).coerceAtLeast(dp(8))
+        guideLp.leftMargin = guideLeftMargin()
 
         binding.hint.layoutParams = hintLp
         binding.zoomRow.layoutParams = stepsLp
@@ -704,8 +703,13 @@ class CameraActivity : AppCompatActivity() {
     }
 
     /** 引导图左边距，和 applyLayout 里那条公式保持一致。 */
-    private fun guideLeftMargin(): Int =
-        (resources.displayMetrics.widthPixels / 2 - dp(143)).coerceAtLeast(dp(8))
+    /** 引导图左边距：居中于「屏幕左边缘 ~ 快门左边缘」这段间距的正中点（与右侧切换键镜像）。 */
+    private fun guideLeftMargin(): Int {
+        val screenW = resources.displayMetrics.widthPixels.toFloat()
+        val shutterLeft = screenW / 2f - dp(39)
+        val centerX = shutterLeft / 2f
+        return (centerX - dp(88) / 2f).toInt().coerceAtLeast(dp(8))
+    }
 
     /**
      * 界面上所有东西整体转 [degrees] 度：胶囊背景、文字、滑块一起转，位置一律不动。
