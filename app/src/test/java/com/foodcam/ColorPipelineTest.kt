@@ -19,7 +19,8 @@ class ColorPipelineTest {
         contrast = 0.98f,
         vignette = 0.10f,
         tint = 0.05f,
-        highlights = -0.30f
+        highlights = -0.30f,
+        shadows = 0.12f
     )
 
     @Test
@@ -43,6 +44,7 @@ class ColorPipelineTest {
         assertEquals(braise.vignette, a.vignette, 1e-6f)
         assertEquals(braise.tint, a.tint, 1e-6f)
         assertEquals(braise.highlights, a.highlights, 1e-6f)
+        assertEquals(braise.shadows, a.shadows, 1e-6f)
     }
 
     @Test
@@ -53,6 +55,7 @@ class ColorPipelineTest {
         assertEquals(1f + (braise.saturation - 1f) * 0.5f, half.saturation, 1e-6f)
         assertEquals(1f + (braise.contrast - 1f) * 0.5f, half.contrast, 1e-6f)
         assertEquals(braise.highlights * 0.5f, half.highlights, 1e-6f)
+        assertEquals(braise.shadows * 0.5f, half.shadows, 1e-6f)
     }
 
     @Test
@@ -123,6 +126,7 @@ class ColorPipelineTest {
             assertTrue("${preset.id} vignette 越界", a.vignette in 0f..1f)
             assertTrue("${preset.id} tint 越界", a.tint in -1f..1f)
             assertTrue("${preset.id} highlights 越界", a.highlights in -1f..1f)
+            assertTrue("${preset.id} shadows 越界", a.shadows in -1f..1f)
         }
     }
 

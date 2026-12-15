@@ -26,16 +26,16 @@ HIGHLIGHT_WIDTH = 0.20
 SHADOW_KNEE = 0.42
 SHADOW_WIDTH = 0.30
 
-# id, 文件, warmth, saturation, contrast, vignette, tint, highlights
+# id, 文件, warmth, saturation, contrast, vignette, tint, highlights, shadows
 PRESETS = [
-    ("酱色", "1红烧肉.png", 0.55, 1.10, 0.98, 0.10, 0.05, -0.30),
-    ("焦香", "2鸡翅.png", 0.60, 1.08, 1.06, 0.10, 0.03, -0.35),
-    ("锅香", "3青椒肉丝.png", 0.52, 1.14, 1.04, 0.06, 0.06, -0.32),
-    ("奶白", "4白米饭.png", 0.10, 1.00, 1.01, 0.02, 0.08, -0.40),
-    ("清爽", "5白灼虾.png", 0.02, 1.02, 1.00, 0.02, 0.02, -0.20),
-    ("冰镇", "6冰淇淋.png", -0.15, 1.12, 0.98, 0.02, 0.00, -0.28),
-    ("原图", "7面条.png", 0.00, 1.00, 1.00, 0.00, 0.00, 0.00),
-    ("提亮", "8白粥.png", 0.05, 1.00, 0.92, 0.00, 0.00, -0.15),
+    ("酱色", "1红烧肉.png", 0.55, 1.10, 0.98, 0.10, 0.05, -0.30, 0.12),
+    ("焦香", "2鸡翅.png", 0.60, 1.08, 1.06, 0.10, 0.03, -0.35, 0.15),
+    ("锅香", "3青椒肉丝.png", 0.52, 1.14, 1.04, 0.06, 0.06, -0.32, 0.10),
+    ("奶白", "4白米饭.png", 0.10, 1.00, 1.01, 0.02, 0.08, -0.40, 0.0),
+    ("清爽", "5白灼虾.png", 0.02, 1.02, 1.00, 0.02, 0.02, -0.20, 0.0),
+    ("冰镇", "6冰淇淋.png", -0.15, 1.12, 0.98, 0.02, 0.00, -0.28, 0.0),
+    ("原图", "7面条.png", 0.00, 1.00, 1.00, 0.00, 0.00, 0.00, 0.0),
+    ("提亮", "8白粥.png", 0.05, 1.00, 0.92, 0.00, 0.00, -0.15, 0.18),
 ]
 
 
@@ -180,8 +180,8 @@ def curve_chart():
         return pad + level * (w - pad * 2)
 
     def y_of(tone):
-        # tone 范围固定 -0.10..0.05，0 在上方
-        return pad + (0.05 - tone) / 0.15 * (h - pad * 2)
+        # tone 范围固定 -0.10..0.08：负号压高光，正号提阴影
+        return pad + (0.08 - tone) / 0.18 * (h - pad * 2)
 
     # 网格
     for level in [0.0, 0.25, 0.5, 0.75, 1.0]:
@@ -195,26 +195,26 @@ def curve_chart():
     colors = [(196, 101, 58), (230, 160, 70), (200, 90, 90),
               (220, 220, 210), (120, 190, 200), (130, 150, 230)]
     levels = np.linspace(0, 1, 200)
-    for (label, _f, _w, _s, _c, _v, _t, hl), color in zip(PRESETS[:6], colors):
-        tones = tone_at(levels, hl, 0.0)
+    for (label, _f, _w, _s, _c, _v, _t, hl, shadows), color in zip(PRESETS[:6], colors):
+        tones = tone_at(levels, hl, shadows)
         points = [(x_of(l), y_of(t)) for l, t in zip(levels, tones)]
         draw.line(points, fill=color, width=2)
         draw.text((w - pad + 2, y_of(tones[-1]) - 6), label, fill=color, font=font(11))
 
-    draw.text((pad, 10), "亮度 → 曝光量（负值 = 压，就是高光那条）", fill=(210, 200, 190), font=font(14))
+    draw.text((pad, 10), "亮度 → 曝光量（负值压高光，正值提阴影）", fill=(210, 200, 190), font=font(14))
     return chart
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
     items = []
-    for label, filename, warmth, sat, contrast, vignette, tint, hl in PRESETS:
+    for label, filename, warmth, sat, contrast, vignette, tint, hl, shadows in PRESETS:
         path = os.path.join(SRC, filename)
         if not os.path.isfile(path):
             print(f"跳过 {filename}：找不到")
             continue
         rgb = load(path)
-        processed = apply_pipeline(rgb, warmth, sat, contrast, vignette, tint, hl, 0.0)
+        processed = apply_pipeline(rgb, warmth, sat, contrast, vignette, tint, hl, shadows)
         items.append((label, to_image(rgb), to_image(processed)))
 
     for i in range(0, len(items), 4):
