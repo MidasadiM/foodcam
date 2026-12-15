@@ -792,7 +792,9 @@ class CameraActivity : AppCompatActivity() {
             binding.guide.visibility = View.GONE
             return
         }
-        binding.guide.setImageResource(preset.guideRes)
+        // 图不用换了：站位/角度全由这两条数据决定（目标角度 + 实测角度）
+        binding.guide.targetTilt = preset.shootTilt
+        binding.guide.tilt = currentTilt
         binding.guide.visibility = View.VISIBLE
     }
 

@@ -306,8 +306,9 @@
             android:background="@drawable/shutter_inner_bg" />
     </FrameLayout>
 
-    <!-- 拍摄角度引导图：竖屏在快门左边，横屏挪到快门上，具体位置在 applyLayout 里算 -->
-    <ImageView
+    <!-- 拍摄角度引导图：竖屏在快门左边，横屏挪到快门上，具体位置在 applyLayout 里算。
+         自绘（见 ui/TiltGuide）：机身角度跟着实时俯角转，不再是八张静态图 -->
+    <com.foodcam.ui.TiltGuide
         android:id="@+id/guide"
         android:layout_width="88dp"
         android:layout_height="88dp"
