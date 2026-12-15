@@ -215,7 +215,7 @@
 
             <TextView
                 android:id="@+id/sharpenToggle"
-                style="@style/ChipText"
+                style="@style/RowLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="40dp"
                 android:minWidth="80dp"
@@ -245,9 +245,8 @@
             <TextView
                 android:id="@+id/cropValue"
                 style="@style/RowLabel"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="match_parent"
-                android:layout_weight="1"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
@@ -255,10 +254,16 @@
                 android:drawablePadding="4dp"
                 android:textColor="@color/text_primary" />
 
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
             <TextView
                 android:id="@+id/rotateButton"
-                style="@style/ChipText"
+                style="@style/RowLabel"
                 android:layout_width="wrap_content"
+                android:textColor="@color/text_primary"
                 android:layout_height="40dp"
                 android:minWidth="80dp"
                 android:paddingStart="14dp"
