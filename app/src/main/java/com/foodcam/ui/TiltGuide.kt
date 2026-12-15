@@ -32,7 +32,7 @@ class TiltGuide @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    /** 当前实测角度：90 = 镜头垂直朝下（俯拍），0 = 机身立起来平视。 */
+    /** 当前实测俯角：0 = 手机放平俯拍（镜头垂直朝下），90 = 机身立起来平视。 */
     var tilt: Double = 0.0
         set(value) {
             val v = value.coerceIn(0.0, 90.0)
@@ -122,16 +122,18 @@ class TiltGuide @JvmOverloads constructor(
         val ry = dp(4f)
         val cy = groundY - ry
 
-        // 角度：90° = 镜头正在盘子正上方；0° = 机身立起来跟桌面齐平（压到 16° 起步，机身才不出卡片）
-        val deg = tilt.coerceIn(16.0, 90.0)
-        val a = Math.toRadians(deg)
+        // 几何上用的是"视线离桌面多高"（仰角）= 90° − 俯角读数：
+        // 放平俯拍（读数 0°）→ 镜头正在盘子正上方；立起来平视（读数 90°）→ 镜头退到左侧。
+        // 平视那端压到 16° 起步，机身才不出卡片。
+        val elev = (90.0 - tilt).coerceIn(16.0, 90.0)
+        val a = Math.toRadians(elev)
         val dist = dp(32f)
         val lx = cx - (cos(a) * dist).toFloat()
         val ly = cy - (sin(a) * dist).toFloat()
 
         // 这一档建议的角度，用一根淡黄虚线标出来：实线是"你现在在哪"，虚线是"让你转到哪"
         if (targetTilt >= 0) {
-            val td = Math.toRadians(targetTilt.coerceIn(16, 90).toDouble())
+            val td = Math.toRadians((90 - targetTilt).coerceIn(16, 90).toDouble())
             val r2 = dist * 1.06f
             ghostPath.reset()
             ghostPath.moveTo(cx, cy)
@@ -148,7 +150,7 @@ class TiltGuide @JvmOverloads constructor(
         arcPaint.color = line
         arcPaint.alpha = 110
         oval.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
-        canvas.drawArc(oval, 180f, deg.toFloat(), false, arcPaint)
+        canvas.drawArc(oval, 180f, elev.toFloat(), false, arcPaint)
 
         // 视线：从镜头直指盘子
         sightPaint.color = line
@@ -168,7 +170,7 @@ class TiltGuide @JvmOverloads constructor(
         val len = dp(15f)
         val thick = dp(8f)
         canvas.save()
-        canvas.rotate((deg + 90.0).toFloat(), bcx, bcy)
+        canvas.rotate((elev + 90.0).toFloat(), bcx, bcy)
         body.set(bcx - len / 2f, bcy - thick / 2f, bcx + len / 2f, bcy + thick / 2f)
         bodyPaint.color = 0xFF4B4844.toInt()
         canvas.drawRoundRect(body, dp(2.6f), dp(2.6f), bodyPaint)

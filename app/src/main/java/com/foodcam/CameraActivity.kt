@@ -286,6 +286,17 @@ class CameraActivity : AppCompatActivity() {
         binding = ActivityCameraBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        // 读数胶囊锁成固定宽度（装得下最长的「88° 正好」）：一到位文字变长，wrap_content 会让它变宽，
+        // 横屏时它是绕自身中心转 90° 的，宽度一变中心就挪，整颗胶囊看着就偏了。
+        run {
+            val badge = binding.levelBadge
+            var maxW = 0f
+            for (d in 0..90) {
+                maxW = maxOf(maxW, badge.paint.measureText(getString(R.string.camera_level_hit, d)))
+            }
+            badge.minWidth = kotlin.math.ceil(maxW).toInt() + badge.paddingLeft + badge.paddingRight
+        }
+
         prefs = Prefs(this)
         preset = FoodPreset.byId(prefs.presetId)
         aspect = CaptureAspect.byId(prefs.aspectId)
@@ -1551,8 +1562,8 @@ class CameraActivity : AppCompatActivity() {
     }
 
     /**
-     * 俯角：手机竖直拿着是 0°，镜头朝下是 90°。
-     * 45° 附近变绿，提醒"这就是那个斜拍角度"。
+     * 俯角读数：手机放平（镜头垂直朝下俯拍）是 0°，立起来平视是 90°。
+     * 到手头的建议角度附近就变橙，提醒"这就是那个角度"。
      */
     private val levelListener = object : SensorEventListener {
         private val matrix = FloatArray(9)
@@ -1583,10 +1594,10 @@ class CameraActivity : AppCompatActivity() {
             }
             SensorManager.getOrientation(if (ok) upright else matrix, orientation)
 
-            // 传感器给的是俯角：立起来 0°，镜头朝下 90°。
-            // 界面上换成更顺的读数：手机放平是 0°，立起来才是 90°，所以取补角。
-            val pitch = (-Math.toDegrees(orientation[1].toDouble())).coerceIn(0.0, 90.0)
-            val reading = 90.0 - pitch
+            // getOrientation 的 pitch：屏幕朝上放平时 = 0，立起来（屏幕竖着）时 = -90°。
+            // 取负号正好是我们要的读数：手机放平（镜头垂直朝下俯拍）= 0°，立起来平视 = 90°，
+            // 和 FoodPreset.shootTilt / levelTarget / CompositionOverlay 的约定一致。
+            val reading = (-Math.toDegrees(orientation[1].toDouble())).coerceIn(0.0, 90.0)
 
             currentTilt = reading
             binding.composeOverlay.tilt = reading
