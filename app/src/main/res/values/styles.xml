@@ -58,6 +58,15 @@
         <item name="android:includeFontPadding">false</item>
     </style>
 
+    <!-- 面板行标题（强度 / 轻度锐化 / 裁剪）：13sp 中文常规，跟胶囊字同一档字号 -->
+    <style name="RowLabel">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:letterSpacing">0.02</item>
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+
     <!-- 右上角「当前滤镜名」：13sp 中等字重 + 品牌黄，比原来 EtchValue 12sp 更清楚 -->
     <style name="PresetBadge">
         <item name="android:fontFamily">sans-serif-medium</item>

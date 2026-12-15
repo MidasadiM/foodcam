@@ -508,10 +508,15 @@ class EditActivity : AppCompatActivity() {
     private fun updateUndoUi() {
         val canUndo = vm.undoStack.isNotEmpty()
         val canRedo = vm.redoStack.isNotEmpty()
+        // 只用字色区分可用/不可用，不再用 alpha 压暗（压暗会让字看着比旁边的细一号）
+        val primary = getColor(R.color.text_primary)
+        val muted = getColor(R.color.text_tertiary)
         binding.undoButton.isEnabled = canUndo
-        binding.undoButton.alpha = if (canUndo) 1f else 0.35f
+        binding.undoButton.alpha = 1f
+        binding.undoButton.setTextColor(if (canUndo) primary else muted)
         binding.redoButton.isEnabled = canRedo
-        binding.redoButton.alpha = if (canRedo) 1f else 0.35f
+        binding.redoButton.alpha = 1f
+        binding.redoButton.setTextColor(if (canRedo) primary else muted)
     }
 
     // ---------- 渲染 ----------

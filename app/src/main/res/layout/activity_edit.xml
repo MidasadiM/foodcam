@@ -57,9 +57,10 @@
 
         <TextView
             android:id="@+id/presetLabel"
-            style="@style/PresetBadge"
+            style="@style/ActionText"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content"
+            android:textColor="@color/brand" />
     </LinearLayout>
 
     <!-- 预览 -->
@@ -139,16 +140,15 @@
             android:layout_marginTop="12dp"
             android:background="@color/divider" />
 
-        <!-- 强度：读数 + 一根黄针 -->
+        <!-- 强度：行高 44dp，三行同高同间距；读数 15sp 与顶栏动作同档 -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_height="44dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
-                style="@style/Etch"
+                style="@style/RowLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/edit_strength" />
@@ -156,7 +156,7 @@
             <SeekBar
                 android:id="@+id/strengthSeek"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:max="100"
                 android:paddingStart="8dp"
@@ -168,8 +168,8 @@
 
             <TextView
                 android:id="@+id/strengthValue"
-                style="@style/ReadoutMid"
-                android:layout_width="64dp"
+                style="@style/ActionText"
+                android:layout_width="52dp"
                 android:layout_height="wrap_content"
                 android:gravity="end" />
         </LinearLayout>
@@ -177,13 +177,12 @@
         <!-- 锐化：默认关闭，只增强食物边缘，不动颜色 -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_height="44dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
-                style="@style/Etch"
+                style="@style/RowLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/edit_sharpen" />
@@ -202,26 +201,30 @@
                 android:gravity="center" />
         </LinearLayout>
 
-        <!-- 裁切 / 旋转：手持拍歪、或者想切成方图时用，不动滤镜 -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/divider" />
+
+        <!-- 裁切 / 旋转：行高与上面两行一致，右侧胶囊与锐化胶囊同宽同高 -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_height="44dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/cropButton"
-                style="@style/ChipText"
+                style="@style/RowLabel"
                 android:layout_width="wrap_content"
-                android:layout_height="@dimen/pill_h"
+                android:layout_height="match_parent"
                 android:gravity="center_vertical"
                 android:paddingEnd="10dp"
                 android:text="@string/edit_crop" />
 
             <TextView
                 android:id="@+id/cropValue"
-                style="@style/EtchValue"
+                style="@style/RowLabel"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -230,13 +233,10 @@
             <TextView
                 android:id="@+id/rotateButton"
                 style="@style/ChipText"
-                android:layout_width="wrap_content"
+                android:layout_width="92dp"
                 android:layout_height="@dimen/pill_h"
                 android:background="@drawable/chip_bg"
-                android:gravity="center"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:text="@string/edit_rotate" />
+                android:gravity="center" />
         </LinearLayout>
 
         <!-- 按钮 -->
