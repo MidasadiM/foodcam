@@ -129,6 +129,7 @@ class PhotoViewerActivity : AppCompatActivity() {
         // 返回手势跟手：这一页是"看一张图"，退回去没有哪颗按钮可以缩回去，
         // 所以只做跟手缩放，松手直接 finish
         Transitions.installBackGesture(this)
+        Press.attach(binding.back, binding.reedit, binding.delete)
         binding.photoBox.setOnTouchListener { _, event ->
             scaleDetector.onTouchEvent(event)
             gestureDetector.onTouchEvent(event)
@@ -171,7 +172,7 @@ class PhotoViewerActivity : AppCompatActivity() {
                 bitmap = decoded
                 binding.photo.alpha = 0f
                 binding.photo.setImageBitmap(decoded)
-                binding.photo.animate().alpha(1f).setDuration(180L).start()
+                binding.photo.animate().alpha(1f).setDuration(260L).start()
                 // 等 ImageView 量完再算矩阵，不然拿到的是 0×0
                 binding.photo.post { applyFit() }
             }

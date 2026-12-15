@@ -31,11 +31,11 @@ import androidx.activity.OnBackPressedCallback
  */
 object Transitions {
 
-    /** 展开时长。400ms 以上会显得拖，300 上下最像"打开"。 */
-    private const val EXPAND_MS = 320L
+    /** 展开时长。太快（300 以下）会像闪一下，太快是这一版之前被吐槽最多的点。 */
+    private const val EXPAND_MS = 420L
 
-    /** 收起比展开快一点：走开总比打开更干脆。 */
-    private const val COLLAPSE_MS = 240L
+    /** 收起比展开快一点：走开总比打开更干脆，但也不能快到看不清"缩回去"这个动作。 */
+    private const val COLLAPSE_MS = 320L
 
     /** 跟手缩放幅度：只退 6%，再多就像把整页缩小，不像在退。 */
     private const val GESTURE_SCALE = 0.06f
@@ -192,7 +192,7 @@ object Transitions {
                 override fun handleOnBackCancelled() {
                     content.animate()
                         .scaleX(1f).scaleY(1f).alpha(1f).translationX(0f)
-                        .setDuration(180L)
+                        .setDuration(240L)
                         .start()
                 }
 

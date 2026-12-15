@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.foodcam.FoodPreset
+import com.foodcam.Press
 import com.foodcam.R
 import com.foodcam.databinding.ItemPresetBinding
 
@@ -78,6 +79,11 @@ class PresetAdapter(
             )
         )
         b.root.setOnClickListener { onPick(preset) }
+        // 复用的格子可能是上次按到一半被回收的，先归位再挂按压反馈，不然会带着缩小状态出现在别处
+        b.root.animate().cancel()
+        b.root.scaleX = 1f
+        b.root.scaleY = 1f
+        Press.attach(b.root, 0.92f)
     }
 
     /** 先看显式填的 imageRes，再按 preset_<id> 找，找不到返回 0。结果缓存，避免每帧反射。 */

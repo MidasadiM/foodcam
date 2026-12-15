@@ -65,6 +65,19 @@ class AboutActivity : AppCompatActivity() {
             Haptics.tick(binding.rowThirdParty)
             showThirdParty()
         }
+
+        Press.attach(binding.back, 0.9f)
+        // 整行的条目只轻轻压 2%：行宽占满屏，缩多了像整页在动
+        for (row in listOf(
+            binding.updateRow,
+            binding.rowSource,
+            binding.rowReleases,
+            binding.rowIssues,
+            binding.rowLicense,
+            binding.rowThirdParty
+        )) {
+            Press.attach(row, 0.98f)
+        }
     }
 
     private fun openLink(url: String) {

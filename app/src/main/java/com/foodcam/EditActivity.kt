@@ -54,7 +54,7 @@ class EditActivity : AppCompatActivity() {
         private const val THUMB_DEBOUNCE = 180L
 
         /** 解码完成到完全显示用的淡入时长。再长会显得"加载中"。 */
-        private const val FADE_IN_MS = 180L
+        private const val FADE_IN_MS = 260L
     }
 
     private lateinit var binding: ActivityEditBinding
@@ -148,6 +148,7 @@ class EditActivity : AppCompatActivity() {
             closeWithTransition()
         }
         binding.save.setOnClickListener { save() }
+        Press.attach(binding.back, binding.cancel, binding.save)
 
         // 返回手势跟手，松手缩回快门（见 Transitions.installBackGesture）
         Transitions.installBackGesture(this, ContextCompat.getColor(this, R.color.surface))

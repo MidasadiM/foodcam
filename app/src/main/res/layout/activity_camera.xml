@@ -245,14 +245,29 @@
             android:thumb="@drawable/seek_thumb" />
     </LinearLayout>
 
-    <View
+    <!-- 快门拆成「外环 + 内盘」两层：按下去只缩里面那个圆（跟系统相机一样的手感），
+         外环始终不动。以前是一整张 layer-list，只能整体缩放，看起来像整个键在抖。 -->
+    <FrameLayout
         android:id="@+id/shutter"
         android:layout_width="78dp"
         android:layout_height="78dp"
         android:layout_gravity="bottom|center_horizontal"
         android:layout_marginBottom="36dp"
-        android:background="@drawable/shutter_bg"
-        android:contentDescription="@string/camera_shutter" />
+        android:contentDescription="@string/camera_shutter">
+
+        <View
+            android:id="@+id/shutterRing"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/shutter_ring_bg" />
+
+        <View
+            android:id="@+id/shutterInner"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:layout_gravity="center"
+            android:background="@drawable/shutter_inner_bg" />
+    </FrameLayout>
 
     <!-- 拍摄角度引导图：竖屏在快门左边，横屏挪到快门上，具体位置在 applyLayout 里算 -->
     <ImageView

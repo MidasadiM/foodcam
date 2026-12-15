@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 快门外环：只有一圈 3dp 的白环，中间透空（内盘是另一层，要单独缩放） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="#00000000" />
+    <stroke
+        android:width="3dp"
+        android:color="@color/shutter_ring" />
+</shape>

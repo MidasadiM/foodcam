@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 快门内盘：实心白圆，按下去时缩到 0.86（见 CameraActivity.setupShutterPress） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="@color/shutter_ring" />
+</shape>

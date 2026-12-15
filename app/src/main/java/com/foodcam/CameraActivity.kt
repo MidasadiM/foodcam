@@ -155,6 +155,9 @@ class CameraActivity : AppCompatActivity() {
          * 用户眼里横屏是 792×360，这块面板占左边 200、上下占满。
          */
         const val PANEL_W_DP = 200
+
+        /** 快门内盘按下缩到多少：0.86 是肉眼能看出「压下去」又不至于缩成小点。 */
+        const val SHUTTER_PRESS_SCALE = 0.86f
     }
 
     /** 手机现在是横着拿的吗。窗口锁了竖屏，只能靠姿态传感器判断。 */
@@ -185,7 +188,7 @@ class CameraActivity : AppCompatActivity() {
     private val hideZoom = Runnable {
         binding.zoomBadge.animate()
             .alpha(0f)
-            .setDuration(180)
+            .setDuration(220)
             .withEndAction { binding.zoomBadge.visibility = View.GONE }
             .start()
     }
@@ -254,10 +257,19 @@ class CameraActivity : AppCompatActivity() {
         }
         onBackPressedDispatcher.addCallback(this, collapseOnBack)
         binding.shutter.setOnClickListener { shoot() }
+        // 快门只缩内盘，外环不动：整颗键一起缩会像在抖，系统相机也是只压里面那个圆
+        Press.attachInner(binding.shutter, binding.shutterInner, SHUTTER_PRESS_SCALE)
         binding.exposureSeek.setOnSeekBarChangeListener(exposureListener)
         binding.composeButton.setOnClickListener { cycleCompose() }
         binding.aspectEntry.setOnClickListener { showAspectMenu() }
         binding.flashButton.setOnClickListener { showFlashMenu() }
+        Press.attach(
+            binding.filterEntry,
+            binding.filterClose,
+            binding.composeButton,
+            binding.aspectEntry,
+            binding.flashButton
+        )
         applyFlashMode()
         applyAspect()
         setupZoomGesture()
@@ -772,7 +784,7 @@ class CameraActivity : AppCompatActivity() {
         binding.hint.animate().cancel()
         binding.hint.alpha = 0f
         binding.hint.text = tip
-        binding.hint.animate().alpha(1f).setDuration(160).start()
+        binding.hint.animate().alpha(1f).setDuration(220).start()
     }
 
     /**
@@ -843,7 +855,7 @@ class CameraActivity : AppCompatActivity() {
         if (expand) {
             binding.filterScrim.visibility = View.VISIBLE
             binding.filterScrim.alpha = 0f
-            binding.filterScrim.animate().alpha(1f).setDuration(180).start()
+            binding.filterScrim.animate().alpha(1f).setDuration(220).start()
 
             binding.filterPanel.visibility = View.VISIBLE
             binding.filterPanel.alpha = 0f
@@ -853,13 +865,13 @@ class CameraActivity : AppCompatActivity() {
                 .alpha(1f)
                 .translationX(0f)
                 .translationY(0f)
-                .setDuration(200)
+                .setDuration(260)
                 .start()
             fadeBackground(0.2f, false)
         } else {
             binding.filterScrim.animate()
                 .alpha(0f)
-                .setDuration(200)
+                .setDuration(260)
                 .withEndAction { binding.filterScrim.visibility = View.GONE }
                 .start()
 
@@ -867,7 +879,7 @@ class CameraActivity : AppCompatActivity() {
                 .alpha(0f)
                 .translationX(outX)
                 .translationY(outY)
-                .setDuration(200)
+                .setDuration(260)
                 .withEndAction {
                     binding.filterPanel.visibility = View.GONE
                     applyPanelOffset()
@@ -1461,7 +1473,7 @@ class CameraActivity : AppCompatActivity() {
         binding.focusRing.alpha = 1f
         binding.focusRing.scaleX = 1.3f
         binding.focusRing.scaleY = 1.3f
-        binding.focusRing.animate().scaleX(1f).scaleY(1f).setDuration(180).start()
+        binding.focusRing.animate().scaleX(1f).scaleY(1f).setDuration(220).start()
 
         main.removeCallbacks(hideFocus)
         main.postDelayed(hideFocus, 900)
@@ -1509,6 +1521,7 @@ class CameraActivity : AppCompatActivity() {
                 rotation = 0f
                 tag = step
                 setOnClickListener { setZoomStep(step) }
+                Press.attach(this, 0.88f)
                 setOnLongClickListener {
                     toast(
                         if (lenses.isEmpty()) {

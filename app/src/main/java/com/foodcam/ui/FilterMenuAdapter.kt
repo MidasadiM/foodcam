@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.foodcam.FoodPreset
+import com.foodcam.Press
 import com.foodcam.R
 import com.foodcam.databinding.ItemFilterChipBinding
 
@@ -69,6 +70,11 @@ class FilterMenuAdapter(
             )
         )
         chip.setOnClickListener { onPick(preset) }
+        // 复用的条目先归位，理由同 PresetAdapter
+        chip.animate().cancel()
+        chip.scaleX = 1f
+        chip.scaleY = 1f
+        Press.attach(chip, 0.92f)
         holder.itemView.contentDescription = preset.label
     }
 }

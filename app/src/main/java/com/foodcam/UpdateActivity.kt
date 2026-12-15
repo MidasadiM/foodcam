@@ -60,6 +60,8 @@ class UpdateActivity : AppCompatActivity() {
             Haptics.click(binding.downloadButton)
             downloadAndInstall()
         }
+        Press.attach(binding.back, 0.9f)
+        Press.attach(binding.checkButton, binding.downloadButton)
     }
 
     private fun check() {

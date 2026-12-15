@@ -86,6 +86,8 @@ class MainActivity : AppCompatActivity() {
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
             )
         }
+        Press.attach(binding.cameraButton, 0.9f)
+        Press.attach(binding.importButton)
 
         // 长按「食光」进关于页（软件更新也在里面）
         binding.appTitle.setOnLongClickListener {
