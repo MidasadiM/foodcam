@@ -134,6 +134,9 @@ class CameraActivity : AppCompatActivity() {
      */
     private var exposureIndexOverride: Int? = null
 
+    /** 亮度滑杆上一次给过触感的位置：每跨两格震一次，一路滑过去不会变成电钻声。 */
+    private var lastExposureTick = Int.MIN_VALUE
+
     /** 滤镜面板展开了没有。收起态只留顶部那一个入口胶囊。 */
     private var filtersExpanded = false
 
@@ -237,9 +240,18 @@ class CameraActivity : AppCompatActivity() {
         // 窗口尺寸要等量完才知道，量完再摆一次（onCreate 里 applyAspect 时还是 0×0）
         binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layoutPreviewBox() }
         setupFilterPanel()
-        binding.filterEntry.setOnClickListener { setFiltersExpanded(!filtersExpanded) }
-        binding.filterClose.setOnClickListener { setFiltersExpanded(false) }
-        binding.filterScrim.setOnClickListener { setFiltersExpanded(false) }
+        binding.filterEntry.setOnClickListener {
+            Haptics.tick(binding.filterEntry)
+            setFiltersExpanded(!filtersExpanded)
+        }
+        binding.filterClose.setOnClickListener {
+            Haptics.tick(binding.filterClose)
+            setFiltersExpanded(false)
+        }
+        binding.filterScrim.setOnClickListener {
+            Haptics.tick(binding.filterScrim)
+            setFiltersExpanded(false)
+        }
         onBackPressedDispatcher.addCallback(this, collapseOnBack)
         binding.shutter.setOnClickListener { shoot() }
         binding.exposureSeek.setOnSeekBarChangeListener(exposureListener)
@@ -735,6 +747,7 @@ class CameraActivity : AppCompatActivity() {
     }
 
     private fun selectPreset(picked: FoodPreset) {
+        Haptics.tick(binding.filterList)
         preset = picked
         prefs.presetId = picked.id
         updateChipStates()
@@ -880,6 +893,7 @@ class CameraActivity : AppCompatActivity() {
 
     /** 关 → 俯拍 → 斜拍 → 特写 → 关，点一下换一档。 */
     private fun cycleCompose() {
+        Haptics.click(binding.composeButton)
         composeMode = composeMode.next()
         binding.composeOverlay.mode = composeMode
         binding.composeButton.setText(composeMode.labelRes)
@@ -1058,6 +1072,7 @@ class CameraActivity : AppCompatActivity() {
     }
 
     private fun pickAspect(picked: CaptureAspect) {
+        Haptics.click(binding.aspectEntry)
         aspectMenu?.dismiss()
         if (picked == aspect) return
         aspect = picked
@@ -1067,6 +1082,7 @@ class CameraActivity : AppCompatActivity() {
 
     /** 顶栏下箭头弹出的比例菜单。竖屏贴在下箭头下面；横屏跟着整个界面一起转（见 orientedMenuPopup）。 */
     private fun showAspectMenu() {
+        Haptics.click(binding.aspectEntry)
         aspectMenu?.dismiss()
         val menu = layoutInflater.inflate(R.layout.view_aspect_menu, null)
         val rows = listOf(
@@ -1099,6 +1115,7 @@ class CameraActivity : AppCompatActivity() {
 
     /** 左下角那枚闪电圆圈点开：关闭 / 自动 / 常亮，选中的那行变黄。 */
     private fun showFlashMenu() {
+        Haptics.click(binding.flashButton)
         flashMenu?.dismiss()
         val menu = layoutInflater.inflate(R.layout.view_flash_menu, null)
         val rows = listOf(
@@ -1182,6 +1199,7 @@ class CameraActivity : AppCompatActivity() {
     }
 
     private fun pickFlash(mode: Int) {
+        Haptics.click(binding.flashButton)
         flashMenu?.dismiss()
         if (mode == flashMode) return
         flashMode = mode
@@ -1231,6 +1249,11 @@ class CameraActivity : AppCompatActivity() {
     private val exposureListener = object : SeekBar.OnSeekBarChangeListener {
         override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
             if (!fromUser) return
+            // 滑杆刻度感：每跨两格震一下（ExposureSeek 的 max 通常也就 10~20 格）
+            if (kotlin.math.abs(progress - lastExposureTick) >= 2) {
+                lastExposureTick = progress
+                Haptics.tick(seekBar)
+            }
             val cam = camera ?: return
             val range = cam.cameraInfo.exposureState.exposureCompensationRange
             val index = range.lower + progress
@@ -1510,6 +1533,7 @@ class CameraActivity : AppCompatActivity() {
 
     /** 点档位：切到能覆盖这个焦距的镜头，剩下的用数字变焦补。 */
     private fun setZoomStep(step: Float) {
+        Haptics.click(binding.zoomRow)
         val cam = camera ?: return
         val state = cam.cameraInfo.zoomState.value ?: return
         val lens = pickLensFor(step)
@@ -1707,6 +1731,8 @@ class CameraActivity : AppCompatActivity() {
     }
 
     private fun shoot() {
+        // 快门手感要在按下的这一刻给，不能等存完——中间隔几百毫秒，人只会觉得按键没反应
+        Haptics.strong(binding.shutter)
         val capture = imageCapture ?: run {
             // 相机还在绑，按了快门不能一点反应都没有
             toast(getString(R.string.camera_not_ready))

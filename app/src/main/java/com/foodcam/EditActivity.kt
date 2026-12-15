@@ -100,6 +100,9 @@ class EditActivity : AppCompatActivity() {
     /** 抖动窗口到了以后真要跑的那一轮。 */
     private val thumbTick = Runnable { generateThumbs() }
 
+    /** 强度滑杆上一次给过触感的位置，见 onProgressChanged。 */
+    private var lastStrengthTick = Int.MIN_VALUE
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityEditBinding.inflate(layoutInflater)
@@ -129,13 +132,20 @@ class EditActivity : AppCompatActivity() {
         presetAdapter.submit(FoodPreset.ALL, preset.id)
         updateTip()
 
-        binding.back.setOnClickListener { finish() }
-        binding.cancel.setOnClickListener { finish() }
+        binding.back.setOnClickListener {
+            Haptics.tick(binding.back)
+            finish()
+        }
+        binding.cancel.setOnClickListener {
+            Haptics.tick(binding.cancel)
+            finish()
+        }
         binding.save.setOnClickListener { save() }
 
         binding.strengthSeek.progress = (strength * 100).toInt()
         binding.strengthValue.text = getString(R.string.edit_strength_value, (strength * 100).toInt())
         binding.sharpenToggle.setOnClickListener {
+            Haptics.click(binding.sharpenToggle)
             sharpen = !sharpen
             vm.sharpen = sharpen
             prefs.sharpenEnabled = sharpen
@@ -147,6 +157,11 @@ class EditActivity : AppCompatActivity() {
         binding.strengthSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (!fromUser) return
+                // 每跨 5% 震一下：强度是 0~100，太密就成连续震动了
+                if (kotlin.math.abs(progress - lastStrengthTick) >= 5) {
+                    lastStrengthTick = progress
+                    Haptics.tick(seekBar)
+                }
                 strength = progress / 100f
                 vm.strength = strength
                 binding.strengthValue.text =
@@ -253,6 +268,7 @@ class EditActivity : AppCompatActivity() {
     // ---------- 滤镜 ----------
 
     private fun pick(picked: FoodPreset) {
+        Haptics.tick(binding.presetList)
         preset = picked
         prefs.presetId = picked.id
         vm.presetId = picked.id
@@ -418,12 +434,15 @@ class EditActivity : AppCompatActivity() {
             val imageView = view as ImageView
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    // 按下的这一下给个轻响：画面马上跳成原图，不给触感会以为是手抖
+                    Haptics.tick(view)
                     comparing = true
                     imageView.setImageBitmap(original)
                     true
                 }
 
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    Haptics.tick(view)
                     comparing = false
                     imageView.setImageBitmap(rendered ?: original)
                     true
@@ -462,6 +481,7 @@ class EditActivity : AppCompatActivity() {
         val path = intent.getStringExtra(EXTRA_PATH) ?: return
         // 保存状态只认 ViewModel：转屏重建后新实例也得看到同一次保存
         if (vm.saving) return
+        Haptics.click(binding.save)
         vm.saving = true
         syncSaveButton()
 
@@ -511,6 +531,8 @@ class EditActivity : AppCompatActivity() {
     private fun onSaveFinished(ok: Boolean) {
         if (isFinishing || isDestroyed) return
         if (ok) {
+            // 落地了才给最实的一下：这一下是"存好了"的信号，比 toast 先被感知到
+            Haptics.strong(binding.save)
             toast(getString(R.string.edit_saved))
             finish()
         } else {

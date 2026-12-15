@@ -74,6 +74,7 @@ class PhotoViewerActivity : AppCompatActivity() {
     private val gestureDetector by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDoubleTap(e: MotionEvent): Boolean {
+                Haptics.click(binding.photoBox)
                 matrix.getValues(values)
                 val current = values[Matrix.MSCALE_X]
                 if (current <= fitScale * 1.05f) {
@@ -113,9 +114,18 @@ class PhotoViewerActivity : AppCompatActivity() {
         binding.counter.text =
             if (index >= 0 && total > 0) "${index + 1} / $total" else ""
 
-        binding.back.setOnClickListener { finish() }
-        binding.reedit.setOnClickListener { reedit() }
-        binding.delete.setOnClickListener { confirmDelete() }
+        binding.back.setOnClickListener {
+            Haptics.tick(binding.back)
+            finish()
+        }
+        binding.reedit.setOnClickListener {
+            Haptics.click(binding.reedit)
+            reedit()
+        }
+        binding.delete.setOnClickListener {
+            Haptics.tick(binding.delete)
+            confirmDelete()
+        }
         binding.photoBox.setOnTouchListener { _, event ->
             scaleDetector.onTouchEvent(event)
             gestureDetector.onTouchEvent(event)
@@ -226,6 +236,8 @@ class PhotoViewerActivity : AppCompatActivity() {
     private fun delete() {
         val removed = runCatching { contentResolver.delete(uri, null, null) }.getOrDefault(0)
         if (removed > 0) {
+            // 删是收不回来的动作，给最实的一下确认"真的删了"
+            Haptics.strong(binding.delete)
             setResult(RESULT_OK)
             toast(getString(R.string.viewer_deleted))
             finish()

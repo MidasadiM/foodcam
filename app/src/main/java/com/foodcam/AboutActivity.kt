@@ -25,7 +25,10 @@ class AboutActivity : AppCompatActivity() {
         binding = ActivityAboutBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        binding.back.setOnClickListener { finish() }
+        binding.back.setOnClickListener {
+            Haptics.tick(binding.back)
+            finish()
+        }
 
         binding.versionChip.text =
             getString(R.string.about_version_chip, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
@@ -39,13 +42,29 @@ class AboutActivity : AppCompatActivity() {
         binding.buildPackage.text = packageName
 
         binding.updateRow.setOnClickListener {
+            Haptics.tick(binding.updateRow)
             startActivity(Intent(this, UpdateActivity::class.java))
         }
-        binding.rowSource.setOnClickListener { openLink(UpdateChecker.SOURCE_PAGE) }
-        binding.rowReleases.setOnClickListener { openLink(UpdateChecker.RELEASES_PAGE) }
-        binding.rowIssues.setOnClickListener { openLink(UpdateChecker.ISSUES_PAGE) }
-        binding.rowLicense.setOnClickListener { openLink(UpdateChecker.LICENSE_PAGE) }
-        binding.rowThirdParty.setOnClickListener { showThirdParty() }
+        binding.rowSource.setOnClickListener {
+            Haptics.tick(binding.rowSource)
+            openLink(UpdateChecker.SOURCE_PAGE)
+        }
+        binding.rowReleases.setOnClickListener {
+            Haptics.tick(binding.rowReleases)
+            openLink(UpdateChecker.RELEASES_PAGE)
+        }
+        binding.rowIssues.setOnClickListener {
+            Haptics.tick(binding.rowIssues)
+            openLink(UpdateChecker.ISSUES_PAGE)
+        }
+        binding.rowLicense.setOnClickListener {
+            Haptics.tick(binding.rowLicense)
+            openLink(UpdateChecker.LICENSE_PAGE)
+        }
+        binding.rowThirdParty.setOnClickListener {
+            Haptics.tick(binding.rowThirdParty)
+            showThirdParty()
+        }
     }
 
     private fun openLink(url: String) {

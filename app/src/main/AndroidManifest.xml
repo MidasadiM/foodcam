@@ -4,6 +4,10 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="true" />
 
+    <!-- 触感反馈（见 Haptics.kt）。相机 App 拿在手上拍，手感一半靠这个，
+         不是可选装饰，所以不做 required=false 的机型过滤。 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <!--
       调色全本地，但「设置 → 关于 → 软件更新」要查 GitHub Releases 并下安装包，所以需要联网；
       下载完从应用内直接拉起安装器，还要 REQUEST_INSTALL_PACKAGES 权限。

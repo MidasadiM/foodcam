@@ -68,9 +68,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.cameraButton.setOnClickListener {
+            Haptics.click(binding.cameraButton)
             startActivity(Intent(this, CameraActivity::class.java))
         }
         binding.importButton.setOnClickListener {
+            Haptics.click(binding.importButton)
             pickImage.launch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
             )
@@ -78,6 +80,7 @@ class MainActivity : AppCompatActivity() {
 
         // 长按「食光」进关于页（软件更新也在里面）
         binding.appTitle.setOnLongClickListener {
+            Haptics.strong(binding.appTitle)
             startActivity(Intent(this, AboutActivity::class.java))
             true
         }
@@ -195,6 +198,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openPhoto(photo: PhotoRepository.Photo) {
+        Haptics.tick(binding.grid)
         // 应用内看图：捏合放大、删除、再调色。以前这里是 ACTION_VIEW，把人送去系统看图应用
         val position = adapter.currentList.indexOf(photo)
         startActivity(

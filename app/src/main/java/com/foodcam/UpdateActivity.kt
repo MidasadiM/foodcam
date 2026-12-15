@@ -37,7 +37,10 @@ class UpdateActivity : AppCompatActivity() {
         setContentView(binding.root)
         prefs = Prefs(this)
 
-        binding.back.setOnClickListener { finish() }
+        binding.back.setOnClickListener {
+            Haptics.tick(binding.back)
+            finish()
+        }
         binding.currentVersion.text = getString(
             R.string.update_current,
             "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
@@ -45,11 +48,18 @@ class UpdateActivity : AppCompatActivity() {
 
         binding.autoSwitch.isChecked = prefs.autoCheckUpdate
         binding.autoSwitch.setOnCheckedChangeListener { _, checked ->
+            Haptics.tick(binding.autoSwitch)
             prefs.autoCheckUpdate = checked
         }
 
-        binding.checkButton.setOnClickListener { check() }
-        binding.downloadButton.setOnClickListener { downloadAndInstall() }
+        binding.checkButton.setOnClickListener {
+            Haptics.click(binding.checkButton)
+            check()
+        }
+        binding.downloadButton.setOnClickListener {
+            Haptics.click(binding.downloadButton)
+            downloadAndInstall()
+        }
     }
 
     private fun check() {
