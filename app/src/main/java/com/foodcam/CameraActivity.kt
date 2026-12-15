@@ -1253,36 +1253,45 @@ class CameraActivity : AppCompatActivity() {
         val h = binding.root.height
         if (w <= 0 || h <= 0) return
 
-        val shortOverLong = WindowSize.shortOverLong(this, aspect)
-        val fitted = PhotoRect.fit(w.toFloat(), h.toFloat(), shortOverLong)
-        val photoH = fitted[3] - fitted[1]
+        val box = if (aspect == CaptureAspect.SCREEN) {
+            // 「全屏」就是字面意思：铺满整块画布，不做比例换算、不留 deck。
+            // 以前这里也走 fit(短边/长边)，比例来自 WindowSize：竖屏时窗口正好等于屏幕，
+            // 算出来刚好铺满；横过来以后窗口实际可用的那块和「屏幕短边/长边」差一点点，
+            // fit 就把画面缩进去、居中留了两条缝（实机截图量到左右各 27px、顶边 120px）。
+            // 全屏比例本来就等于「这块画布的比例」，没有可裁的东西，直接给满矩形最稳。
+            intArrayOf(0, 0, w, h, 0)
+        } else {
+            val shortOverLong = WindowSize.shortOverLong(this, aspect)
+            val fitted = PhotoRect.fit(w.toFloat(), h.toFloat(), shortOverLong)
+            val photoH = fitted[3] - fitted[1]
 
-        // 画面下沿离屏幕底边的距离，直接是一个常数，不再去量提示语和焦段行。
-        //
-        // 这个 199dp 就是竖屏那版的实测结果：提示语胶囊底边在 206dp、焦段行顶边在
-        // 162+30=192dp，两者中点向下取整到这里，画面下沿正好卡在两条线中间。
-        //
-        // 为什么要改成常数：横屏时窗口不转、提示语变成侧躺的长条，它的 top+height
-        // 几乎等于整屏高，拿它算出来的"下方留白"是个不可能满足的值，代码会退回居中兜底，
-        // 于是同一个取景框在横屏就跳到屏幕正中（468..1908），和竖屏（339..1779）对不上。
-        // 用常数以后，画布尺寸在两个朝向下本来就是同一个，取景框位置也就完全一致：
-        // 竖屏什么样，横过来就是那张图整体转 90° 的样子。
-        val pictureBottom = (h - dp(PHOTO_BOTTOM_DP)).coerceAtMost(h).toFloat()
-        val deckWanted = (h - pictureBottom).coerceAtLeast(0f)
+            // 画面下沿离屏幕底边的距离，直接是一个常数，不再去量提示语和焦段行。
+            //
+            // 这个 199dp 就是竖屏那版的实测结果：提示语胶囊底边在 206dp、焦段行顶边在
+            // 162+30=192dp，两者中点向下取整到这里，画面下沿正好卡在两条线中间。
+            //
+            // 为什么要改成常数：横屏时窗口不转、提示语变成侧躺的长条，它的 top+height
+            // 几乎等于整屏高，拿它算出来的"下方留白"是个不可能满足的值，代码会退回居中兜底，
+            // 于是同一个取景框在横屏就跳到屏幕正中（468..1908），和竖屏（339..1779）对不上。
+            // 用常数以后，画布尺寸在两个朝向下本来就是同一个，取景框位置也就完全一致：
+            // 竖屏什么样，横过来就是那张图整体转 90° 的样子。
+            val pictureBottom = (h - dp(PHOTO_BOTTOM_DP)).coerceAtMost(h).toFloat()
+            val deckWanted = (h - pictureBottom).coerceAtLeast(0f)
 
-        // 画面顶端不能顶进顶栏；顶不进去说明这段放不下，退回居中
-        val topLimit = (bars.top + dp(TOP_BAR_DP)).toFloat()
-        val deck = if (h - photoH - deckWanted >= topLimit) deckWanted else (h - photoH) / 2f
-        val r = PhotoRect.anchor(w.toFloat(), h.toFloat(), shortOverLong, deck)
-        val deckHeight = h - r[3].roundToInt()
+            // 画面顶端不能顶进顶栏；顶不进去说明这段放不下，退回居中
+            val topLimit = (bars.top + dp(TOP_BAR_DP)).toFloat()
+            val deck = if (h - photoH - deckWanted >= topLimit) deckWanted else (h - photoH) / 2f
+            val r = PhotoRect.anchor(w.toFloat(), h.toFloat(), shortOverLong, deck)
+            val deckHeight = h - r[3].roundToInt()
 
-        val box = intArrayOf(
-            r[0].roundToInt(),
-            r[1].roundToInt(),
-            (r[2] - r[0]).roundToInt(),
-            (r[3] - r[1]).roundToInt(),
-            if (deckHeight >= dp(DECK_MIN_DP)) deckHeight else 0
-        )
+            intArrayOf(
+                r[0].roundToInt(),
+                r[1].roundToInt(),
+                (r[2] - r[0]).roundToInt(),
+                (r[3] - r[1]).roundToInt(),
+                if (deckHeight >= dp(DECK_MIN_DP)) deckHeight else 0
+            )
+        }
         if (box[2] <= 0 || box[3] <= 0) return
 
         // 俯角读数：跟左下角闪光灯同一条水平线、同一个底边，钉在屏幕右侧。
