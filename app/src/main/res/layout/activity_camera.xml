@@ -79,6 +79,38 @@
 
         <!-- 俯角读数已经搬到取景框右下角（见 layoutPreviewBox） -->
 
+        <!-- HDR：只有厂商通过 CameraX Extensions 开放了才显示（见 CameraActivity.initExtensions） -->
+        <com.foodcam.ui.RotatingLabel
+            android:id="@+id/hdrEntry"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/chip_bg"
+            android:gravity="center"
+            android:minWidth="0dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:letterSpacing="0.02"
+            android:text="@string/camera_hdr"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <!-- 定时：点一下 关 → 3s → 10s → 关 -->
+        <com.foodcam.ui.RotatingLabel
+            android:id="@+id/timerEntry"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/chip_bg"
+            android:gravity="center"
+            android:minWidth="0dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:letterSpacing="0.02"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp" />
+
         <!-- 和滤镜条里那排选项同一套卡片样式，开了构图就变实心 -->
         <com.foodcam.ui.RotatingLabel
             android:id="@+id/composeButton"
@@ -182,6 +214,42 @@
         android:layout_height="76dp"
         android:layout_gravity="top|start"
         android:background="@drawable/focus_ring"
+        android:visibility="gone" />
+
+    <!-- 长按锁定对焦+曝光之后常驻的一行提示；点一下画面就解除 -->
+    <com.foodcam.ui.RotatingLabel
+        android:id="@+id/lockBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="28dp"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="150dp"
+        android:background="@drawable/bg_level_badge"
+        android:gravity="center"
+        android:minWidth="0dp"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:fontFamily="monospace"
+        android:includeFontPadding="false"
+        android:letterSpacing="0.02"
+        android:textColor="@color/brand"
+        android:textSize="11sp"
+        android:visibility="gone" />
+
+    <!-- 定时倒计时：数字压在画面正中，最后一秒给一下重震 -->
+    <TextView
+        android:id="@+id/countdown"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:fontFamily="monospace"
+        android:includeFontPadding="false"
+        android:letterSpacing="0.04"
+        android:shadowColor="#B3000000"
+        android:shadowDx="0"
+        android:shadowDy="2"
+        android:shadowRadius="12"
+        android:textColor="@color/brand"
+        android:textSize="76sp"
         android:visibility="gone" />
 
     <!-- 底部：当前滤镜的拍摄提示，单行，太长就省略 -->

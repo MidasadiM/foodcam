@@ -26,6 +26,16 @@ class Prefs(context: Context) {
         get() = sp.getInt(KEY_FLASH, 0).coerceIn(0, 2)
         set(value) = sp.edit().putInt(KEY_FLASH, value.coerceIn(0, 2)).apply()
 
+    /** 自拍定时：0 关 / 3 / 10 秒，默认关。只认这三档，别的一律当关。 */
+    var timerSeconds: Int
+        get() = sp.getInt(KEY_TIMER, 0).takeIf { it == 3 || it == 10 } ?: 0
+        set(value) = sp.edit().putInt(KEY_TIMER, value).apply()
+
+    /** HDR 扩展开关，默认关。设备没开放扩展时会在启动时被强制关掉（见 CameraActivity）。 */
+    var hdrEnabled: Boolean
+        get() = sp.getBoolean(KEY_HDR, false)
+        set(value) = sp.edit().putBoolean(KEY_HDR, value).apply()
+
     /** 启动时自动查一次正式版，默认开。 */
     var autoCheckUpdate: Boolean
         get() = sp.getBoolean(KEY_AUTO_UPDATE, true)
@@ -56,6 +66,8 @@ class Prefs(context: Context) {
         const val KEY_PRESET = "preset"
         const val KEY_ASPECT = "aspect"
         const val KEY_FLASH = "flash"
+        const val KEY_TIMER = "timer_seconds"
+        const val KEY_HDR = "hdr"
         const val KEY_AUTO_UPDATE = "auto_update"
         const val KEY_SHARPEN = "sharpen"
         const val KEY_LAST_COUNT = "last_count"

@@ -43,6 +43,8 @@ import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.extensions.ExtensionMode
+import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
@@ -121,6 +123,24 @@ class CameraActivity : AppCompatActivity() {
     /** 闪光灯策略：0 关闭 / 1 自动 / 2 常亮。默认关闭，存 Prefs。 */
     private var flashMode: Int = 0
     private var flashMenu: PopupWindow? = null
+
+    /** 自拍定时：0 关 / 3 / 10 秒。存 Prefs，下次进来还是这档。 */
+    private var timerSeconds: Int = 0
+
+    /** 倒计时还剩几秒。>0 时再点快门是「取消」，不是再拍一张。 */
+    private var countdownLeft: Int = 0
+
+    /** 长按锁定对焦+曝光之后，焦点就不再自己跑。点一下画面解除。 */
+    private var aeAfLocked = false
+
+    /** 厂商通过 CameraX Extensions 提供的扩展管理器；机器没开放 HDR 时它照样在，只是问出来不可用。 */
+    private var extensionsManager: ExtensionsManager? = null
+
+    /** 这台机器的后摄有没有开放 HDR 扩展。没有就把 HDR 胶囊藏起来，不给一个点了没用的按钮。 */
+    private var hdrAvailable = false
+
+    /** HDR 开关。开着时用扩展版 selector 绑定后摄，所以这一档不能用物理镜头切换。 */
+    private var hdrEnabled: Boolean = false
 
     /** 上一次摆好的取景窗口，尺寸没变就不重新摆（不然布局会自己循环）。 */
     private var previewBox: IntArray? = null
@@ -225,6 +245,8 @@ class CameraActivity : AppCompatActivity() {
         preset = FoodPreset.byId(prefs.presetId)
         aspect = CaptureAspect.byId(prefs.aspectId)
         flashMode = prefs.flashMode
+        timerSeconds = prefs.timerSeconds
+        hdrEnabled = prefs.hdrEnabled
 
         // RenderEffect 只对 TextureView 生效，SurfaceView 不行
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -269,14 +291,20 @@ class CameraActivity : AppCompatActivity() {
         binding.composeButton.setOnClickListener { cycleCompose() }
         binding.aspectEntry.setOnClickListener { showAspectMenu() }
         binding.flashButton.setOnClickListener { showFlashMenu() }
+        binding.timerEntry.setOnClickListener { cycleTimer() }
+        binding.hdrEntry.setOnClickListener { toggleHdr() }
         Press.attach(
             binding.filterEntry,
             binding.filterClose,
             binding.composeButton,
             binding.aspectEntry,
-            binding.flashButton
+            binding.flashButton,
+            binding.timerEntry,
+            binding.hdrEntry
         )
         applyFlashMode()
+        updateTimerLabel()
+        updateHdrLabel()
         applyAspect()
         setupZoomGesture()
 
@@ -297,6 +325,8 @@ class CameraActivity : AppCompatActivity() {
         } else {
             requestCamera.launch(Manifest.permission.CAMERA)
         }
+        // 厂商有没有开放 HDR 扩展，得问 ExtensionsManager；问完才决定那颗胶囊显不显示
+        initExtensions()
     }
 
     override fun onResume() {
@@ -316,6 +346,16 @@ class CameraActivity : AppCompatActivity() {
         // 弹窗是独立窗口，页面走了要收掉，不然会飘在别的页面上
         aspectMenu?.dismiss()
         flashMenu?.dismiss()
+        // 倒计时中途离开：不能让它在后台数完突然拍一张
+        if (countdownLeft > 0) {
+            main.removeCallbacks(countdownTick)
+            countdownLeft = 0
+            binding.countdown.visibility = View.GONE
+        }
+        // 锁着的对焦/曝光在页面走之前解掉，回来时相机会重新测光
+        aeAfLocked = false
+        binding.lockBadge.visibility = View.GONE
+        binding.focusRing.setBackgroundResource(R.drawable.focus_ring)
         // 手电筒是全局资源，离开页面必须关掉，不然揣兜里还亮着
         camera?.cameraControl?.enableTorch(false)
         sensorManager.unregisterListener(levelListener)
@@ -712,6 +752,9 @@ class CameraActivity : AppCompatActivity() {
             binding.aspectEntry,
             binding.levelBadge,
             binding.composeButton,
+            binding.timerEntry,
+            binding.hdrEntry,
+            binding.lockBadge,
             binding.zoomBadge,
             binding.hint,
             binding.guide,
@@ -1426,6 +1469,9 @@ class CameraActivity : AppCompatActivity() {
         tapDetector = GestureDetector(
             this,
             object : GestureDetector.SimpleOnGestureListener() {
+                // 必须接住按下事件，否则长按永远不会触发（GestureDetector 靠 down 起计时）
+                override fun onDown(e: MotionEvent): Boolean = true
+
                 override fun onSingleTapUp(e: MotionEvent): Boolean {
                     // 滤镜条开着的时候，点画面是「收起来」，不是对焦
                     if (filtersExpanded) {
@@ -1434,6 +1480,13 @@ class CameraActivity : AppCompatActivity() {
                     }
                     focusAt(e.x, e.y)
                     return true
+                }
+
+                /** 长按＝锁定对焦和曝光，焦点框常驻，见 lockFocus。 */
+                override fun onLongPress(e: MotionEvent) {
+                    if (filtersExpanded) return
+                    Haptics.strong(binding.root)
+                    lockFocus(e.x, e.y)
                 }
             }
         )
@@ -1448,6 +1501,8 @@ class CameraActivity : AppCompatActivity() {
 
     /** 点哪儿对哪儿，同时测光也跟着走，不然对焦准了亮度还是错的。 */
     private fun focusAt(x: Float, y: Float) {        val cam = camera ?: return
+        // 点一下＝重新对焦，所以之前锁住的对焦/曝光要先解除
+        if (aeAfLocked) unlockFocus()
         val point = binding.cameraPreview.meteringPointFactory.createPoint(x, y)
         val action = FocusMeteringAction
             .Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
@@ -1455,6 +1510,218 @@ class CameraActivity : AppCompatActivity() {
             .build()
         cam.cameraControl.startFocusAndMetering(action)
         showFocusRing(x, y)
+    }
+
+    /**
+     * 长按锁定对焦 + 曝光（AE/AF lock）。
+     *
+     * 拍汤面、拍反光的瓷盘时，相机会自己重新测光，画面一直在一亮一暗地跳；
+     * 锁住之后焦点和曝光都不再变，等构图稳了再按快门。焦点框改成常驻，并留一行提示。
+     */
+    private fun lockFocus(x: Float, y: Float) {
+        val cam = camera ?: return
+        val point = binding.cameraPreview.meteringPointFactory.createPoint(x, y)
+        val action = FocusMeteringAction
+            .Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+            // 不自动取消：CameraX 默认两秒后自己解锁，那锁了等于没锁
+            .disableAutoCancel()
+            .build()
+        runCatching { cam.cameraControl.startFocusAndMetering(action) }
+        aeAfLocked = true
+
+        binding.focusRing.setBackgroundResource(R.drawable.focus_ring_locked)
+        showFocusRing(x, y)
+        // showFocusRing 里挂了个 900ms 后淡出的任务，锁定时要撤掉，框得一直亮着
+        main.removeCallbacks(hideFocus)
+
+        binding.lockBadge.text = getString(R.string.camera_lock_badge)
+        binding.lockBadge.visibility = View.VISIBLE
+        Haptics.strong(binding.root)
+    }
+
+    /** 解除锁定：焦点框恢复原样并淡出，提示条收掉。 */
+    private fun unlockFocus() {
+        if (!aeAfLocked) return
+        aeAfLocked = false
+        runCatching { camera?.cameraControl?.cancelFocusAndMetering() }
+        binding.focusRing.setBackgroundResource(R.drawable.focus_ring)
+        binding.lockBadge.visibility = View.GONE
+        main.removeCallbacks(hideFocus)
+        hideFocus.run()
+    }
+
+    // ---------- 定时 ----------
+
+    /** 关 → 3s → 10s → 关。 */
+    private fun cycleTimer() {
+        timerSeconds = when (timerSeconds) {
+            0 -> 3
+            3 -> 10
+            else -> 0
+        }
+        prefs.timerSeconds = timerSeconds
+        updateTimerLabel()
+        Haptics.click(binding.timerEntry)
+    }
+
+    private fun updateTimerLabel() {
+        val on = timerSeconds > 0
+        binding.timerEntry.text =
+            if (on) getString(R.string.camera_timer_value, timerSeconds)
+            else getString(R.string.camera_timer_off)
+        binding.timerEntry.isSelected = on
+        binding.timerEntry.setTextColor(
+            getColor(if (on) R.color.brand else R.color.text_primary)
+        )
+    }
+
+    private val countdownTick = object : Runnable {
+        override fun run() {
+            if (countdownLeft <= 0) {
+                finishCountdown()
+                return
+            }
+            val number = binding.countdown
+            number.text = countdownLeft.toString()
+            number.visibility = View.VISIBLE
+            number.alpha = 1f
+            // 每一下数字都从大缩到正常，比单纯换数字更像在倒数
+            number.scaleX = 1.35f
+            number.scaleY = 1.35f
+            number.animate().scaleX(1f).scaleY(1f).setDuration(280).start()
+            Haptics.tick(number)
+            countdownLeft--
+            main.postDelayed(this, 1000)
+        }
+    }
+
+    private fun startCountdown(seconds: Int) {
+        countdownLeft = seconds
+        Haptics.click(binding.shutter)
+        binding.countdown.visibility = View.VISIBLE
+        main.post(countdownTick)
+    }
+
+    private fun cancelCountdown() {
+        main.removeCallbacks(countdownTick)
+        countdownLeft = 0
+        binding.countdown.visibility = View.GONE
+        Haptics.tick(binding.shutter)
+        toast(getString(R.string.camera_timer_cancelled))
+    }
+
+    private fun finishCountdown() {
+        main.removeCallbacks(countdownTick)
+        countdownLeft = 0
+        binding.countdown.visibility = View.GONE
+        takePhotoNow()
+    }
+
+    // ---------- HDR ----------
+
+    /**
+     * 问一次厂商扩展能力。
+     *
+     * HDR 走的是 CameraX Extensions（底层是各厂商的 camera-extensions HAL），
+     * 有没有、成不成全看机器。问不出来就当没有——按钮藏掉，比给一个点了报错的按钮强。
+     */
+    private fun initExtensions() {
+        val providerFuture = ProcessCameraProvider.getInstance(this)
+        // 用匿名函数而不是 lambda：两层 addListener 同名标签会让 return@addListener 归属不清
+        providerFuture.addListener(fun() {
+            val provider = runCatching { providerFuture.get() }.getOrNull() ?: return
+            val managerFuture = ExtensionsManager.getInstanceAsync(this, provider)
+            managerFuture.addListener(fun() {
+                val manager = runCatching { managerFuture.get() }.getOrNull() ?: return
+                val available = runCatching {
+                    manager.isExtensionAvailable(
+                        CameraSelector.DEFAULT_BACK_CAMERA,
+                        ExtensionMode.HDR
+                    )
+                }.getOrDefault(false)
+                extensionsManager = manager
+                hdrAvailable = available
+                binding.hdrEntry.visibility = if (available) View.VISIBLE else View.GONE
+                if (!available && hdrEnabled) {
+                    // 上次在这台机器上开过、这次不支持了（换了设备/系统降级）：强制关掉
+                    hdrEnabled = false
+                    prefs.hdrEnabled = false
+                }
+                updateHdrLabel()
+                // 上次开着 HDR：启动时还没问到能力，先用普通后摄绑的，这里补一次扩展绑定
+                if (available && hdrEnabled && camera != null) bindForHdr(true)
+            }, ContextCompat.getMainExecutor(this))
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun updateHdrLabel() {
+        binding.hdrEntry.isSelected = hdrEnabled
+        binding.hdrEntry.setTextColor(
+            getColor(if (hdrEnabled) R.color.brand else R.color.text_primary)
+        )
+    }
+
+    private fun toggleHdr() {
+        if (!hdrAvailable) {
+            toast(getString(R.string.camera_hdr_unavailable))
+            return
+        }
+        val next = !hdrEnabled
+        Haptics.click(binding.hdrEntry)
+        if (!bindForHdr(next)) {
+            toast(getString(R.string.camera_hdr_failed))
+            return
+        }
+        hdrEnabled = next
+        prefs.hdrEnabled = next
+        updateHdrLabel()
+    }
+
+    /** HDR 打开时绑定的 selector；没开或者管理器还没回来就返回 null（走普通后摄）。 */
+    private fun hdrSelector(): CameraSelector? {
+        if (!hdrEnabled) return null
+        val manager = extensionsManager ?: return null
+        return runCatching {
+            manager.getExtensionEnabledCameraSelector(
+                CameraSelector.DEFAULT_BACK_CAMERA,
+                ExtensionMode.HDR
+            )
+        }.getOrNull()
+    }
+
+    /**
+     * 按 HDR 状态重绑一次后摄。绑不上就重绑回普通模式并返回 false。
+     *
+     * HDR 是扩展管线，和「换物理镜头」互斥（扩展 selector 只认一颗），所以开 HDR 时
+     * 焦段只做数字变焦，见 rebindTo。
+     */
+    private fun bindForHdr(on: Boolean): Boolean {
+        val provider = cameraProvider ?: return false
+        val preview = previewUseCase ?: return false
+        val capture = captureUseCase ?: return false
+        val selector = if (on) hdrSelector() else null
+
+        fun bind(sel: CameraSelector) {
+            provider.unbindAll()
+            camera = provider.bindToLifecycle(this, sel, preview, capture)
+            imageCapture = capture
+            capture.targetRotation = lastRotation
+            applyFlashMode()
+            bindExposure()
+            buildZoomChips()
+            aeAfLocked = false
+            binding.lockBadge.visibility = View.GONE
+            binding.focusRing.setBackgroundResource(R.drawable.focus_ring)
+        }
+
+        return try {
+            bind(selector ?: CameraSelector.DEFAULT_BACK_CAMERA)
+            true
+        } catch (t: Throwable) {
+            // 扩展管线起不来（有的机器厂商 HAL 直接抛）：退回普通后摄，别留黑屏
+            runCatching { bind(CameraSelector.DEFAULT_BACK_CAMERA) }
+            false
+        }
     }
 
     /** 换镜头后焦点还停在旧的，朝画面正中重新对一次。 */
@@ -1622,7 +1889,7 @@ class CameraActivity : AppCompatActivity() {
 
                 provider.unbindAll()
                 camera = provider.bindToLifecycle(
-                    this, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture
+                    this, hdrSelector() ?: CameraSelector.DEFAULT_BACK_CAMERA, preview, capture
                 )
                 imageCapture = capture
                 // 绑定前就把姿态对齐：orientationListener 的第一次回调在 enable() 之后几十毫秒
@@ -1725,6 +1992,15 @@ class CameraActivity : AppCompatActivity() {
     private fun rebindTo(lens: PhysicalLens, zoomAfter: Float = 1f) {
         val provider = cameraProvider ?: return
         val preview = previewUseCase ?: return
+        // HDR 是扩展管线，只认扩展 selector 那一颗镜头，换物理镜头会把它冲掉。
+        // 开着 HDR 时焦段退化成纯数字变焦，至少倍数还能调。
+        if (hdrEnabled) {
+            val state = camera?.cameraInfo?.zoomState?.value ?: return
+            camera?.cameraControl?.setZoomRatio(
+                zoomAfter.coerceIn(state.minZoomRatio, state.maxZoomRatio)
+            )
+            return
+        }
         val capture = captureUseCase ?: return
         val previous = camera?.cameraInfo
 
@@ -1771,6 +2047,20 @@ class CameraActivity : AppCompatActivity() {
     }
 
     private fun shoot() {
+        // 倒计时进行中：再点一下快门是「取消」，不能莫名其妙又排一次
+        if (countdownLeft > 0) {
+            cancelCountdown()
+            return
+        }
+        if (timerSeconds > 0) {
+            startCountdown(timerSeconds)
+            return
+        }
+        takePhotoNow()
+    }
+
+    /** 真正按快门：定时倒数到 0、或者没开定时时直接调它。 */
+    private fun takePhotoNow() {
         // 快门手感要在按下的这一刻给，不能等存完——中间隔几百毫秒，人只会觉得按键没反应
         Haptics.strong(binding.shutter)
         val capture = imageCapture ?: run {

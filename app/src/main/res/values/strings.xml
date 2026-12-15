@@ -177,6 +177,16 @@
     <string name="update_download">下载并安装</string>
     <string name="update_install">安装</string>
     <string name="update_permission_ok">安装权限已开，继续安装…</string>
+
+    <!-- 拍摄页：定时 / HDR / 锁定 -->
+    <string name="camera_timer_off">定时</string>
+    <string name="camera_timer_value">%1$ds</string>
+    <string name="camera_timer_cancelled">已取消定时</string>
+    <string name="camera_lock_on">对焦和曝光已锁定，点一下画面解除</string>
+    <string name="camera_lock_badge">AE/AF 锁 · 点一下解除</string>
+    <string name="camera_hdr">HDR</string>
+    <string name="camera_hdr_unavailable">这台机器的相机没有开放 HDR 扩展</string>
+    <string name="camera_hdr_failed">这台机器起不来 HDR，已退回普通模式</string>
     <string name="update_downloading">下载中 %1$d%%</string>
     <string name="update_verifying">校验中…</string>
     <string name="update_download_failed">下载失败：%1$s</string>

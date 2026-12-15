@@ -20,8 +20,8 @@ android {
         applicationId = "com.foodcam"
         minSdk = 29
         targetSdk = 34
-        versionCode = 53
-        versionName = "0.1.36"
+        versionCode = 54
+        versionName = "0.1.37"
 
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
         buildConfigField("String", "BUILD_UUID", "\"$buildUuid\"")
@@ -71,6 +71,8 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
+    // HDR / 夜景这类厂商能力走 CameraX 的 Extensions（设备支持什么由厂商 HAL 决定）
+    implementation("androidx.camera:camera-extensions:$camerax")
 
     testImplementation("junit:junit:4.13.2")
 }
