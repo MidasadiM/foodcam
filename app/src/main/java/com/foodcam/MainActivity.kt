@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -61,6 +62,20 @@ class MainActivity : AppCompatActivity() {
     private var selecting = false
     private val selected = LinkedHashSet<String>()
 
+    /**
+     * 多选时的返回键。
+     *
+     * 以前没注册这个回调，多选状态下侧滑返回会一路把 MainActivity 关掉、直接回桌面，
+     * 手上选中的东西全丢——而按所有人的习惯，这一下应该是「取消选中」。
+     * 只在 selecting 时启用的好处：没多选时回调不拦截，退出 App 的行为完全不变。
+     */
+    private val backForSelection = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            Haptics.tick(binding.selectBar)
+            exitSelection()
+        }
+    }
+
     private val pickImage =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) importAndEdit(uri)
@@ -83,6 +98,9 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        // 返回键/侧滑：多选时先退出多选（renderSelection 里按 selecting 开关）
+        onBackPressedDispatcher.addCallback(this, backForSelection)
 
         binding.grid.layoutManager = GridLayoutManager(this, 3)
         // 格子是固定正方形，高度不随内容变，告诉 RecyclerView 省掉一次重排
@@ -301,6 +319,8 @@ class MainActivity : AppCompatActivity() {
         binding.selectBar.visibility = if (selecting) View.VISIBLE else View.GONE
         binding.selectCount.text = getString(R.string.selection_count, selected.size)
         adapter.setSelection(selecting, selected.toSet())
+        // 只有多选时才把返回键接管掉；退出多选立刻交还，返回键恢复"退出 App"
+        backForSelection.isEnabled = selecting
     }
 
     private fun confirmDeleteSelected() {

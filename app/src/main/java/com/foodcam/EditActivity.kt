@@ -3,7 +3,6 @@ package com.foodcam
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.graphics.drawable.ColorDrawable
 import android.content.Intent
 import android.content.res.Configuration
 import android.media.ExifInterface
@@ -341,17 +340,16 @@ class EditActivity : AppCompatActivity() {
                 "\n" + getString(preset.editTipRes)
     }
 
-    /** 锐化状态不靠开关图标猜：文字和底色都直接显示「已开启 / 已关闭」。 */
+    /** 锐化状态不靠开关图标猜：文字直接显示「已开启 / 已关闭」，形状跟拍摄页的胶囊对齐。 */
     private fun updateSharpenUi() {
         val toggle = binding.sharpenToggle
         val stateRes = if (sharpen) R.string.edit_sharpen_on else R.string.edit_sharpen_off
         toggle.text = getString(stateRes)
         toggle.contentDescription = getString(R.string.edit_sharpen_state, getString(stateRes))
-        toggle.background = ColorDrawable(
-            getColor(if (sharpen) R.color.brand else R.color.divider)
-        )
+        // 选中态交给 drawable 的 state_selected 管：黄线黄字 = 开着，发丝线灰字 = 关着
+        toggle.isSelected = sharpen
         toggle.setTextColor(
-            getColor(if (sharpen) R.color.on_action else R.color.text_secondary)
+            getColor(if (sharpen) R.color.brand else R.color.text_secondary)
         )
     }
 

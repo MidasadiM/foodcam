@@ -31,6 +31,20 @@ class UpdateActivity : AppCompatActivity() {
     private var pending: UpdateChecker.Release? = null
     private var busy = false
 
+    /**
+     * 已经下好、并且校验通过的那只安装包。
+     *
+     * 留着它是为了「去系统设置开一下安装权限 → 回来接着装」这条路上不用重下一遍：
+     * 包在 cache 里，回来只要文件还在就直接递给安装器。
+     */
+    private var readyApk: File? = null
+
+    /** [readyApk] 对应的那一版。查到的新版本换了，旧包就作废，不能拿它去装别的版本。 */
+    private var readyTag: String? = null
+
+    /** 刚跳去系统设置开权限，等着回来自动把安装接上。 */
+    private var awaitingPermission = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityUpdateBinding.inflate(layoutInflater)
@@ -62,6 +76,51 @@ class UpdateActivity : AppCompatActivity() {
         }
         Press.attach(binding.back, 0.9f)
         Press.attach(binding.checkButton, binding.downloadButton)
+
+        // 去系统设置那一刻如果进程被回收，回来还得知道"包已经下好了"
+        savedInstanceState?.let { state ->
+            val path = state.getString(STATE_APK)
+            state.getString(STATE_TAG)?.let { readyTag = it }
+            if (path != null) {
+                val file = File(path)
+                if (file.isFile && file.length() > 0) readyApk = file else readyTag = null
+            }
+        }
+        updateDownloadButton()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        readyApk?.let { outState.putString(STATE_APK, it.absolutePath) }
+        readyTag?.let { outState.putString(STATE_TAG, it) }
+    }
+
+    /**
+     * 从「允许安装未知应用」的设置页回来。
+     *
+     * 以前这里什么都不做：包已经下好躺在 cache 里，页面却还写着「下载并安装」，
+     * 再点一次就白下一遍。现在回来先看权限，开了就把同一只包直接递给安装器。
+     */
+    override fun onResume() {
+        super.onResume()
+        if (!awaitingPermission) return
+        awaitingPermission = false
+
+        val apk = readyApk
+        if (apk == null || !apk.isFile || apk.length() == 0L) {
+            // cache 被系统清了或者包没了：退回"重新下载"，至少状态是诚实的
+            readyApk = null
+            readyTag = null
+            updateDownloadButton()
+            return
+        }
+        if (canInstallPackages()) {
+            showStatus(getString(R.string.update_permission_ok), R.color.text_secondary)
+            install(apk)
+        } else {
+            // 还是没开（可能只是退出来没点允许）：保持「安装」按钮，别再骗人重下
+            showStatus(getString(R.string.update_install_permission_hint), R.color.warn)
+        }
     }
 
     private fun check() {
@@ -86,6 +145,8 @@ class UpdateActivity : AppCompatActivity() {
                     .onSuccess { release ->
                         if (UpdateChecker.isNewer(release.version, BuildConfig.VERSION_NAME)) {
                             pending = release
+                            // 手上那只包如果是别的版本下的，作废：不能拿旧包去装新版本
+                            if (readyTag != null && readyTag != release.tag) dropReadyApk()
                             showStatus(
                                 getString(R.string.update_found, release.tag),
                                 R.color.brand
@@ -94,8 +155,11 @@ class UpdateActivity : AppCompatActivity() {
                             binding.notes.visibility = View.VISIBLE
                             binding.notesLabel.visibility = View.VISIBLE
                             binding.downloadButton.visibility = View.VISIBLE
+                            updateDownloadButton()
                         } else {
                             pending = null
+                            dropReadyApk()
+                            updateDownloadButton()
                             showStatus(
                                 getString(R.string.update_up_to_date, release.tag),
                                 R.color.text_secondary
@@ -116,6 +180,14 @@ class UpdateActivity : AppCompatActivity() {
     private fun downloadAndInstall() {
         val release = pending ?: return
         if (busy) return
+
+        // 包已经下好、也校验过了（多半是刚才去开了一下安装权限）：直接递安装器，别重下
+        readyApk?.takeIf { it.isFile && it.length() > 0 }?.let {
+            if (readyTag == null || readyTag == release.tag) {
+                install(it)
+                return
+            }
+        }
         busy = true
         binding.checkButton.isEnabled = false
         binding.checkButton.alpha = 0.5f
@@ -153,6 +225,10 @@ class UpdateActivity : AppCompatActivity() {
                 resetAfterDownload()
                 if (ok) {
                     binding.progress.visibility = View.GONE
+                    // 记下来：装不下去（没权限）时这只包还能再用，不用重下
+                    readyApk = dest
+                    readyTag = release.tag
+                    updateDownloadButton()
                     install(dest)
                 } else {
                     showStatus(getString(R.string.update_hash_failed), R.color.warn)
@@ -169,8 +245,25 @@ class UpdateActivity : AppCompatActivity() {
         binding.downloadButton.alpha = 1f
     }
 
+    /** 按钮只在两种话之间切换：还没包 =「下载并安装」，包在手 =「安装」。 */
+    private fun updateDownloadButton() {
+        val ready = readyApk?.let { it.isFile && it.length() > 0 } == true
+        binding.downloadButton.setText(
+            if (ready) R.string.update_install else R.string.update_download
+        )
+    }
+
+    /** 手上那只包不能用了（换版本、文件没了）：删掉、状态一起清。 */
+    private fun dropReadyApk() {
+        readyApk?.let { runCatching { it.delete() } }
+        readyApk = null
+        readyTag = null
+    }
+
     private fun install(apk: File) {
         if (!canInstallPackages()) {
+            // 记住"回来要接着装"，别让用户回来面对重新下载
+            awaitingPermission = true
             showStatus(getString(R.string.update_install_permission_hint), R.color.warn)
             openUnknownAppSettings()
             return
@@ -227,5 +320,10 @@ class UpdateActivity : AppCompatActivity() {
     override fun onDestroy() {
         io.shutdownNow()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val STATE_APK = "foodcam:update:apk"
+        const val STATE_TAG = "foodcam:update:tag"
     }
 }

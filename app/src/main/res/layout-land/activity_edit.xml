@@ -184,6 +184,7 @@
                 android:id="@+id/sharpenToggle"
                 android:layout_width="92dp"
                 android:layout_height="34dp"
+                android:background="@drawable/bg_toggle_pill"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
                 android:paddingStart="12dp"

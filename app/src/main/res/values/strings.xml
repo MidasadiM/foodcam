@@ -175,12 +175,14 @@
     <string name="update_failed">检查失败：%1$s</string>
     <string name="update_found">发现新版本 %1$s</string>
     <string name="update_download">下载并安装</string>
+    <string name="update_install">安装</string>
+    <string name="update_permission_ok">安装权限已开，继续安装…</string>
     <string name="update_downloading">下载中 %1$d%%</string>
     <string name="update_verifying">校验中…</string>
     <string name="update_download_failed">下载失败：%1$s</string>
     <string name="update_hash_failed">安装包校验没通过，已丢弃</string>
     <string name="update_install_failed">打不开安装程序，去系统设置里允许安装应用</string>
-    <string name="update_install_permission_hint">还没允许本应用安装未知应用，已跳到系统设置；允许后回到这里再点下载并安装</string>
+    <string name="update_install_permission_hint">还没允许本应用安装未知应用，已跳到系统设置；允许后回到这里会直接安装</string>
     <string name="update_install_failed_detail">安装程序没起来：%1$s</string>
     <string name="update_auto">自动检查更新</string>
     <string name="update_auto_sub">启动时检查正式版并提醒；关闭后仍可随时手动检查</string>
