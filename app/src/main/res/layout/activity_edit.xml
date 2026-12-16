@@ -329,6 +329,11 @@
                 android:paddingEnd="8dp"
                 android:text="@string/edit_crop" />
 
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
             <TextView
                 android:id="@+id/cropValue"
                 style="@style/RowLabel"
@@ -340,11 +345,6 @@
                 android:drawableEnd="@drawable/ic_chevron_sm"
                 android:drawablePadding="4dp"
                 android:textColor="@color/text_secondary" />
-
-            <Space
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
         </LinearLayout>
 
         <!-- 按钮：与上面隔 12dp -->
