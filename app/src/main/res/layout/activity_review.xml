@@ -85,9 +85,9 @@
                 android:layout_weight="1"
                 android:background="@drawable/bg_toggle_pill"
                 android:gravity="center"
+                style="@style/ChipText"
                 android:text="@string/review_edit"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp" />
+                android:textColor="@color/text_primary" />
 
             <TextView
                 android:id="@+id/save"
@@ -97,9 +97,9 @@
                 android:layout_weight="1"
                 android:background="@drawable/bg_primary_button"
                 android:gravity="center"
+                style="@style/ChipText"
                 android:text="@string/review_save"
-                android:textColor="@color/surface"
-                android:textSize="15sp"
+                android:textColor="@color/on_action"
  />
         </LinearLayout>
     </LinearLayout>

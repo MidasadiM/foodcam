@@ -22,12 +22,13 @@
 
         <ImageView
             android:id="@+id/back"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/edit_pill"
             android:contentDescription="@string/edit_back"
-            android:padding="8dp"
-            android:src="@drawable/ic_arrow_back" />
+            android:padding="10dp"
+            android:src="@drawable/ic_back"
+            android:tint="@color/text_primary" />
 
         <TextView
             android:id="@+id/counter"
@@ -74,9 +75,9 @@
 
         <TextView
             android:id="@+id/delete"
-            style="@style/EtchCN"
+            style="@style/RowLabel"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:gravity="start|center_vertical"
             android:text="@string/viewer_delete"
@@ -84,24 +85,30 @@
 
         <TextView
             android:id="@+id/share"
-            style="@style/EtchCN"
-            android:layout_width="88dp"
-            android:layout_height="44dp"
-            android:layout_marginEnd="8dp"
+            style="@style/ChipText"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginEnd="12dp"
             android:background="@drawable/chip_bg"
             android:gravity="center"
+            android:minWidth="96dp"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
             android:text="@string/viewer_share"
             android:textColor="@color/text_primary" />
 
         <TextView
             android:id="@+id/reedit"
-            android:layout_width="104dp"
-            android:layout_height="44dp"
+            style="@style/ChipText"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
             android:background="@drawable/bg_primary_button"
             android:gravity="center"
+            android:minWidth="96dp"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
             android:text="@string/viewer_reedit"
-            android:textColor="@color/on_action"
-            android:textSize="13sp" />
+            android:textColor="@color/on_action" />
     </LinearLayout>
 
 </LinearLayout>
