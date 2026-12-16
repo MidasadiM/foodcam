@@ -137,6 +137,18 @@ object PhotoExif {
         }
     }
 
+    /** 调完色写进临时 jpg 文件后再补 EXIF。用文件路径写：android.media.ExifInterface 对
+     * FileDescriptor 调 saveAttributes() 在部分机型上会把 APP1 段写坏，导致相册/看图页解码失败。 */
+    fun copyToFile(destPath: String, sourcePath: String?, location: Location?) {
+        val values = readSource(sourcePath, location)
+        if (values.isEmpty()) return
+        runCatching {
+            val exif = android.media.ExifInterface(destPath)
+            for ((tag, value) in values) exif.setAttribute(tag, value)
+            exif.saveAttributes()
+        }
+    }
+
     /** 源文件的 EXIF，加上兜底值；这里是"能写什么"的唯一来源。 */
     private fun readSource(path: String?, location: Location?): Map<String, String> {
         val out = linkedMapOf<String, String>()

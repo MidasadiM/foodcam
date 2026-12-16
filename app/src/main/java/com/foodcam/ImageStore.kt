@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.MediaStore
 import java.io.File
+import java.io.FileOutputStream
 
 /**
  * 把处理后的图写进系统相册。minSdk 29，所以不需要 WRITE_EXTERNAL_STORAGE。
@@ -83,17 +84,31 @@ object ImageStore {
      */
     fun overwrite(context: Context, uri: Uri, bitmap: Bitmap, sourcePath: String? = null): Boolean {
         val resolver = context.contentResolver
+        val tmp = File(context.cacheDir, "save_${System.currentTimeMillis()}.jpg")
         return try {
+            FileOutputStream(tmp).use { out ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)) return false
+            }
+            PhotoExif.copyToFile(tmp.absolutePath, sourcePath, PhotoExif.lastLocation())
             val out = resolver.openOutputStream(uri, "wt") ?: return false
-            out.use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-            // 重压会把原图的 EXIF 抹掉，机型 / ISO / 快门 / 光圈 / 位置靠这里补回来
-            PhotoExif.copyInto(context, uri, sourcePath, PhotoExif.lastLocation())
+            out.use { target ->
+                tmp.inputStream().use { it.copyTo(target) }
+            }
             true
         } catch (t: Throwable) {
             false
+        } finally {
+            runCatching { tmp.delete() }
         }
     }
 
+    /**
+     * 先在缓存里压成一张完整 JPEG 并把 EXIF 写到文件路径上，再整段拷进 MediaStore。
+     *
+     * 以前直接拿 MediaStore 的 FileDescriptor 交给 android.media.ExifInterface 改 EXIF，
+     * 部分机型会把 APP1 段长度/内容写坏——系统相册缩略图还能靠容错显示，但点开原图时
+     * BitmapFactory 直接解码失败（"这张图读不出来"）。走本地文件路径写 EXIF 就没这问题。
+     */
     fun saveJpeg(
         context: Context,
         bitmap: Bitmap,
@@ -111,17 +126,21 @@ object ImageStore {
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: return null
 
+        val tmp = File(context.cacheDir, "save_${System.currentTimeMillis()}.jpg")
         return try {
+            FileOutputStream(tmp).use { out ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)) {
+                    resolver.delete(uri, null, null)
+                    return null
+                }
+            }
+            PhotoExif.copyToFile(tmp.absolutePath, sourcePath, PhotoExif.lastLocation())
             val stream = resolver.openOutputStream(uri)
             if (stream == null) {
                 resolver.delete(uri, null, null)
                 return null
             }
-            stream.use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
-            }
-
-            PhotoExif.copyInto(context, uri, sourcePath, PhotoExif.lastLocation())
+            stream.use { out -> tmp.inputStream().use { it.copyTo(out) } }
             val done = ContentValues().apply {
                 put(MediaStore.Images.Media.IS_PENDING, 0)
             }
@@ -130,6 +149,8 @@ object ImageStore {
         } catch (t: Throwable) {
             runCatching { resolver.delete(uri, null, null) }
             null
+        } finally {
+            runCatching { tmp.delete() }
         }
     }
 }

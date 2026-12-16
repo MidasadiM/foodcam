@@ -877,7 +877,8 @@ class EditActivity : AppCompatActivity() {
                 ImageStore.saveJpeg(
                     applicationContext,
                     out,
-                    "shiguang_${System.currentTimeMillis()}.jpg"
+                    "shiguang_${System.currentTimeMillis()}.jpg",
+                    path
                 )
             }
             out.recycle()
