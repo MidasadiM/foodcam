@@ -352,6 +352,9 @@ class EditActivity : AppCompatActivity() {
         // 裁剪模式下转屏重建：把裁剪界面和框原样接回来（底图在 ViewModel 里是未套框的）
         if (vm.cropMode && cached != null) {
             cropMode = true
+            findViewById<View>(R.id.topBar)?.visibility = View.GONE
+            binding.cropBackdrop.visibility = View.VISIBLE
+            binding.cropBackdrop.setImageBitmap(cached)
             binding.panel.visibility = View.GONE
             binding.panelDivider.visibility = View.GONE
             binding.compareHint.visibility = View.GONE
@@ -506,6 +509,9 @@ class EditActivity : AppCompatActivity() {
         cropMode = true
         vm.cropMode = true
         cropSessionStart = snapshot()
+        findViewById<View>(R.id.topBar)?.visibility = View.GONE
+        binding.cropBackdrop.visibility = View.VISIBLE
+        (original ?: rendered)?.let { binding.cropBackdrop.setImageBitmap(it) }
         binding.panel.visibility = View.GONE
         binding.panelDivider.visibility = View.GONE
         binding.compareHint.visibility = View.GONE
@@ -524,6 +530,8 @@ class EditActivity : AppCompatActivity() {
         if (!cropMode) return
         cropMode = false
         vm.cropMode = false
+        findViewById<View>(R.id.topBar)?.visibility = View.VISIBLE
+        binding.cropBackdrop.visibility = View.GONE
         binding.panel.visibility = View.VISIBLE
         binding.panelDivider.visibility = View.VISIBLE
         binding.compareHint.visibility = View.VISIBLE
@@ -586,6 +594,7 @@ class EditActivity : AppCompatActivity() {
                 vm.original = bitmap
                 vm.rendered = bitmap
                 binding.preview.setImageBitmap(bitmap)
+                binding.cropBackdrop.setImageBitmap(bitmap)
                 fadeInPreview()
                 prepareThumbs(bitmap)
                 if (forCrop) {
@@ -635,6 +644,8 @@ class EditActivity : AppCompatActivity() {
         if (cropMode) {
             cropMode = false
             vm.cropMode = false
+            findViewById<View>(R.id.topBar)?.visibility = View.VISIBLE
+            binding.cropBackdrop.visibility = View.GONE
             binding.panel.visibility = View.VISIBLE
             binding.panelDivider.visibility = View.VISIBLE
             binding.compareHint.visibility = View.VISIBLE
@@ -837,6 +848,7 @@ class EditActivity : AppCompatActivity() {
                 vm.original = bitmap
                 vm.rendered = bitmap
                 binding.preview.setImageBitmap(bitmap)
+                binding.cropBackdrop.setImageBitmap(bitmap)
                 fadeInPreview()
                 prepareThumbs(bitmap)
                 requestRender()
