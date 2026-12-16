@@ -35,13 +35,10 @@ class CropOverlayView @JvmOverloads constructor(
     private var activeMode = MODE_NONE
     private var lastX = 0f
     private var lastY = 0f
-    private val scaleStart = RectF()
-
-    /** 双指缩放裁剪框：以两指中心为锚点均匀放大/缩小当前框。 */
+    /** 双指缩放裁剪框：按每帧增量以两指中心为锚点缩放当前框。 */
     private val scaleDetector = ScaleGestureDetector(context,
         object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
-                scaleStart.set(crop)
                 activeMode = MODE_NONE
                 return true
             }
@@ -53,26 +50,26 @@ class CropOverlayView @JvmOverloads constructor(
                 if (factor == 1f) return true
                 val fx = ((detector.focusX - img.left) / img.width()).coerceIn(0f, 1f)
                 val fy = ((detector.focusY - img.top) / img.height()).coerceIn(0f, 1f)
-                var w = (scaleStart.width() * factor).coerceIn(minNorm, 1f)
-                var h = (scaleStart.height() * factor).coerceIn(minNorm, 1f)
+                val oldW = crop.width()
+                val oldH = crop.height()
+                var w = (oldW * factor).coerceIn(minNorm, 1f)
+                var h = (oldH * factor).coerceIn(minNorm, 1f)
                 val ratio = lockedRatio
                 if (ratio != null) {
                     val pixelRatio = bitmapW.toFloat() / bitmapH
                     h = w * pixelRatio / ratio
                     if (h > 1f) { h = 1f; w = h * ratio / pixelRatio }
                     if (h < minNorm) { h = minNorm; w = h * ratio / pixelRatio }
+                    w = w.coerceIn(minNorm, 1f)
+                    h = h.coerceIn(minNorm, 1f)
                 }
-                w = w.coerceIn(minNorm, 1f)
-                h = h.coerceIn(minNorm, 1f)
-                val l = (scaleStart.left + (scaleStart.right - scaleStart.left) * 0f
-                    + fx - (fx - scaleStart.left) * (w / scaleStart.width())).coerceIn(0f, 1f - w)
-                val t = (fy - (fy - scaleStart.top) * (h / scaleStart.height())).coerceIn(0f, 1f - h)
+                val l = (fx - (fx - crop.left) * (w / oldW)).coerceIn(0f, 1f - w)
+                val t = (fy - (fy - crop.top) * (h / oldH)).coerceIn(0f, 1f - h)
                 crop.set(l, t, l + w, t + h)
                 invalidate()
                 return true
             }
         }).apply { isQuickScaleEnabled = false }
-
     private val dimPaint = Paint().apply { color = 0xB3000000.toInt() }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFFFC700.toInt()

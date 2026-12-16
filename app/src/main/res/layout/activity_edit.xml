@@ -347,19 +347,19 @@
                 android:textColor="@color/text_secondary" />
         </LinearLayout>
 
-        <!-- 按钮：与上面隔 12dp -->
+        <!-- 按钮：与上面隔 8dp -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="8dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/cancel"
-                style="@style/ActionText"
+                style="@style/RowLabel"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
+                android:layout_height="36dp"
                 android:layout_weight="1"
                 android:gravity="start|center_vertical"
                 android:text="@string/edit_cancel"
@@ -367,9 +367,9 @@
 
             <TextView
                 android:id="@+id/save"
-                style="@style/ActionText"
+                style="@style/RowLabel"
                 android:layout_width="wrap_content"
-                android:layout_height="44dp"
+                android:layout_height="36dp"
                 android:gravity="end|center_vertical"
                 android:text="@string/edit_save"
                 android:textColor="@color/brand" />
