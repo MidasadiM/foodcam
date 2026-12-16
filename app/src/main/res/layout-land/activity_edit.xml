@@ -332,8 +332,7 @@
                 android:layout_height="match_parent"
                 android:gravity="center_vertical"
                 android:paddingEnd="8dp"
-                android:text="@string/edit_crop"
-                android:textColor="@color/text_primary" />
+                android:text="@string/edit_crop" />
 
             <TextView
                 android:id="@+id/cropValue"
