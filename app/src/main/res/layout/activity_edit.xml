@@ -12,13 +12,11 @@
     android:background="@color/surface"
     android:orientation="vertical">
 
-    <!-- 顶栏：四个动作间距统一 12dp -->
-    <LinearLayout
+    <!-- 顶栏：左返回，中间撤销/重做，右滤镜名 -->
+    <FrameLayout
         android:id="@+id/topBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
         android:paddingStart="16dp"
         android:paddingTop="12dp"
         android:paddingEnd="16dp"
@@ -28,47 +26,49 @@
             android:id="@+id/back"
             android:layout_width="44dp"
             android:layout_height="44dp"
-            android:layout_marginEnd="8dp"
+            android:layout_gravity="start|center_vertical"
             android:background="@drawable/edit_pill"
             android:contentDescription="@string/edit_back"
             android:padding="10dp"
             android:src="@drawable/ic_back"
             android:tint="@color/icon_tint" />
 
-        <ImageView
-            android:id="@+id/undoButton"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_marginEnd="8dp"
-            android:background="@drawable/edit_pill"
-            android:contentDescription="@string/edit_undo"
-            android:padding="10dp"
-            android:src="@drawable/ic_undo"
-            android:tint="@color/icon_tint" />
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:orientation="horizontal">
 
-        <ImageView
-            android:id="@+id/redoButton"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="@drawable/edit_pill"
-            android:contentDescription="@string/edit_redo"
-            android:padding="10dp"
-            android:src="@drawable/ic_redo"
-            android:tint="@color/icon_tint" />
+            <ImageView
+                android:id="@+id/undoButton"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/edit_pill"
+                android:contentDescription="@string/edit_undo"
+                android:padding="10dp"
+                android:src="@drawable/ic_undo"
+                android:tint="@color/icon_tint" />
 
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
+            <ImageView
+                android:id="@+id/redoButton"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/edit_pill"
+                android:contentDescription="@string/edit_redo"
+                android:padding="10dp"
+                android:src="@drawable/ic_redo"
+                android:tint="@color/icon_tint" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/presetLabel"
             style="@style/ActionText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_gravity="end|center_vertical"
             android:textColor="@color/brand" />
-    </LinearLayout>
-
+    </FrameLayout>
     <!-- 预览 -->
     <FrameLayout
         android:layout_width="match_parent"
