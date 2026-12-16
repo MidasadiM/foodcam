@@ -574,8 +574,8 @@ class CameraActivity : AppCompatActivity() {
         shutterLp.bottomMargin = bars.bottom + dp(36)
 
         // 引导图：竖屏居中于「屏幕左边缘 ~ 快门左边缘」这段间距（见 guideLeftMargin）
-        guideLp.width = dp(88)
-        guideLp.height = dp(88)
+        guideLp.width = resources.getDimensionPixelSize(R.dimen.guide_size)
+        guideLp.height = resources.getDimensionPixelSize(R.dimen.guide_size)
         guideLp.gravity = Gravity.BOTTOM or Gravity.START
         guideLp.rightMargin = 0
         guideLp.bottomMargin = bars.bottom + dp(36)
@@ -717,7 +717,8 @@ class CameraActivity : AppCompatActivity() {
         val screenW = resources.displayMetrics.widthPixels.toFloat()
         val shutterLeft = screenW / 2f - dp(39)
         val centerX = shutterLeft / 2f
-        return (centerX - dp(88) / 2f).toInt().coerceAtLeast(dp(8))
+        return (centerX - resources.getDimensionPixelSize(R.dimen.guide_size) / 2f)
+            .toInt().coerceAtLeast(dp(8))
     }
 
     /**

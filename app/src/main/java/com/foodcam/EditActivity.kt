@@ -1013,7 +1013,7 @@ class EditActivity : AppCompatActivity() {
         ) ?: return null
 
         // 中间那几张用完就放：导入的大图转个方向，峰值能多出一整张 4:3 的位图
-        val oriented = applyExif(decoded, path)
+        val oriented = ImageTransforms.applyExif(decoded, path)
         if (oriented !== decoded) decoded.recycle()
 
         // 用户在调色页里手动转的角度（EXIF 之后，像素是真的转了）
@@ -1061,37 +1061,6 @@ class EditActivity : AppCompatActivity() {
         val matrix = Matrix().apply { postRotate(90f * turns) }
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
-
-    /** 相机的 JPEG 用 EXIF 记方向，像素本身没转，这里补上。 */
-    private fun applyExif(bitmap: Bitmap, path: String): Bitmap {
-        return try {
-            val orientation = ExifInterface(path)
-                .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-            val matrix = Matrix()
-            when (orientation) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
-                // 剩下四种 flip/transpose 是"旋转 + 镜像"的组合，导入的图里真的会出现
-                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
-                ExifInterface.ORIENTATION_TRANSPOSE -> {
-                    matrix.postRotate(90f)
-                    matrix.postScale(-1f, 1f)
-                }
-                ExifInterface.ORIENTATION_TRANSVERSE -> {
-                    matrix.postRotate(270f)
-                    matrix.postScale(-1f, 1f)
-                }
-                else -> return bitmap
-            }
-            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-        } catch (t: Throwable) {
-            bitmap
-        }
-    }
-
-    // ---------- 小工具 ----------
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()

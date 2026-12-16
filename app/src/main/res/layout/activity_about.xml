@@ -86,13 +86,13 @@
                 android:id="@+id/versionChip"
                 style="@style/EtchValue"
                 android:layout_width="wrap_content"
-                android:layout_height="30dp"
+                android:layout_height="@dimen/pill_h"
                 android:background="@drawable/chip_bg"
                 android:gravity="center"
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
                 android:textColor="@color/text_secondary"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/channelChip"
@@ -105,15 +105,24 @@
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
                 android:textColor="@color/text_secondary"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/changelogHint"
+            style="@style/EtchCN"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="8dp"
+            android:text="@string/changelog_long_press_hint" />
 
         <!-- ABI 行 -->
         <TextView
             android:id="@+id/abiChip"
             style="@style/EtchValue"
             android:layout_width="wrap_content"
-            android:layout_height="26dp"
+            android:layout_height="@dimen/pill_h"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="8dp"
             android:background="@drawable/chip_bg"
@@ -121,7 +130,7 @@
             android:paddingStart="14dp"
             android:paddingEnd="14dp"
             android:textColor="@color/text_tertiary"
-            android:textSize="10sp" />
+            android:textSize="12sp" />
 
         <!-- 更新 -->
         <TextView

@@ -417,32 +417,14 @@ class MainActivity : AppCompatActivity() {
                 android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
             ) ?: return false
 
-            // EXIF 方向转正（同 EditActivity.applyExif 的做法）
-            val exif = runCatching {
-                android.media.ExifInterface(tmp.absolutePath).getAttributeInt(
-                    android.media.ExifInterface.TAG_ORIENTATION,
-                    android.media.ExifInterface.ORIENTATION_NORMAL
-                )
-            }.getOrDefault(android.media.ExifInterface.ORIENTATION_NORMAL)
-            val matrix = android.graphics.Matrix()
-            when (exif) {
-                android.media.ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-                android.media.ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-                android.media.ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-                android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
-                android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
-                android.media.ExifInterface.ORIENTATION_TRANSPOSE -> {
-                    matrix.postRotate(90f); matrix.postScale(-1f, 1f)
-                }
-                android.media.ExifInterface.ORIENTATION_TRANSVERSE -> {
-                    matrix.postRotate(270f); matrix.postScale(-1f, 1f)
-                }
-                else -> Unit
+            // EXIF 方向转正统一走 ImageTransforms
+            val oriented = ImageTransforms.applyExif(decoded, tmp.absolutePath)
+            val source = if (oriented !== decoded) {
+                decoded.recycle()
+                oriented
+            } else {
+                decoded
             }
-            val source = if (matrix.isIdentity) decoded else
-                android.graphics.Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-                    .also { if (it !== decoded) decoded.recycle() }
-
             val out = ColorPipeline.apply(source, adjust)
             source.recycle()
             val ok = ImageStore.overwrite(applicationContext, uri, out, tmp.absolutePath)

@@ -5,6 +5,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
+import android.util.Log
 
 /**
  * 成片要写的拍照参数与地理位置。
@@ -121,24 +122,12 @@ object PhotoExif {
                 )
             }
             exif.saveAttributes()
-        }
-    }
-
-    /** 调完色写进相册之后再补一次：像素已经是转正的，方向固定写 NORMAL。 */
-    fun copyInto(context: Context, uri: android.net.Uri, sourcePath: String?, location: Location?) {
-        val values = readSource(sourcePath, location)
-        if (values.isEmpty()) return
-        runCatching {
-            context.contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
-                val exif = android.media.ExifInterface(pfd.fileDescriptor)
-                for ((tag, value) in values) exif.setAttribute(tag, value)
-                exif.saveAttributes()
-            }
-        }
+        }.onFailure { Log.w("PhotoExif", "tagCapture failed", it) }
     }
 
     /** 调完色写进临时 jpg 文件后再补 EXIF。用文件路径写：android.media.ExifInterface 对
-     * FileDescriptor 调 saveAttributes() 在部分机型上会把 APP1 段写坏，导致相册/看图页解码失败。 */
+     * FileDescriptor 调 saveAttributes() 在部分机型上会把 APP1 段写坏，导致相册/看图页解码失败，
+     * 所以旧的 copyInto(FileDescriptor) 路径已经彻底删除，禁止再加回来。 */
     fun copyToFile(destPath: String, sourcePath: String?, location: Location?) {
         val values = readSource(sourcePath, location)
         if (values.isEmpty()) return
@@ -146,7 +135,7 @@ object PhotoExif {
             val exif = android.media.ExifInterface(destPath)
             for ((tag, value) in values) exif.setAttribute(tag, value)
             exif.saveAttributes()
-        }
+        }.onFailure { Log.w("PhotoExif", "copyToFile failed", it) }
     }
 
     /** 源文件的 EXIF，加上兜底值；这里是"能写什么"的唯一来源。 */

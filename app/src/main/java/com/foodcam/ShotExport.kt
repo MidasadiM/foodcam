@@ -40,7 +40,7 @@ object ShotExport {
             BitmapFactory.Options().apply { inSampleSize = sample }
         ) ?: return null
 
-        val oriented = applyExif(decoded, path)
+        val oriented = ImageTransforms.applyExif(decoded, path)
         if (oriented !== decoded) decoded.recycle()
 
         // 和取景器同一个尺寸来源，全屏成片的比例才不会和取景框差几个百分点
@@ -83,33 +83,5 @@ object ShotExport {
         val uri = ImageStore.saveJpeg(context, out, displayName, path)
         out.recycle()
         return uri
-    }
-
-    /** 相机的 JPEG 用 EXIF 记方向，像素本身没转，这里补上。 */
-    private fun applyExif(bitmap: Bitmap, path: String): Bitmap {
-        return try {
-            val orientation = ExifInterface(path)
-                .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-            val matrix = Matrix()
-            when (orientation) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
-                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
-                ExifInterface.ORIENTATION_TRANSPOSE -> {
-                    matrix.postRotate(90f)
-                    matrix.postScale(-1f, 1f)
-                }
-                ExifInterface.ORIENTATION_TRANSVERSE -> {
-                    matrix.postRotate(270f)
-                    matrix.postScale(-1f, 1f)
-                }
-                else -> return bitmap
-            }
-            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-        } catch (t: Throwable) {
-            bitmap
-        }
     }
 }

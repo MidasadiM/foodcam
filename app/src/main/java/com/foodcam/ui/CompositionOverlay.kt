@@ -45,10 +45,11 @@ class CompositionOverlay @JvmOverloads constructor(
     var mode: Mode = Mode.NONE
         set(value) {
             field = value
+            contentDescription = context.getString(value.labelRes)
             invalidate()
         }
 
-    /** 当前俯角（0 = 平视，90 = 垂直往下）。 */
+    /** 当前俯角（0 = 手机放平俯拍，90 = 机身立起平视），与 CameraActivity / TiltGuide 一致。 */
     var tilt: Double = 0.0
         set(value) {
             if (abs(field - value) < 0.5) return

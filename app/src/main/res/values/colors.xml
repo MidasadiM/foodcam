@@ -29,4 +29,11 @@
     <color name="warn">#FF453A</color>
 
     <color name="shutter_ring">#F2F0EA</color>
+    <!-- 角度引导图配色（自定义 View 不再写死颜色） -->
+    <color name="guide_card">#F0141414</color>
+    <color name="guide_ground">#4DFFFFFF</color>
+    <color name="guide_plate">#D08828</color>
+    <color name="guide_food">#F0A94A</color>
+    <color name="guide_body">#4B4844</color>
+    <color name="guide_screen">#9A968E</color>
 </resources>

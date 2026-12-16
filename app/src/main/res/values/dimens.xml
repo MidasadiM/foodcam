@@ -17,4 +17,8 @@
     <!-- 图标尺寸：顶栏入口与按钮内图标 -->
     <dimen name="icon_sm">18dp</dimen>
     <dimen name="icon_md">20dp</dimen>
+    <!-- 拍摄角度引导图：卡片尺寸 / 圆角 / 顶部读数 -->
+    <dimen name="guide_size">88dp</dimen>
+    <dimen name="guide_radius">16dp</dimen>
+    <dimen name="guide_text">9sp</dimen>
 </resources>

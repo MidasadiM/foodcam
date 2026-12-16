@@ -9,9 +9,11 @@ import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import com.foodcam.R
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -49,12 +51,14 @@ class TiltGuide @JvmOverloads constructor(
             invalidate()
         }
 
-    private val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF0141414.toInt() }
+    private val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ContextCompat.getColor(context, R.color.guide_card)
+    }
 
     private val groundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(1f)
-        color = 0x4DFFFFFF
+        color = ContextCompat.getColor(context, R.color.guide_ground)
     }
 
     private val sightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -71,7 +75,7 @@ class TiltGuide @JvmOverloads constructor(
     private val ghostPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(1.2f)
-        color = 0xFFFFC700.toInt()
+        color = ContextCompat.getColor(context, R.color.brand)
         alpha = 110
     }
 
@@ -80,16 +84,24 @@ class TiltGuide @JvmOverloads constructor(
 
     private val platePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = 0xFFD08828.toInt()
+        color = ContextCompat.getColor(context, R.color.guide_plate)
     }
     private val foodPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = 0xFFF0A94A.toInt()
+        color = ContextCompat.getColor(context, R.color.guide_food)
     }
     private val lensPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
     private val accent = ContextCompat.getColor(context, R.color.brand)
-    private val muted = 0xC7DAD7D0.toInt()
+    private val muted = ColorUtils.setAlphaComponent(
+        ContextCompat.getColor(context, R.color.text_primary), 0xC7
+    )
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = muted
+        textAlign = Paint.Align.CENTER
+        textSize = resources.getDimension(R.dimen.guide_text)
+        typeface = android.graphics.Typeface.MONOSPACE
+    }
 
     private val oval = RectF()
     private val body = RectF()
@@ -102,7 +114,7 @@ class TiltGuide @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val radius = dp(14f)
+        val radius = resources.getDimension(R.dimen.guide_radius)
         // 所有笔触都裁在卡片里：之前机身转出卡片边界，截图上像多出一根棍子
         canvas.save()
         cardPath.reset()
@@ -172,7 +184,7 @@ class TiltGuide @JvmOverloads constructor(
         canvas.save()
         canvas.rotate((elev + 90.0).toFloat(), bcx, bcy)
         body.set(bcx - len / 2f, bcy - thick / 2f, bcx + len / 2f, bcy + thick / 2f)
-        bodyPaint.color = 0xFF4B4844.toInt()
+        bodyPaint.color = ContextCompat.getColor(context, R.color.guide_body)
         canvas.drawRoundRect(body, dp(2.6f), dp(2.6f), bodyPaint)
         // 屏幕面：朝外那一条亮边，机身才有正反，不像一块无方向的灰砖
         body.set(
@@ -181,12 +193,18 @@ class TiltGuide @JvmOverloads constructor(
             bcx + len / 2f - dp(2.4f),
             bcy - thick / 2f + dp(2.8f)
         )
-        screenPaint.color = 0xFF9A968E.toInt()
+        screenPaint.color = ContextCompat.getColor(context, R.color.guide_screen)
         canvas.drawRoundRect(body, dp(0.8f), dp(0.8f), screenPaint)
         canvas.restore()
 
         lensPaint.color = line
         canvas.drawCircle(lx, ly, dp(2.1f), lensPaint)
+
+        // 顶部直接写出「当前 → 目标」读数：不再只靠实线/虚线猜含义
+        val current = tilt.roundToInt()
+        val readout = if (targetTilt >= 0) "$current° → $targetTilt°" else "$current°"
+        labelPaint.color = line
+        canvas.drawText(readout, w / 2f, dp(15f), labelPaint)
 
         canvas.restore()
     }

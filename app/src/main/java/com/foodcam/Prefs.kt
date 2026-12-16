@@ -69,6 +69,11 @@ class Prefs(context: Context) {
         get() = sp.getLong(KEY_LAST_CHECK, 0L)
         set(value) = sp.edit().putLong(KEY_LAST_CHECK, value).apply()
 
+    /** 定位权限说明弹窗是否已经问过一次（拒绝后不再每次进拍摄页都弹）。 */
+    var locationAsked: Boolean
+        get() = sp.getBoolean(KEY_LOCATION_ASKED, false)
+        set(value) = sp.edit().putBoolean(KEY_LOCATION_ASKED, value).apply()
+
     private companion object {
         const val KEY_STRENGTH = "strength"
         const val KEY_PRESET = "preset"
@@ -81,6 +86,7 @@ class Prefs(context: Context) {
         const val KEY_SHARPEN_PERCENT = "sharpen_percent"
         const val KEY_LAST_COUNT = "last_count"
         const val KEY_LAST_CHECK = "last_check"
+        const val KEY_LOCATION_ASKED = "location_asked"
     }
 }
 

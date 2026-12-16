@@ -359,7 +359,7 @@
                 android:id="@+id/cancel"
                 style="@style/RowLabel"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="48dp"
                 android:layout_weight="1"
                 android:gravity="start|center_vertical"
                 android:text="@string/edit_cancel"
@@ -369,7 +369,7 @@
                 android:id="@+id/save"
                 style="@style/RowLabel"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
+                android:layout_height="48dp"
                 android:gravity="end|center_vertical"
                 android:text="@string/edit_save"
                 android:textColor="@color/brand" />

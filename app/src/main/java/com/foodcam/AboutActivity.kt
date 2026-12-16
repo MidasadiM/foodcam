@@ -36,25 +36,29 @@ class AboutActivity : AppCompatActivity() {
             getString(if (BuildConfig.DEBUG) R.string.about_channel_debug else R.string.about_channel_release)
         binding.abiChip.text = Build.SUPPORTED_ABIS.joinToString(" · ")
 
-        binding.buildVersion.text = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+        binding.buildVersion.text =
+            "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.BUILD_UUID.take(8)}"
         binding.buildUuid.text = BuildConfig.BUILD_UUID
         binding.buildTime.text = BuildConfig.BUILD_TIME
         binding.buildPackage.text = packageName
 
+        // 更新日志按当前版本号拼资源名：changelog_0_2_1；新版本只需加一条字符串
+        val changelogRes = resources.getIdentifier(
+            "changelog_" + BuildConfig.VERSION_NAME.replace('.', '_').replace('-', '_'),
+            "string",
+            packageName
+        ).takeIf { it != 0 } ?: R.string.changelog_fallback
         val showChangelog = android.view.View.OnLongClickListener {
             Haptics.tick(it)
             AlertDialog.Builder(this)
                 .setTitle(getString(R.string.changelog_title, BuildConfig.VERSION_NAME))
-                .setMessage(R.string.changelog_0_2_0)
+                .setMessage(changelogRes)
                 .setPositiveButton(android.R.string.ok, null)
                 .show()
             true
         }
         binding.versionChip.setOnLongClickListener(showChangelog)
         binding.buildVersion.setOnLongClickListener(showChangelog)
-        binding.versionChip.setOnClickListener {
-            Toast.makeText(this, R.string.changelog_long_press_hint, Toast.LENGTH_SHORT).show()
-        }
 
         binding.updateRow.setOnClickListener {
             Haptics.tick(binding.updateRow)
