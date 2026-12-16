@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import kotlin.math.abs
 import kotlin.math.max
@@ -34,6 +35,43 @@ class CropOverlayView @JvmOverloads constructor(
     private var activeMode = MODE_NONE
     private var lastX = 0f
     private var lastY = 0f
+    private val scaleStart = RectF()
+
+    /** 双指缩放裁剪框：以两指中心为锚点均匀放大/缩小当前框。 */
+    private val scaleDetector = ScaleGestureDetector(context,
+        object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                scaleStart.set(crop)
+                activeMode = MODE_NONE
+                return true
+            }
+
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                val img = imageRect()
+                if (img.width() <= 0f) return false
+                val factor = detector.scaleFactor
+                if (factor == 1f) return true
+                val fx = ((detector.focusX - img.left) / img.width()).coerceIn(0f, 1f)
+                val fy = ((detector.focusY - img.top) / img.height()).coerceIn(0f, 1f)
+                var w = (scaleStart.width() * factor).coerceIn(minNorm, 1f)
+                var h = (scaleStart.height() * factor).coerceIn(minNorm, 1f)
+                val ratio = lockedRatio
+                if (ratio != null) {
+                    val pixelRatio = bitmapW.toFloat() / bitmapH
+                    h = w * pixelRatio / ratio
+                    if (h > 1f) { h = 1f; w = h * ratio / pixelRatio }
+                    if (h < minNorm) { h = minNorm; w = h * ratio / pixelRatio }
+                }
+                w = w.coerceIn(minNorm, 1f)
+                h = h.coerceIn(minNorm, 1f)
+                val l = (scaleStart.left + (scaleStart.right - scaleStart.left) * 0f
+                    + fx - (fx - scaleStart.left) * (w / scaleStart.width())).coerceIn(0f, 1f - w)
+                val t = (fy - (fy - scaleStart.top) * (h / scaleStart.height())).coerceIn(0f, 1f - h)
+                crop.set(l, t, l + w, t + h)
+                invalidate()
+                return true
+            }
+        }).apply { isQuickScaleEnabled = false }
 
     private val dimPaint = Paint().apply { color = 0xB3000000.toInt() }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -172,9 +210,22 @@ class CropOverlayView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val img = imageRect()
         if (img.width() <= 0f) return false
+        scaleDetector.onTouchEvent(event)
+        if (scaleDetector.isInProgress) {
+            if (event.actionMasked == MotionEvent.ACTION_UP ||
+                event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+            return true
+        }
         val px = event.x
         val py = event.y
         when (event.actionMasked) {
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                activeMode = MODE_NONE
+                parent?.requestDisallowInterceptTouchEvent(true)
+                return true
+            }
             MotionEvent.ACTION_DOWN -> {
                 val corner = cornerAt(px, py, img)
                 if (corner != MODE_NONE) {
