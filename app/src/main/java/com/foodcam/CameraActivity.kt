@@ -278,8 +278,11 @@ class CameraActivity : AppCompatActivity() {
 
     /** 定位权限：只是决定成片要不要写 GPS，拒了继续拍。 */
     private val requestLocation =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) PhotoExif.startLocationTracking(applicationContext)
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            // Android 12+ 必须 FINE/COARSE 一起要，只请求 FINE 会被系统忽略
+            if (result.values.any { it } || Geo.hasPermission(this)) {
+                PhotoExif.startLocationTracking(applicationContext)
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -397,7 +400,7 @@ class CameraActivity : AppCompatActivity() {
         // 拒了也照常拍，只是不写坐标，所以单独问、不拦着相机。
         PhotoExif.appContext = applicationContext
         if (!Geo.hasPermission(this)) {
-            requestLocation.launch(Geo.permissions[0])
+            requestLocation.launch(Geo.permissions)
         } else {
             PhotoExif.startLocationTracking(applicationContext)
         }

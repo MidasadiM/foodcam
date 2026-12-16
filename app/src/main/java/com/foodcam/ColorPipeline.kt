@@ -345,52 +345,71 @@ object ColorPipeline {
         return 1f - x * x * (3f - 2f * x)
     }
 
-    /** 轻度 3×3 锐化：只在 RGB 上做边缘增强，强度封顶 0.3，避免把噪点锐成颗粒。 */
+    /**
+     * 轻度 3×3 锐化：只在 RGB 上做边缘增强，强度封顶 0.3，避免把噪点锐成颗粒。
+     *
+     * 按行滚动三行像素做整数运算，不分配整张 width*height 的数组，也不在逐像素循环里
+     * 调 lambda——成片 4096px 级，之前那版在 Kotlin 里跑一次要等好几秒。
+     */
     private fun applySharpen(bitmap: Bitmap, amount: Float) {
-        val width = bitmap.width
-        val height = bitmap.height
-        val strength = amount.coerceIn(0f, 0.3f)
-        val center = 1f + 8f * strength
-        val neighbor = -strength
+        val w = bitmap.width
+        val h = bitmap.height
+        val k = (amount.coerceIn(0f, 0.3f) * 256f).roundToInt()
+        var prev = IntArray(w)
+        var cur = IntArray(w)
+        var next = IntArray(w)
+        val out = IntArray(w)
 
-        val src = IntArray(width * height)
-        bitmap.getPixels(src, 0, width, 0, 0, width, height)
-        val dst = IntArray(width)
+        bitmap.getPixels(cur, 0, w, 0, 0, w, 1)
+        System.arraycopy(cur, 0, prev, 0, w)
 
-        for (y in 0 until height) {
-            val yUp = if (y == 0) 0 else y - 1
-            val yDown = if (y == height - 1) height - 1 else y + 1
-            for (x in 0 until width) {
-                val xLeft = if (x == 0) 0 else x - 1
-                val xRight = if (x == width - 1) width - 1 else x + 1
-
-                val centerPixel = src[y * width + x]
-                val left = src[y * width + xLeft]
-                val right = src[y * width + xRight]
-                val up = src[yUp * width + x]
-                val down = src[yDown * width + x]
-                val upLeft = src[yUp * width + xLeft]
-                val upRight = src[yUp * width + xRight]
-                val downLeft = src[yDown * width + xLeft]
-                val downRight = src[yDown * width + xRight]
-
-                fun channel(pixel: Int, shift: Int): Int = (pixel shr shift) and 0xFF
-                fun sharp(shift: Int): Int {
-                    val c = channel(centerPixel, shift)
-                    val n = channel(left, shift) + channel(right, shift) +
-                        channel(up, shift) + channel(down, shift) +
-                        channel(upLeft, shift) + channel(upRight, shift) +
-                        channel(downLeft, shift) + channel(downRight, shift)
-                    return (center * c + neighbor * n).roundToInt().coerceIn(0, 255)
-                }
-
-                dst[x] = (centerPixel and (0xFF shl 24)) or
-                    (sharp(16) shl 16) or (sharp(8) shl 8) or sharp(0)
+        for (y in 0 until h) {
+            if (y + 1 < h) {
+                bitmap.getPixels(next, 0, w, 0, y + 1, w, 1)
+            } else {
+                System.arraycopy(cur, 0, next, 0, w)
             }
-            bitmap.setPixels(dst, 0, width, 0, y, width, 1)
+            for (x in 0 until w) {
+                val xl = if (x == 0) 0 else x - 1
+                val xr = if (x == w - 1) w - 1 else x + 1
+                val c = cur[x]
+                val l = cur[xl]
+                val r = cur[xr]
+                val u = prev[x]
+                val d = next[x]
+                val ul = prev[xl]
+                val ur = prev[xr]
+                val dl = next[xl]
+                val dr = next[xr]
+
+                val cr = (c shr 16) and 0xFF
+                val nr = ((l shr 16) and 0xFF) + ((r shr 16) and 0xFF) +
+                    ((u shr 16) and 0xFF) + ((d shr 16) and 0xFF) +
+                    ((ul shr 16) and 0xFF) + ((ur shr 16) and 0xFF) +
+                    ((dl shr 16) and 0xFF) + ((dr shr 16) and 0xFF)
+                val rr = ((((cr shl 8) + (8 * cr - nr) * k + 128) shr 8)).coerceIn(0, 255)
+
+                val cg = (c shr 8) and 0xFF
+                val ng = ((l shr 8) and 0xFF) + ((r shr 8) and 0xFF) +
+                    ((u shr 8) and 0xFF) + ((d shr 8) and 0xFF) +
+                    ((ul shr 8) and 0xFF) + ((ur shr 8) and 0xFF) +
+                    ((dl shr 8) and 0xFF) + ((dr shr 8) and 0xFF)
+                val rg = ((((cg shl 8) + (8 * cg - ng) * k + 128) shr 8)).coerceIn(0, 255)
+
+                val cb = c and 0xFF
+                val nb = (l and 0xFF) + (r and 0xFF) + (u and 0xFF) + (d and 0xFF) +
+                    (ul and 0xFF) + (ur and 0xFF) + (dl and 0xFF) + (dr and 0xFF)
+                val rb = ((((cb shl 8) + (8 * cb - nb) * k + 128) shr 8)).coerceIn(0, 255)
+
+                out[x] = (c and 0xFF000000.toInt()) or (rr shl 16) or (rg shl 8) or rb
+            }
+            bitmap.setPixels(out, 0, w, 0, y, w, 1)
+            val recycle = prev
+            prev = cur
+            cur = next
+            next = recycle
         }
     }
-
     /**
      * 逐像素处理。按行分块，避免大图一次性铺开三份全图数组。
      * 公式顺序必须和上面的 SHADER_SRC 一模一样。

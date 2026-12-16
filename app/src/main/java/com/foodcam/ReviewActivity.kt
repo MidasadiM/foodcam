@@ -144,6 +144,7 @@ class ReviewActivity : AppCompatActivity() {
     private fun save(path: String, prefs: Prefs) {
         if (busy) return
         busy = true
+        binding.save.text = getString(R.string.edit_saving)
         binding.save.isEnabled = false
         binding.edit.isEnabled = false
         binding.busy.visibility = View.VISIBLE
@@ -163,6 +164,7 @@ class ReviewActivity : AppCompatActivity() {
                 binding.busy.visibility = View.GONE
                 if (uri == null) {
                     busy = false
+                    binding.save.text = getString(R.string.review_save)
                     binding.save.isEnabled = true
                     binding.edit.isEnabled = true
                     toast(getString(R.string.edit_save_failed))

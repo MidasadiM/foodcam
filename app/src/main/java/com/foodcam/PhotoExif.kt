@@ -190,7 +190,16 @@ object PhotoExif {
         out[android.media.ExifInterface.TAG_DATETIME] = stamp
         out[android.media.ExifInterface.TAG_DATETIME_ORIGINAL] = stamp
 
-        // 源里已经有经纬度就不覆盖（导入的照片要保留原地点）
+        // 源里有 GPS 必须原样抄过去（以前只判断了 hasSourceGps 却没 copy，
+        // 结果重新压缩后的成片把刚写进去的坐标整段丢了）；源里没有才用最近定位兜底
+        copy(android.media.ExifInterface.TAG_GPS_LATITUDE)
+        copy(android.media.ExifInterface.TAG_GPS_LATITUDE_REF)
+        copy(android.media.ExifInterface.TAG_GPS_LONGITUDE)
+        copy(android.media.ExifInterface.TAG_GPS_LONGITUDE_REF)
+        copy(android.media.ExifInterface.TAG_GPS_ALTITUDE)
+        copy(android.media.ExifInterface.TAG_GPS_ALTITUDE_REF)
+        copy(android.media.ExifInterface.TAG_GPS_TIMESTAMP)
+        copy(android.media.ExifInterface.TAG_GPS_DATESTAMP)
         val hasSourceGps = !src?.getAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE)
             .isNullOrBlank()
         if (location != null && !hasSourceGps) {
@@ -241,7 +250,7 @@ object PhotoExif {
             .mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
             .plus(listOfNotNull(lastFix))
             .maxByOrNull { it.time }
-        if (fresh != null && System.currentTimeMillis() - fresh.time < 10 * 60_000L) {
+        if (fresh != null && System.currentTimeMillis() - fresh.time < 30 * 60_000L) {
             lastFix = fresh
             return fresh
         }
@@ -288,10 +297,13 @@ object PhotoExif {
     private fun requestOnce(manager: LocationManager) {
         val ctx = appContext ?: return
         if (!Geo.hasPermission(ctx)) return
+        // GPS 室内常常收不到星，先问网络定位；两条 provider 用各自 listener，
+        // 共用同一个 listener 时后一次 requestSingleUpdate 会把前一次顶掉
         for (provider in listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)) {
             runCatching {
                 if (manager.isProviderEnabled(provider)) {
-                    manager.requestSingleUpdate(provider, listener, android.os.Looper.getMainLooper())
+                    val once = LocationListener { loc -> if (loc != null) lastFix = loc }
+                    manager.requestSingleUpdate(provider, once, android.os.Looper.getMainLooper())
                 }
             }
         }
