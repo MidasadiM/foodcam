@@ -244,4 +244,13 @@
     <string name="viewer_delete_msg">从相册里删掉，删了不能恢复。</string>
     <string name="viewer_deleted">已删除</string>
     <string name="viewer_delete_failed">删不掉：系统不允许修改这张照片</string>
-    <string name="viewer_read_failed">这张图读不出来</string></resources>
+    <string name="viewer_read_failed">这张图读不出来</string>    <string name="changelog_title">更新日志 · v%1$s</string>
+    <string name="changelog_long_press_hint">长按版本号查看更新日志</string>
+    <string name="changelog_0_2_0">• 调色页裁剪模式重做：纯黑画布、自由裁剪、双指缩放裁剪框
+• 锐化改为 0%–100% 滑杆，设置页同步，并写入成片
+• 新增撤销 / 重做；旋转移到预览右下角
+• 滤镜选择横竖屏都改为横向滑动，横屏预览图更大
+• 全 App 统一胶囊圆角、按钮高度与字号；竖屏撤销/重做居中，横屏竖排在左侧
+• 修复：编辑后保存失败、成片/首页图片读不出来、EXIF 定位未写入、JPEG 元数据损坏
+• 版本号改为三段式，从 0.2.0 起按 0.2.1、0.2.2 递增</string>
+</resources>

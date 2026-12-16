@@ -41,6 +41,21 @@ class AboutActivity : AppCompatActivity() {
         binding.buildTime.text = BuildConfig.BUILD_TIME
         binding.buildPackage.text = packageName
 
+        val showChangelog = android.view.View.OnLongClickListener {
+            Haptics.tick(it)
+            AlertDialog.Builder(this)
+                .setTitle(getString(R.string.changelog_title, BuildConfig.VERSION_NAME))
+                .setMessage(R.string.changelog_0_2_0)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            true
+        }
+        binding.versionChip.setOnLongClickListener(showChangelog)
+        binding.buildVersion.setOnLongClickListener(showChangelog)
+        binding.versionChip.setOnClickListener {
+            Toast.makeText(this, R.string.changelog_long_press_hint, Toast.LENGTH_SHORT).show()
+        }
+
         binding.updateRow.setOnClickListener {
             Haptics.tick(binding.updateRow)
             startActivity(Intent(this, UpdateActivity::class.java))
