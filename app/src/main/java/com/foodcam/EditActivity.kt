@@ -355,6 +355,7 @@ class EditActivity : AppCompatActivity() {
             findViewById<View>(R.id.topBar)?.visibility = View.GONE
             binding.cropBackdrop.visibility = View.VISIBLE
             binding.cropBackdrop.setImageBitmap(cached)
+            hideFloatingTopControls()
             binding.panel.visibility = View.GONE
             binding.panelDivider.visibility = View.GONE
             binding.compareHint.visibility = View.GONE
@@ -504,6 +505,21 @@ class EditActivity : AppCompatActivity() {
         for (chip in chips) chip.setTextColor(if (chip === selected) brand else secondary)
     }
 
+    /** 裁剪模式只需要取消/完成：横屏压在照片上的返回/滤镜名/撤销/重做全部收起。 */
+    private fun hideFloatingTopControls() {
+        binding.back.visibility = View.GONE
+        binding.presetLabel.visibility = View.GONE
+        binding.undoButton.visibility = View.GONE
+        binding.redoButton.visibility = View.GONE
+    }
+
+    private fun showFloatingTopControls() {
+        binding.back.visibility = View.VISIBLE
+        binding.presetLabel.visibility = View.VISIBLE
+        binding.undoButton.visibility = View.VISIBLE
+        binding.redoButton.visibility = View.VISIBLE
+    }
+
     private fun enterCropMode() {
         if (cropMode) return
         cropMode = true
@@ -512,6 +528,7 @@ class EditActivity : AppCompatActivity() {
         findViewById<View>(R.id.topBar)?.visibility = View.GONE
         binding.cropBackdrop.visibility = View.VISIBLE
         (original ?: rendered)?.let { binding.cropBackdrop.setImageBitmap(it) }
+        hideFloatingTopControls()
         binding.panel.visibility = View.GONE
         binding.panelDivider.visibility = View.GONE
         binding.compareHint.visibility = View.GONE
@@ -531,6 +548,7 @@ class EditActivity : AppCompatActivity() {
         cropMode = false
         vm.cropMode = false
         findViewById<View>(R.id.topBar)?.visibility = View.VISIBLE
+        showFloatingTopControls()
         binding.cropBackdrop.visibility = View.GONE
         binding.panel.visibility = View.VISIBLE
         binding.panelDivider.visibility = View.VISIBLE
@@ -645,6 +663,7 @@ class EditActivity : AppCompatActivity() {
             cropMode = false
             vm.cropMode = false
             findViewById<View>(R.id.topBar)?.visibility = View.VISIBLE
+            showFloatingTopControls()
             binding.cropBackdrop.visibility = View.GONE
             binding.panel.visibility = View.VISIBLE
             binding.panelDivider.visibility = View.VISIBLE
