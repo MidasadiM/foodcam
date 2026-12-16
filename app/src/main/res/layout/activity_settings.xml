@@ -57,23 +57,42 @@
             style="@style/AboutRow"
             android:layout_marginTop="8dp"
             android:background="@color/surface_raised"
-            android:orientation="horizontal">
+            android:orientation="vertical">
 
-            <LinearLayout style="@style/AboutRowText">
-                <TextView
-                    style="@style/AboutRowTitle"
-                    android:text="@string/settings_sharpen" />
+            <TextView
+                style="@style/AboutRowTitle"
+                android:text="@string/settings_sharpen" />
+
+            <TextView
+                style="@style/AboutRowSub"
+                android:text="@string/settings_sharpen_sub" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <SeekBar
+                    android:id="@+id/sharpenSeek"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:max="100"
+                    android:paddingEnd="8dp"
+                    android:progressBackgroundTint="@color/divider"
+                    android:progressTint="@color/brand"
+                    android:thumb="@drawable/seek_thumb" />
 
                 <TextView
-                    style="@style/AboutRowSub"
-                    android:text="@string/settings_sharpen_sub" />
+                    android:id="@+id/sharpenValue"
+                    style="@style/ActionText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="48dp"
+                    android:gravity="end" />
             </LinearLayout>
-
-            <androidx.appcompat.widget.SwitchCompat
-                android:id="@+id/sharpenSwitch"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp" />
         </LinearLayout>
 
         <!-- 更新 -->

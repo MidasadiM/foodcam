@@ -278,7 +278,9 @@ class CameraActivity : AppCompatActivity() {
 
     /** 定位权限：只是决定成片要不要写 GPS，拒了继续拍。 */
     private val requestLocation =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) PhotoExif.startLocationTracking(applicationContext)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 让预览铺到状态栏和导航栏底下，不然四周会有一圈黑边
@@ -394,7 +396,11 @@ class CameraActivity : AppCompatActivity() {
         // 定位只为了给成片写 GPS（相册里那张信息卡要显示地点）。
         // 拒了也照常拍，只是不写坐标，所以单独问、不拦着相机。
         PhotoExif.appContext = applicationContext
-        if (!Geo.hasPermission(this)) requestLocation.launch(Geo.permissions[0])
+        if (!Geo.hasPermission(this)) {
+            requestLocation.launch(Geo.permissions[0])
+        } else {
+            PhotoExif.startLocationTracking(applicationContext)
+        }
         // 厂商有没有开放 HDR 扩展，得问 ExtensionsManager；问完才决定那颗胶囊显不显示
         initExtensions()
     }
@@ -2590,7 +2596,7 @@ class CameraActivity : AppCompatActivity() {
         val aspectNow = aspect
         val presetNow = preset
         val strengthNow = prefs.strength / 100f
-        val sharpenNow = prefs.sharpenEnabled
+        val sharpenNow = prefs.sharpenPercent
         capture.takePicture(
             builder.build(),
             ContextCompat.getMainExecutor(this),

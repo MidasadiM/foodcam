@@ -369,7 +369,7 @@ class MainActivity : AppCompatActivity() {
         batchBusy = true
         val prefs = Prefs(this)
         val adjust = ColorPipeline.blend(preset.adjust, prefs.strength / 100f).copy(
-            sharpen = if (prefs.sharpenEnabled) EditActivity.SHARPEN_AMOUNT else 0f
+            sharpen = ColorPipeline.SHARPEN_MAX * prefs.sharpenPercent / 100f
         )
         toast(getString(R.string.selection_filter_applying, uris.size))
         io.execute {

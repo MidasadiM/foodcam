@@ -2,6 +2,7 @@ package com.foodcam
 
 import android.content.Context
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 
@@ -226,9 +227,62 @@ object PhotoExif {
         val manager = ctx.getSystemService(LocationManager::class.java) ?: return null
         val fresh = manager.allProviders
             .mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
+            .plus(listOfNotNull(lastFix))
             .maxByOrNull { it.time }
-        if (fresh != null && System.currentTimeMillis() - fresh.time < 10 * 60_000L) return fresh
-        return fresh
+        if (fresh != null && System.currentTimeMillis() - fresh.time < 10 * 60_000L) {
+            lastFix = fresh
+            return fresh
+        }
+        // 没有可用定位：让监听器现在去要一次，下一张就能带上
+        requestOnce(manager)
+        return null
+    }
+
+    /** 持续监听定位回调，拿到的最新坐标放在 [lastFix]。 */
+    @Volatile
+    private var lastFix: Location? = null
+    private var tracking = false
+    private val listener = LocationListener { loc -> if (loc != null) lastFix = loc }
+
+    /**
+     * 启动或恢复拍摄页时调用：先收一次 lastKnown，再挂上持续定位监听并主动请求单次定位。
+     * 只在有权限且 provider 可用时请求；失败静默，不影响拍照。
+     */
+    fun startLocationTracking(context: android.content.Context) {
+        appContext = context.applicationContext
+        if (!Geo.hasPermission(context)) return
+        val manager = context.getSystemService(LocationManager::class.java) ?: return
+        val newest = manager.allProviders
+            .mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
+            .maxByOrNull { it.time }
+        if (newest != null && (lastFix == null || newest.time > lastFix!!.time)) lastFix = newest
+        if (tracking) {
+            requestOnce(manager)
+            return
+        }
+        tracking = true
+        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+            runCatching {
+                if (manager.isProviderEnabled(provider)) {
+                    manager.requestLocationUpdates(
+                        provider, 15_000L, 5f, listener, android.os.Looper.getMainLooper()
+                    )
+                }
+            }
+        }
+        requestOnce(manager)
+    }
+
+    private fun requestOnce(manager: LocationManager) {
+        val ctx = appContext ?: return
+        if (!Geo.hasPermission(ctx)) return
+        for (provider in listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)) {
+            runCatching {
+                if (manager.isProviderEnabled(provider)) {
+                    manager.requestSingleUpdate(provider, listener, android.os.Looper.getMainLooper())
+                }
+            }
+        }
     }
 
     /** 由 App 启动时注入，免得每个调用点都传 Context。 */

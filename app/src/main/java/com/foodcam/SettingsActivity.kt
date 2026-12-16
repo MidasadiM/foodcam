@@ -31,11 +31,24 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         // 先摆值再挂监听：反过来的话初始化那一下会被当成用户操作写一次 Prefs
-        binding.sharpenSwitch.isChecked = prefs.sharpenEnabled
-        binding.sharpenSwitch.setOnCheckedChangeListener { _, checked ->
-            Haptics.click(binding.sharpenSwitch)
-            prefs.sharpenEnabled = checked
-        }
+        val sharpenPct = prefs.sharpenPercent
+        binding.sharpenSeek.progress = sharpenPct
+        binding.sharpenValue.text = getString(R.string.settings_sharpen_value, sharpenPct)
+        binding.sharpenSeek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                binding.sharpenValue.text = getString(R.string.settings_sharpen_value, progress)
+                prefs.sharpenPercent = progress
+            }
+
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) {
+                Haptics.tick(seekBar)
+            }
+
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) {
+                Haptics.tick(seekBar)
+            }
+        })
 
         binding.autoUpdateSwitch.isChecked = prefs.autoCheckUpdate
         binding.autoUpdateSwitch.setOnCheckedChangeListener { _, checked ->

@@ -43,8 +43,9 @@
     <!-- 设置页 -->
     <string name="settings_title">设置</string>
     <string name="settings_section_shoot">拍摄与调色</string>
-    <string name="settings_sharpen">默认开锐化</string>
-    <string name="settings_sharpen_sub">进调色页时直接把轻度锐化打开</string>
+    <string name="settings_sharpen">锐化强度</string>
+    <string name="settings_sharpen_sub">调色页默认锐化比例，0% 即关闭</string>
+    <string name="settings_sharpen_value">%1$d%%</string>
     <string name="settings_section_update">更新</string>
     <string name="settings_auto_update">自动检查更新</string>
     <string name="settings_auto_update_sub">启动时查一次正式版，有新版本才提醒</string>
@@ -82,7 +83,12 @@
     <string name="edit_title">调一下</string>
     <string name="edit_strength">强度</string>
     <string name="edit_strength_value">%1$d%%</string>
-    <string name="edit_sharpen">轻度锐化</string>
+    <string name="edit_sharpen">锐化</string>
+    <string name="edit_sharpen_value">%1$d%%</string>
+    <string name="edit_crop_free">自由</string>
+    <string name="edit_crop_custom">已裁剪</string>
+    <string name="edit_crop_done">完成</string>
+    <string name="edit_crop_reset">原始</string>
     <string name="edit_sharpen_on">已开启</string>
     <string name="edit_sharpen_off">已关闭</string>
     <string name="edit_sharpen_state">轻度锐化：%1$s</string>

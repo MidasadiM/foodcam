@@ -21,8 +21,8 @@ object ShotExport {
     /** 保存时的最长边，和调色页保持一致，改一处要同步另一处。 */
     const val SAVE_MAX = 4096
 
-    /** 锐化强度，和调色页的 SHARPEN_AMOUNT 一致。 */
-    private const val SHARPEN_AMOUNT = 0.18f
+    /** 锐化强度上限，和 ColorPipeline.SHARPEN_MAX 一致。 */
+    private const val SHARPEN_MAX = ColorPipeline.SHARPEN_MAX
 
     fun load(context: Context, path: String, aspect: CaptureAspect?, maxSize: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -71,12 +71,12 @@ object ShotExport {
         aspect: CaptureAspect?,
         preset: FoodPreset,
         strength: Float,
-        sharpen: Boolean,
+        sharpenPercent: Int,
         displayName: String
     ): Uri? {
         val full = load(context, path, aspect, SAVE_MAX) ?: return null
         val adjust = ColorPipeline.blend(preset.adjust, strength)
-            .copy(sharpen = if (sharpen) SHARPEN_AMOUNT else 0f)
+            .copy(sharpen = SHARPEN_MAX * sharpenPercent.coerceIn(0, 100) / 100f)
         val out = ColorPipeline.apply(full, adjust)
         full.recycle()
         // sourcePath 交给它去把原图的 EXIF（机型 / ISO / 快门 / 光圈 / 位置）抄回来

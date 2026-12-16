@@ -41,10 +41,18 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_AUTO_UPDATE, true)
         set(value) = sp.edit().putBoolean(KEY_AUTO_UPDATE, value).apply()
 
-    /** 调色页轻度锐化开关，默认关。 */
-    var sharpenEnabled: Boolean
-        get() = sp.getBoolean(KEY_SHARPEN, false)
-        set(value) = sp.edit().putBoolean(KEY_SHARPEN, value).apply()
+    /** 调色页默认锐化百分比 0～100，0 表示关闭；旧版布尔开关开启时迁移为旧的 18%。 */
+    var sharpenPercent: Int
+        get() {
+            if (sp.contains(KEY_SHARPEN_PERCENT)) {
+                return sp.getInt(KEY_SHARPEN_PERCENT, 0).coerceIn(0, 100)
+            }
+            return if (sp.getBoolean(KEY_SHARPEN, false)) 18 else 0
+        }
+        set(value) = sp.edit()
+            .putInt(KEY_SHARPEN_PERCENT, value.coerceIn(0, 100))
+            .remove(KEY_SHARPEN)
+            .apply()
 
     /** 上次查到的张数，-1 表示还没有过。只用来让首页第一帧不至于空着。 */
     var lastPhotoCount: Int
@@ -70,6 +78,7 @@ class Prefs(context: Context) {
         const val KEY_HDR = "hdr"
         const val KEY_AUTO_UPDATE = "auto_update"
         const val KEY_SHARPEN = "sharpen"
+        const val KEY_SHARPEN_PERCENT = "sharpen_percent"
         const val KEY_LAST_COUNT = "last_count"
         const val KEY_LAST_CHECK = "last_check"
     }

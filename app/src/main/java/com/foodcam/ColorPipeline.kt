@@ -39,6 +39,9 @@ import kotlin.math.roundToInt
  */
 object ColorPipeline {
 
+    /** 锐化上限：100% 对应 0.3，超过 0.3 容易把食物纹理变成噪点。 */
+    const val SHARPEN_MAX = 0.3f
+
     private const val LUMA_R = 0.2126f
     private const val LUMA_G = 0.7152f
     private const val LUMA_B = 0.0722f

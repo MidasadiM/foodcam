@@ -16,6 +16,7 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -26,6 +27,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.foodcam.databinding.ActivityEditBinding
+import com.foodcam.ui.CropOverlayView
 import com.foodcam.ui.PresetAdapter
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -92,7 +94,7 @@ class EditActivity : AppCompatActivity() {
 
     private var preset: FoodPreset = FoodPreset.ALL.first()
     private var strength: Float = 0.7f
-    private var sharpen: Boolean = false
+    private var sharpenPercent: Int = 0
 
     /** 拍摄时选的成片比例；null 表示不裁（相册导入的图走这条）。 */
     private var aspect: CaptureAspect? = null
@@ -100,8 +102,17 @@ class EditActivity : AppCompatActivity() {
     /** 用户在调色页里手动转了几个 90°（0–3）。和解码时的 EXIF 方向是两个独立的东西。 */
     private var rotateSteps = 0
 
-    /** 手动裁切比例（短边/长边）；null = 不额外裁。 */
-    private var cropRatio: Float? = null
+    /** 自由裁剪框（归一化）；null = 不额外裁。 */
+    private var cropRect: CropRect? = null
+
+    /** 裁剪模式：预览上叠裁剪框，面板收起，底栏出比例和取消/完成。 */
+    private var cropMode = false
+
+    /** 进入裁剪模式那一刻的快照，确认裁剪且有变化时才压进撤销栈。 */
+    private var cropSessionStart: EditSnapshot? = null
+
+    private var lastSharpenTick = Int.MIN_VALUE
+    private var sharpenEditStart: EditSnapshot? = null
 
     /** 导入进来的那张在相册里的条目；非空就表示存盘要覆盖它，而不是新建。 */
     private var replaceUri: Uri? = null
@@ -158,15 +169,15 @@ class EditActivity : AppCompatActivity() {
             vm.presetId ?: intent.getStringExtra(EXTRA_PRESET) ?: prefs.presetId
         )
         strength = if (vm.strength >= 0f) vm.strength else prefs.strength / 100f
-        sharpen = vm.sharpen ?: prefs.sharpenEnabled
+        sharpenPercent = vm.sharpenPercent ?: prefs.sharpenPercent
         // 拍摄页带了比例就按它裁；相册导入没带，保持原图
         aspect = intent.getStringExtra(EXTRA_ASPECT)?.let { CaptureAspect.byId(it) }
         vm.presetId = preset.id
         vm.strength = strength
-        vm.sharpen = sharpen
-        // 转屏重建后拉回来：裁切和旋转是用户做的动作，不能一转身就还原
+        vm.sharpenPercent = sharpenPercent
+        // 转屏重建后拉回来：裁剪和旋转是用户做的动作，不能一转身就还原
         rotateSteps = vm.rotateSteps
-        cropRatio = vm.cropRatio
+        cropRect = vm.cropRect
         replaceUri = intent.getStringExtra(EXTRA_REPLACE_URI)?.let { Uri.parse(it) }
 
         binding.presetList.layoutManager = GridLayoutManager(this, 4)
@@ -187,7 +198,7 @@ class EditActivity : AppCompatActivity() {
 
         binding.back.setOnClickListener {
             Haptics.tick(binding.back)
-            closeWithTransition()
+            if (cropMode) exitCropMode(confirm = false) else closeWithTransition()
         }
         binding.cancel.setOnClickListener {
             Haptics.tick(binding.cancel)
@@ -208,38 +219,50 @@ class EditActivity : AppCompatActivity() {
         // 返回手势跟手，松手往下退一点淡出（见 Transitions.installBackGesture / exit）
         Transitions.enter(this)
         Transitions.installBackGesture(this)
+        // 裁剪模式下系统返回先退出裁剪，而不是整页关掉
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (cropMode) {
+                    exitCropMode(confirm = false)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
 
         binding.strengthSeek.progress = (strength * 100).toInt()
         binding.strengthValue.text = getString(R.string.edit_strength_value, (strength * 100).toInt())
-        binding.sharpenToggle.setOnClickListener {
-            Haptics.click(binding.sharpenToggle)
-            pushHistory()
-            sharpen = !sharpen
-            vm.sharpen = sharpen
-            prefs.sharpenEnabled = sharpen
-            updateSharpenUi()
-            requestRender()
-        }
+        binding.sharpenSeek.progress = sharpenPercent
         updateSharpenUi()
 
         binding.cropButton.setOnClickListener {
             Haptics.tick(binding.cropButton)
-            showCropMenu()
+            enterCropMode()
         }
-        // 「裁剪 原始比例 ⌄」整段都可点，和右侧胶囊一样明确
+        // 「裁剪 原始比例 ›」整段都可点，进入同一个裁剪模式
         binding.cropValue.setOnClickListener {
             Haptics.tick(binding.cropButton)
-            showCropMenu()
+            enterCropMode()
         }
         binding.rotateButton.setOnClickListener {
             Haptics.click(binding.rotateButton)
+            if (cropMode) return@setOnClickListener
             pushHistory()
             rotateSteps = (rotateSteps + 1) % 4
             vm.rotateSteps = rotateSteps
+            // 90° 顺时针旋转：裁剪框坐标一起转，裁的始终是同一块内容
+            cropRect = cropRect?.let {
+                CropRect(1f - it.bottom, it.left, 1f - it.top, it.right)
+            }
+            vm.cropRect = cropRect
             reloadPreview()
+            updateCropUi()
         }
         Press.attach(binding.cropButton, binding.cropValue, binding.rotateButton)
         updateCropUi()
+
+        bindCropBar()
 
         binding.strengthSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -275,6 +298,34 @@ class EditActivity : AppCompatActivity() {
 
         bindHoldToCompare()
 
+        binding.sharpenSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                if (abs(progress - lastSharpenTick) >= 5) {
+                    lastSharpenTick = progress
+                    Haptics.tick(seekBar)
+                }
+                sharpenPercent = progress
+                vm.sharpenPercent = sharpenPercent
+                binding.sharpenValue.text = getString(R.string.edit_sharpen_value, progress)
+                requestRender()
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                sharpenEditStart = snapshot()
+            }
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                val start = sharpenEditStart ?: return
+                sharpenEditStart = null
+                if (start != snapshot()) {
+                    vm.undoStack.add(start)
+                    vm.redoStack.clear()
+                    updateUndoUi()
+                }
+            }
+        })
+
         val path = intent.getStringExtra(EXTRA_PATH)
         if (path.isNullOrBlank()) {
             finish()
@@ -296,6 +347,20 @@ class EditActivity : AppCompatActivity() {
             }
         } else {
             loadPreview(path)
+        }
+
+        // 裁剪模式下转屏重建：把裁剪界面和框原样接回来（底图在 ViewModel 里是未套框的）
+        if (vm.cropMode && cached != null) {
+            cropMode = true
+            binding.panel.visibility = View.GONE
+            binding.panelDivider.visibility = View.GONE
+            binding.compareHint.visibility = View.GONE
+            binding.rotateButton.visibility = View.GONE
+            binding.cropBar.visibility = View.VISIBLE
+            binding.cropOverlay.visibility = View.VISIBLE
+            binding.cropOverlay.setBitmapSize(cached.width, cached.height)
+            binding.cropOverlay.setCrop(cropRect?.toRectF())
+            markRatio(binding.ratioFree)
         }
 
         // 保存跨转屏：回调挂到当前实例，转屏重建后由新实例收尾；
@@ -337,7 +402,7 @@ class EditActivity : AppCompatActivity() {
         super.onStop()
         prefs.presetId = preset.id
         prefs.strength = (strength * 100).toInt()
-        prefs.sharpenEnabled = sharpen
+        prefs.sharpenPercent = sharpenPercent
     }
 
     override fun onDestroy() {
@@ -353,14 +418,9 @@ class EditActivity : AppCompatActivity() {
         // 用 shutdown 不用 shutdownNow：保存正在压缩一张 2048 的大图，
         // 这时候中断会留下半截文件或者干脆丢照片
         io.shutdown()
-        // 源图只是拍摄/导入时的缓存，没用处了；保存途中先别删，免得读到一半，
-        // 它跑完会自己收（见 save()）。only-owned：只删这个 App 自己生成的临时文件
-        if (isFinishing && !vm.saving) {
-            TempFiles.delete(TempFiles.owned(this, intent.getStringExtra(EXTRA_PATH)))
-        }
-        // 位图不在这里 recycle：线程池是 shutdown（不是 shutdownNow），
-        // 已经排上的渲染任务还会跑完，这时回收会和它抢同一块像素，直接崩。
-        // 交给 GC 收，代价只是几 MB 的延迟释放。
+        // 源图（拍摄/导入缓存）不在这里删：ReviewActivity 取消了编辑还要用它再保存，
+// 由创建它的父页面在自己退出时统一清理（ReviewActivity.closeWithTransition）。
+        // 调色页保存成功时，ReviewActivity 会收到 RESULT_OK 自己退出并清理。
         super.onDestroy()
     }
 
@@ -386,74 +446,131 @@ class EditActivity : AppCompatActivity() {
                 "\n" + getString(preset.editTipRes)
     }
 
-    /** 锐化状态不靠开关图标猜：文字直接显示「已开启 / 已关闭」，形状跟拍摄页的胶囊对齐。 */
+    /** 锐化滑杆读数与滑块位置。 */
     private fun updateSharpenUi() {
-        val toggle = binding.sharpenToggle
-        val stateRes = if (sharpen) R.string.edit_sharpen_on else R.string.edit_sharpen_off
-        toggle.text = getString(stateRes)
-        toggle.contentDescription = getString(R.string.edit_sharpen_state, getString(stateRes))
-        // 选中态交给 drawable 的 state_selected 管：黄线黄字 = 开着，发丝线灰字 = 关着
-        toggle.isSelected = sharpen
-        toggle.setTextColor(
-            getColor(if (sharpen) R.color.brand else R.color.text_secondary)
-        )
+        binding.sharpenValue.text = getString(R.string.edit_sharpen_value, sharpenPercent)
+        if (binding.sharpenSeek.progress != sharpenPercent) {
+            binding.sharpenSeek.progress = sharpenPercent
+        }
     }
 
-    // ---------- 裁剪 / 旋转 ----------
+    // ---------- 裁剪模式 ----------
 
-    /**
-     * 裁剪只提供「按比例居中裁」这一种。
-     *
-     * 不做拖框自由裁：那要一整块手势层、八向把手和实时预览，代价比这一屏其他东西加起来都大；
-     * 而食物照真正需要的就两件事——歪了转正、构图松了裁紧。比例裁正好覆盖后者。
-     * 注意 AspectCrop 只认「短边/长边」，所以 4:3 和 3:4 是同一个框，菜单里只列一个。
-     */
-    private fun showCropMenu() {
-        val ratios = arrayOf(
-            R.string.edit_crop_original to null,
-            R.string.edit_crop_1_1 to 1f,
-            R.string.edit_crop_4_3 to 0.75f,
-            R.string.edit_crop_3_2 to 2f / 3f,
-            R.string.edit_crop_16_9 to 9f / 16f
+    private fun bindCropBar() {
+        binding.cropCancel.setOnClickListener {
+            Haptics.tick(binding.cropCancel)
+            exitCropMode(confirm = false)
+        }
+        binding.cropDone.setOnClickListener {
+            Haptics.click(binding.cropDone)
+            exitCropMode(confirm = true)
+        }
+        binding.ratioFree.setOnClickListener {
+            Haptics.tick(binding.ratioFree)
+            binding.cropOverlay.clearRatio()
+            markRatio(binding.ratioFree)
+        }
+        binding.ratioOriginal.setOnClickListener {
+            Haptics.tick(binding.ratioOriginal)
+            binding.cropOverlay.clearRatio()
+            binding.cropOverlay.resetFull()
+            markRatio(binding.ratioOriginal)
+        }
+        val chips = listOf(
+            binding.ratio1x1 to 1f,
+            binding.ratio4x3 to 4f / 3f,
+            binding.ratio3x2 to 3f / 2f,
+            binding.ratio16x9 to 16f / 9f
         )
-        val labels = ratios.map { getString(it.first) }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.edit_crop_title))
-            .setItems(labels) { _, which ->
-                pushHistory()
-                cropRatio = ratios[which].second
-                vm.cropRatio = cropRatio
-                updateCropUi()
-                reloadPreview()
+        for ((chip, ratio) in chips) {
+            chip.setOnClickListener {
+                Haptics.tick(chip)
+                binding.cropOverlay.applyRatio(ratio)
+                markRatio(chip)
             }
-            .setNegativeButton(getString(R.string.edit_cancel), null)
-            .show()
+        }
+    }
+
+    private fun markRatio(selected: android.widget.TextView) {
+        val chips = listOf(
+            binding.ratioFree, binding.ratioOriginal, binding.ratio1x1,
+            binding.ratio4x3, binding.ratio3x2, binding.ratio16x9
+        )
+        val brand = getColor(R.color.brand)
+        val secondary = getColor(R.color.text_secondary)
+        for (chip in chips) chip.setTextColor(if (chip === selected) brand else secondary)
+    }
+
+    private fun enterCropMode() {
+        if (cropMode) return
+        cropMode = true
+        vm.cropMode = true
+        cropSessionStart = snapshot()
+        binding.panel.visibility = View.GONE
+        binding.panelDivider.visibility = View.GONE
+        binding.compareHint.visibility = View.GONE
+        binding.rotateButton.visibility = View.GONE
+        binding.cropBar.visibility = View.VISIBLE
+        binding.cropOverlay.visibility = View.VISIBLE
+        binding.cropOverlay.clearRatio()
+        binding.cropOverlay.setCrop(cropRect?.toRectF())
+        markRatio(binding.ratioFree)
+        // 裁剪模式下预览显示没套自定义裁剪的底图，方便把框重新拉大
+        reloadPreview(forCrop = true)
+    }
+
+    /** 退出裁剪模式：[confirm]=true 保存框，false 丢弃本次拖动。 */
+    private fun exitCropMode(confirm: Boolean) {
+        if (!cropMode) return
+        cropMode = false
+        vm.cropMode = false
+        binding.panel.visibility = View.VISIBLE
+        binding.panelDivider.visibility = View.VISIBLE
+        binding.compareHint.visibility = View.VISIBLE
+        binding.rotateButton.visibility = View.VISIBLE
+        binding.cropBar.visibility = View.GONE
+        binding.cropOverlay.visibility = View.GONE
+
+        if (confirm) {
+            val r = binding.cropOverlay.cropRect()
+            val next = if (r.width() < 0.002f || r.height() < 0.002f ||
+                (r.left <= 0.002f && r.top <= 0.002f && r.right >= 0.998f && r.bottom >= 0.998f)
+            ) null else CropRect.from(r)
+            val start = cropSessionStart
+            val changed = start != null && start.cropRect != next
+            if (changed) {
+                vm.undoStack.add(start!!)
+                vm.redoStack.clear()
+                updateUndoUi()
+            }
+            cropRect = next
+            vm.cropRect = next
+        }
+        cropSessionStart = null
+        updateCropUi()
+        reloadPreview()
     }
 
     private fun updateCropUi() {
-        val labelRes = when {
-            cropRatio == null -> R.string.edit_crop_original
-            abs(cropRatio!! - 1f) < 0.01f -> R.string.edit_crop_1_1
-            abs(cropRatio!! - 0.75f) < 0.01f -> R.string.edit_crop_4_3
-            abs(cropRatio!! - 2f / 3f) < 0.01f -> R.string.edit_crop_3_2
-            else -> R.string.edit_crop_16_9
-        }
-        binding.cropValue.text = getString(labelRes)
+        binding.cropValue.text = getString(
+            if (cropRect == null) R.string.edit_crop_original else R.string.edit_crop_custom
+        )
     }
 
     /**
-     * 旋转或换裁剪比例后重新解码一次。
+     * 按当前旋转 / 拍摄比例 / 自定义裁剪框重新解码一次。
      *
-     * 不复用已解码的图：尺寸和像素都变了，缓存画布（buffers）的宽高也对不上，
-     * 与其在旧图上补一刀，不如从源文件按新参数重来——1200 长边，几十毫秒的事。
+     * [forCrop]=true 时故意不套自定义裁剪框，留给裁剪模式在完整底图上拖框。
      */
-    private fun reloadPreview() {
+    private fun reloadPreview(forCrop: Boolean = false) {
         val path = intent.getStringExtra(EXTRA_PATH) ?: return
         binding.busy.visibility = View.VISIBLE
-        // 尺寸变了，旧画布留着只会拖内存；不回收，可能还有渲染任务在往上画（同 onDestroy 的理由）
+        // 尺寸变了，旧画布留着只会拖内存；不回收，可能还有渲染任务在往上画
         buffers.clear()
+        val rotateNow = rotateSteps
+        val rectNow = if (forCrop) null else cropRect
         io.execute {
-            val bitmap = decode(path, PREVIEW_MAX)
+            val bitmap = decode(path, PREVIEW_MAX, rotateNow, rectNow)
             main.post {
                 if (isFinishing || isDestroyed) {
                     bitmap?.recycle()
@@ -471,6 +588,10 @@ class EditActivity : AppCompatActivity() {
                 binding.preview.setImageBitmap(bitmap)
                 fadeInPreview()
                 prepareThumbs(bitmap)
+                if (forCrop) {
+                    binding.cropOverlay.setBitmapSize(bitmap.width, bitmap.height)
+                    binding.cropOverlay.setCrop(cropRect?.toRectF())
+                }
                 requestRender()
             }
         }
@@ -479,7 +600,7 @@ class EditActivity : AppCompatActivity() {
     // ---------- 撤销 / 重做 ----------
 
     private fun snapshot(): EditSnapshot =
-        EditSnapshot(preset.id, strength, sharpen, rotateSteps, cropRatio)
+        EditSnapshot(preset.id, strength, sharpenPercent, rotateSteps, cropRect)
 
     /** 改动之前先把当前状态压进撤销栈；任何新动作都会清空重做栈。 */
     private fun pushHistory() {
@@ -503,14 +624,24 @@ class EditActivity : AppCompatActivity() {
     private fun restore(s: EditSnapshot) {
         preset = FoodPreset.byId(s.presetId)
         strength = s.strength
-        sharpen = s.sharpen
+        sharpenPercent = s.sharpenPercent
         rotateSteps = s.rotateSteps
-        cropRatio = s.cropRatio
+        cropRect = s.cropRect
         vm.presetId = preset.id
         vm.strength = strength
-        vm.sharpen = sharpen
+        vm.sharpenPercent = sharpenPercent
         vm.rotateSteps = rotateSteps
-        vm.cropRatio = cropRatio
+        vm.cropRect = cropRect
+        if (cropMode) {
+            cropMode = false
+            vm.cropMode = false
+            binding.panel.visibility = View.VISIBLE
+            binding.panelDivider.visibility = View.VISIBLE
+            binding.compareHint.visibility = View.VISIBLE
+            binding.rotateButton.visibility = View.VISIBLE
+            binding.cropBar.visibility = View.GONE
+            binding.cropOverlay.visibility = View.GONE
+        }
         presetAdapter.select(preset.id)
         updateTip()
         updateSharpenUi()
@@ -522,26 +653,23 @@ class EditActivity : AppCompatActivity() {
         reloadPreview()
     }
 
-    /** 撤销/重做按钮：栈空时压暗并禁点，不给假按钮。 */
+    /** 撤销/重做按钮：栈空时禁用并用灰色 tint，不给假按钮。 */
     private fun updateUndoUi() {
         val canUndo = vm.undoStack.isNotEmpty()
         val canRedo = vm.redoStack.isNotEmpty()
-        // 只用字色区分可用/不可用，不再用 alpha 压暗（压暗会让字看着比旁边的细一号）
-        val primary = getColor(R.color.text_primary)
-        val muted = getColor(R.color.text_secondary)
         binding.undoButton.isEnabled = canUndo
         binding.undoButton.alpha = 1f
-        binding.undoButton.setTextColor(if (canUndo) primary else muted)
         binding.redoButton.isEnabled = canRedo
         binding.redoButton.alpha = 1f
-        binding.redoButton.setTextColor(if (canRedo) primary else muted)
     }
 
     // ---------- 渲染 ----------
 
     private fun currentAdjust(): ColorPipeline.Adjust {
         val base = ColorPipeline.blend(preset.adjust, strength)
-        return base.copy(sharpen = if (sharpen) SHARPEN_AMOUNT else 0f)
+        return base.copy(
+            sharpen = ColorPipeline.SHARPEN_MAX * sharpenPercent / 100f
+        )
     }
 
     private fun requestRender() {
@@ -669,6 +797,7 @@ class EditActivity : AppCompatActivity() {
     private fun bindHoldToCompare() {
         binding.preview.setOnTouchListener { view, event ->
             val imageView = view as ImageView
+            if (cropMode) return@setOnTouchListener true
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     // 按下的这一下给个轻响：画面马上跳成原图，不给触感会以为是手抖
@@ -725,11 +854,11 @@ class EditActivity : AppCompatActivity() {
 
         prefs.presetId = preset.id
         prefs.strength = (strength * 100).toInt()
-        prefs.sharpenEnabled = sharpen
+        prefs.sharpenPercent = sharpenPercent
         val adjust = currentAdjust()
         // 存盘要用的是"按下保存这一刻"的裁切/旋转；跑在后台那几百毫秒里用户再转一下不该影响这张
         val rotate = rotateSteps
-        val crop = cropRatio
+        val crop = cropRect
 
         io.execute {
             val full = decode(path, SAVE_MAX, rotate, crop)
@@ -819,7 +948,7 @@ class EditActivity : AppCompatActivity() {
         path: String,
         maxSize: Int,
         rotate: Int = rotateSteps,
-        crop: Float? = cropRatio
+        rect: CropRect? = cropRect
     ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
@@ -844,13 +973,15 @@ class EditActivity : AppCompatActivity() {
         val rotated = rotateBy(oriented, rotate)
         if (rotated !== oriented) oriented.recycle()
 
-        // 手动裁切优先于拍摄比例：用户明确切过，就别再按拍摄时那个框裁一次
-        val cropped = when {
-            crop != null -> rotated.cropToAspect(crop)
-            // 和取景器同一个尺寸来源，否则「全屏」成片的比例和取景框会差几个百分点
-            aspect != null -> rotated.cropToAspect(WindowSize.shortOverLong(this, aspect!!))
-            else -> rotated
+        // 先按拍摄时选的比例居中裁（和取景器同一个尺寸来源），再套用户在裁剪模式里拖的框
+        val base = if (aspect != null) {
+            rotated.cropToAspect(WindowSize.shortOverLong(this, aspect!!))
+        } else {
+            rotated
         }
+        if (base !== rotated) rotated.recycle()
+        val cropped = if (rect != null && !rect.isFull()) cropToRect(base, rect) else base
+        if (cropped !== base) base.recycle()
 
         val scale = maxSize.toFloat() / max(cropped.width, cropped.height)
         if (scale >= 1f) return cropped
@@ -863,6 +994,17 @@ class EditActivity : AppCompatActivity() {
         )
         if (scaled !== cropped) cropped.recycle()
         return scaled
+    }
+
+    /** 按归一化裁剪框从位图上切一块；框退化或满幅时原样返回。 */
+    private fun cropToRect(source: Bitmap, r: CropRect): Bitmap {
+        val w = source.width
+        val h = source.height
+        val x = (r.left * w).roundToInt().coerceIn(0, w - 1)
+        val y = (r.top * h).roundToInt().coerceIn(0, h - 1)
+        val x2 = (r.right * w).roundToInt().coerceIn(x + 1, w)
+        val y2 = (r.bottom * h).roundToInt().coerceIn(y + 1, h)
+        return Bitmap.createBitmap(source, x, y, x2 - x, y2 - y)
     }
 
     /** 按 90° 的整数倍转像素。0 的时候原样返回，别白复制一张大图。 */

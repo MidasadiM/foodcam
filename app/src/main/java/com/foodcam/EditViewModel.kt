@@ -1,6 +1,7 @@
 package com.foodcam
 
 import android.graphics.Bitmap
+import android.graphics.RectF
 import androidx.lifecycle.ViewModel
 
 /**
@@ -11,13 +12,26 @@ import androidx.lifecycle.ViewModel
  *
  * 只活到 Activity 真正结束（不是转屏），onDestroy 里自己清。
  */
-/** 一次可撤销的编辑状态：滤镜 + 强度 + 锐化 + 旋转 + 裁剪。 */
+
+/** 归一化裁剪框（0～1，坐标基于已经转正、按拍摄比例裁过的底图）。 */
+data class CropRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    fun toRectF(): RectF = RectF(left, top, right, bottom)
+    fun isFull(): Boolean = left <= 0.001f && top <= 0.001f && right >= 0.999f && bottom >= 0.999f
+
+    companion object {
+        fun full(): CropRect = CropRect(0f, 0f, 1f, 1f)
+        fun from(r: RectF): CropRect =
+            CropRect(r.left.coerceIn(0f, 1f), r.top.coerceIn(0f, 1f), r.right.coerceIn(0f, 1f), r.bottom.coerceIn(0f, 1f))
+    }
+}
+
+/** 一次可撤销的编辑状态：滤镜 + 强度 + 锐化 + 旋转 + 裁剪框。 */
 data class EditSnapshot(
     val presetId: String,
     val strength: Float,
-    val sharpen: Boolean,
+    val sharpenPercent: Int,
     val rotateSteps: Int,
-    val cropRatio: Float?
+    val cropRect: CropRect?
 )
 
 class EditViewModel : ViewModel() {
@@ -28,13 +42,16 @@ class EditViewModel : ViewModel() {
     var rendered: Bitmap? = null
     var presetId: String? = null
     var strength: Float = -1f
-    var sharpen: Boolean? = null
+    var sharpenPercent: Int? = null
 
     /** 用户手动旋转了几个 90°（0–3）。转屏重建后要保留，不然转个屏照片就转回去了。 */
     var rotateSteps: Int = 0
 
-    /** 手动裁剪的比例（短边/长边）；null 表示不额外裁。 */
-    var cropRatio: Float? = null
+    /** 用户自由裁的框（归一化）；null 表示不额外裁。 */
+    var cropRect: CropRect? = null
+
+    /** 当前是否停在裁剪模式（转屏重建后保持裁剪界面）。 */
+    var cropMode: Boolean = false
 
     /** 保存中。转屏重建后新页面要知道这件事，不然「保存」能再按一次。 */
     var saving: Boolean = false

@@ -155,7 +155,7 @@ class ReviewActivity : AppCompatActivity() {
                 aspect,
                 preset,
                 prefs.strength / 100f,
-                prefs.sharpenEnabled,
+                prefs.sharpenPercent,
                 "shiguang_${System.currentTimeMillis()}.jpg"
             )
             runOnUiThread {
