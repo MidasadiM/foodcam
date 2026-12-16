@@ -20,6 +20,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = "MidasadiM/foodcam"
@@ -69,26 +70,35 @@ def main():
 
     tag = sys.argv[1] if len(sys.argv) > 1 else next_tag()
 
-    # 说明里带上时间和那次提交的标题，看一眼就知道这版是什么
+    # 说明直接取 App 里同一份更新日志（strings.xml: changelog_<版本>），
+    # 不再拿 git commit 标题凑数——提交标题是给开发看的，不是给用户看的。
     stamp = time.strftime("%Y-%m-%d %H:%M")
-    head = subject = ""
+    head = ""
     try:
         head = subprocess.check_output(
             ["git", "-C", ROOT, "rev-parse", "--short", "HEAD"],
             stderr=subprocess.DEVNULL,
         ).decode().strip()
-        subject = subprocess.check_output(
-            ["git", "-C", ROOT, "log", "-1", "--format=%s"],
-            stderr=subprocess.DEVNULL,
-        ).decode().strip()
     except Exception:
         pass
 
-    lines = ["**%s 构建**" % stamp]
+    version = tag[1:] if tag.startswith("v") else tag
+    key = "changelog_" + re.sub(r"[^0-9A-Za-z]", "_", version)
+    note = ""
+    try:
+        tree = ET.parse(os.path.join(ROOT, "app", "src", "main", "res", "values", "strings.xml"))
+        for el in tree.getroot().findall("string"):
+            if el.attrib.get("name") == key and el.text:
+                note = el.text.strip()
+                break
+    except Exception:
+        pass
+    if not note:
+        note = "本版更新内容见仓库 docs 与关于页更新日志。"
+
+    lines = ["## 更新内容", "", note, "", "---", ""]
     if head:
-        lines.append("提交 `%s`" % head)
-    if subject:
-        lines += ["", "> " + subject]
+        lines.append("构建提交 `%s` · %s" % (head, stamp))
     lines += [
         "",
         "debug 包，装的时候系统会拦一下，选「仍要安装」。",
