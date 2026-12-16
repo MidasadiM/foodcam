@@ -18,6 +18,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.foodcam.databinding.ActivityPhotoViewerBinding
+import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
@@ -268,24 +269,56 @@ class PhotoViewerActivity : AppCompatActivity() {
         }
     }
 
-    /** 按长边 [MAX_PIXEL] 采样解码。相册里的图动辄 4000px，原样读进来直接 OOM。 */
+    /**
+     * 按长边 [MAX_PIXEL] 采样解码。先走 ContentResolver；个别机型对自家 MediaStore
+     * uri 的流解码会失败，失败就把字节拷到 cache 再按文件路径解，仍按采样缩小内存。
+     */
     private fun decode(target: Uri): Bitmap? {
+        val resolver = contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        contentResolver.openInputStream(target)?.use {
-            BitmapFactory.decodeStream(it, null, bounds)
-        } ?: return null
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val boundsOk = runCatching {
+            resolver.openInputStream(target)?.use {
+                BitmapFactory.decodeStream(it, null, bounds)
+            } != null
+        }.getOrDefault(false)
 
-        var sample = 1
-        val longest = max(bounds.outWidth, bounds.outHeight)
-        while (longest / (sample * 2) >= MAX_PIXEL) sample *= 2
+        if (boundsOk && bounds.outWidth > 0 && bounds.outHeight > 0) {
+            var sample = 1
+            val longest = max(bounds.outWidth, bounds.outHeight)
+            while (longest / sample > MAX_PIXEL) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            val streamed = runCatching {
+                resolver.openInputStream(target)?.use {
+                    BitmapFactory.decodeStream(it, null, options)
+                }
+            }.getOrNull()
+            if (streamed != null) return streamed
+        }
 
-        val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        return contentResolver.openInputStream(target)?.use {
-            BitmapFactory.decodeStream(it, null, options)
+        // 兜底：拷到本地文件，用 decodeFile 解（顺便按文件大小再定一次采样）
+        val tmp = File(cacheDir, "view_${System.currentTimeMillis()}.jpg")
+        return try {
+            val copied = runCatching {
+                resolver.openInputStream(target)?.use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                }
+                tmp.length() > 0
+            }.getOrDefault(false)
+            if (!copied) return null
+            val fbBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(tmp.absolutePath, fbBounds)
+            if (fbBounds.outWidth <= 0 || fbBounds.outHeight <= 0) return null
+            var sample = 1
+            val longest = max(fbBounds.outWidth, fbBounds.outHeight)
+            while (longest / sample > MAX_PIXEL) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeFile(tmp.absolutePath, options)
+        } catch (t: Throwable) {
+            null
+        } finally {
+            runCatching { tmp.delete() }
         }
     }
-
     override fun onDestroy() {
         io.shutdownNow()
         bitmap?.recycle()

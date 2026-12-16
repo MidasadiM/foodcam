@@ -345,7 +345,7 @@
                 android:gravity="center_vertical"
                 android:drawableEnd="@drawable/ic_chevron_sm"
                 android:drawablePadding="4dp"
-                android:textColor="@color/text_primary" />
+                android:textColor="@color/text_secondary" />
 
             <Space
                 android:layout_width="0dp"
@@ -376,13 +376,9 @@
                 style="@style/ActionText"
                 android:layout_width="wrap_content"
                 android:layout_height="44dp"
-                android:minWidth="96dp"
-                android:paddingStart="28dp"
-                android:paddingEnd="28dp"
-                android:background="@drawable/bg_primary_button"
-                android:gravity="center"
+                android:gravity="end|center_vertical"
                 android:text="@string/edit_save"
-                android:textColor="@color/on_action" />
+                android:textColor="@color/brand" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

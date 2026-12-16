@@ -58,6 +58,17 @@ class PresetAdapter(
         val preset = items[position]
         val b = holder.binding
         val context = holder.itemView.context
+        // 横向滤镜条：竖屏紧凑，横屏给更大预览图
+        val landscape = context.resources.configuration.orientation ==
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val density = context.resources.displayMetrics.density
+        val lp = holder.itemView.layoutParams
+        lp.width = ((if (landscape) 96 else 72) * density).toInt()
+        holder.itemView.layoutParams = lp
+        val thumbBox = b.swatch.parent as View
+        val thumbLp = thumbBox.layoutParams
+        thumbLp.height = ((if (landscape) 108 else 82) * density).toInt()
+        thumbBox.layoutParams = thumbLp
 
         val thumb = thumbs[preset.id]
         val drawableId = resolve(context, preset)
