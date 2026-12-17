@@ -46,13 +46,19 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- 滤镜选择态：点开滤镜后，画面被一圈细框圈住，框里下方正中显示当前滤镜名，
-         左右滑动换下一个。框的位置由 layoutFilterFrame() 按取景框算，不写死在布局里。 -->
+    <!-- 滤镜选择态：点开滤镜后，整幅画面只在框里亮着，框外全压黑（画面等于缩小成一块），
+         框里下方正中显示当前滤镜名，左右滑动换下一个。框的位置由 layoutFilterFrame() 按取景框算，
+         不写死在布局里。 -->
     <FrameLayout
         android:id="@+id/filterFrame"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:visibility="gone">
+
+        <com.foodcam.ui.RoundHoleMask
+            android:id="@+id/filterFrameMask"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
 
         <View
             android:id="@+id/filterFrameBorder"
@@ -224,16 +230,16 @@
     <ImageView
         android:id="@+id/filterEntry"
         android:layout_width="wrap_content"
-        android:layout_height="36dp"
+        android:layout_height="28dp"
         android:layout_gravity="bottom|end"
-        android:background="@drawable/chip_bg"
+        android:background="@drawable/bg_level_badge"
         android:clickable="true"
         android:contentDescription="@string/camera_filter_title"
         android:focusable="true"
-        android:paddingStart="14dp"
-        android:paddingTop="9dp"
-        android:paddingEnd="14dp"
-        android:paddingBottom="9dp"
+        android:paddingStart="10dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="6dp"
         android:src="@drawable/ic_filter"
         app:tint="@color/text_primary" />
 
@@ -276,6 +282,25 @@
         android:letterSpacing="0.02"
         android:textColor="@color/brand"
         android:textSize="11sp"
+        android:visibility="gone" />
+
+    <!-- 连拍进度：长按快门时冒出来，贴在取景框上沿正中，边拍边把张数往上加。
+         不再借用中间那颗 76sp 的倒计时数字——那颗是定时用的，长按连拍时它杵在画面正中太吓人。 -->
+    <com.foodcam.ui.RotatingLabel
+        android:id="@+id/burstBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="28dp"
+        android:layout_gravity="top|center_horizontal"
+        android:background="@drawable/bg_level_badge"
+        android:gravity="center"
+        android:minWidth="0dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:fontFamily="monospace"
+        android:includeFontPadding="false"
+        android:letterSpacing="0.02"
+        android:textColor="@color/brand"
+        android:textSize="12sp"
         android:visibility="gone" />
 
     <!-- 定时倒计时：数字压在画面正中，最后一秒给一下重震 -->

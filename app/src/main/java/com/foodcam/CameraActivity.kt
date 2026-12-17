@@ -803,6 +803,7 @@ class CameraActivity : AppCompatActivity() {
             binding.lockBadge,
             binding.zoomBadge,
             binding.hint,
+            binding.burstBadge,
             binding.guide,
             // 闪光灯是正圆，转它不影响位置，只让里面的闪电在你眼里保持竖着
             binding.flashButton,
@@ -1078,6 +1079,10 @@ class CameraActivity : AppCompatActivity() {
         menuOpen = true
         collapseOnBack.isEnabled = true
         binding.filterEntry.isSelected = true
+        // 进选择态这两颗先收起来：画面外面已经压黑，读数留在黑里没意义；
+        // 滤镜入口本身也藏掉，退出靠点画面或返回键
+        binding.filterEntry.visibility = View.GONE
+        binding.levelBadge.visibility = View.GONE
         layoutFilterFrame()
         updateFilterFrameName(animated = false)
         binding.filterFrame.visibility = View.VISIBLE
@@ -1093,6 +1098,8 @@ class CameraActivity : AppCompatActivity() {
         menuOpen = false
         collapseOnBack.isEnabled = false
         binding.filterEntry.isSelected = false
+        binding.filterEntry.visibility = View.VISIBLE
+        updateLevelBadge()
         binding.filterFrame.animate().cancel()
         binding.filterFrame.animate().alpha(0f).setDuration(140).withEndAction {
             if (!filterFrameShown) binding.filterFrame.visibility = View.GONE
@@ -1114,6 +1121,16 @@ class CameraActivity : AppCompatActivity() {
         borderLp.width = (box[2] - inset * 2).coerceAtLeast(0)
         borderLp.height = (box[3] - inset * 2).coerceAtLeast(0)
         binding.filterFrameBorder.layoutParams = borderLp
+
+        // 框外压黑：挖的洞和上面那颗边框是同一个矩形、同一个 18dp 圆角，
+        // 所以看上去就是画面缩小成了框里那一块，四周只剩纯黑。
+        binding.filterFrameMask.setHole(
+            (box[0] + inset).toFloat(),
+            (box[1] + inset).toFloat(),
+            (box[0] + box[2] - inset).toFloat(),
+            (box[1] + box[3] - inset).toFloat(),
+            dp(18).toFloat()
+        )
 
         // 名字压在画面下方三分之二处，和系统相机那颗标签一个位置：不挡主体、眼睛不用离开画面。
         //
@@ -1536,28 +1553,43 @@ class CameraActivity : AppCompatActivity() {
             }
         }
 
-        // 滤镜入口：右下角，和左下角的俯角读数共用一条中线（读数 28dp、这颗 36dp，
-        // 所以它的底边要再往下让 4dp，中线才对得上）。闪光灯已经搬到左上角那排 chip 里，
-        // 不在这里摆了。
+        // 滤镜入口：右下角，和左下角的俯角读数同尺寸（都是 28dp 高的胶囊）、共用一条中线。
+        // 闪光灯已经搬到左上角那排 chip 里，不在这里摆了。
         run {
-            val chipH = binding.filterEntry.height.takeIf { it > 0 } ?: dp(36)
-            val lineH = dp(28)
             val lp = binding.filterEntry.layoutParams as FrameLayout.LayoutParams
             val wantRight = dp(12)
-            val wantBottom = dp(PHOTO_BOTTOM_DP) + dp(12) - (chipH - lineH) / 2
+            val wantBottom = dp(PHOTO_BOTTOM_DP) + dp(12)
             if (lp.gravity != (Gravity.BOTTOM or Gravity.END) ||
                 lp.width != ViewGroup.LayoutParams.WRAP_CONTENT ||
-                lp.height != dp(36) ||
+                lp.height != dp(28) ||
                 lp.rightMargin != wantRight || lp.bottomMargin != wantBottom
             ) {
                 lp.gravity = Gravity.BOTTOM or Gravity.END
                 lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
-                lp.height = dp(36)
+                lp.height = dp(28)
                 lp.leftMargin = 0
                 lp.topMargin = 0
                 lp.rightMargin = wantRight
                 lp.bottomMargin = wantBottom
                 binding.filterEntry.layoutParams = lp
+            }
+        }
+
+        // 连拍读数：贴在取景框上沿正中（框内、离顶 12dp）。框换比例会变高变矮，
+        // 所以每帧都按 box[1] 重新钉；横屏画布不转，它跟着框整体转 90°，位置仍是那个点。
+        run {
+            val lp = binding.burstBadge.layoutParams as FrameLayout.LayoutParams
+            val wantTop = box[1] + dp(12)
+            if (lp.gravity != (Gravity.TOP or Gravity.CENTER_HORIZONTAL) ||
+                lp.topMargin != wantTop || lp.bottomMargin != 0 ||
+                lp.leftMargin != 0 || lp.rightMargin != 0
+            ) {
+                lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                lp.topMargin = wantTop
+                lp.bottomMargin = 0
+                lp.leftMargin = 0
+                lp.rightMargin = 0
+                binding.burstBadge.layoutParams = lp
             }
         }
 
@@ -1873,6 +1905,11 @@ class CameraActivity : AppCompatActivity() {
      */
     private fun updateLevelBadge() {
         if (lastTilt < 0) return
+        // 滤镜选择态里读数先收起来（画面外面压黑了，读着也没用），退出时这里会再亮回来
+        if (filterFrameShown) {
+            if (binding.levelBadge.visibility != View.GONE) binding.levelBadge.visibility = View.GONE
+            return
+        }
         val target = levelTarget()
         val hit = target >= 0 && abs(currentTilt - target) <= 5.0
 
@@ -2737,8 +2774,9 @@ class CameraActivity : AppCompatActivity() {
         bursting = true
         burstRemaining = burstCount
         burstDone = 0
-        binding.countdown.text = getString(R.string.camera_burst_progress, 0, burstCount)
-        binding.countdown.visibility = View.VISIBLE
+        binding.burstBadge.text = getString(R.string.camera_burst_progress, 0, burstCount)
+        binding.burstBadge.visibility = View.VISIBLE
+        Haptics.click(binding.burstBadge)
         burstStep()
     }
 
@@ -2773,8 +2811,10 @@ class CameraActivity : AppCompatActivity() {
                     tagExif(file, shotAt)
                     burstDone++
                     burstRemaining--
-                    binding.countdown.text =
+                    // 读完一张就把读数往上加一格，同时给一下实震：长按期间是「啾、啾、啾」地跟着涨
+                    binding.burstBadge.text =
                         getString(R.string.camera_burst_progress, burstDone, burstCount)
+                    Haptics.strong(binding.burstBadge)
                     val index = burstDone
                     val pathNow = file.absolutePath
                     burstIo.execute {
@@ -2815,7 +2855,7 @@ class CameraActivity : AppCompatActivity() {
         if (!bursting) return
         bursting = false
         burstRemaining = 0
-        binding.countdown.visibility = View.GONE
+        binding.burstBadge.visibility = View.GONE
         if (burstDone > 0) toast(getString(R.string.camera_burst_saved, burstDone))
     }
 
