@@ -63,6 +63,7 @@
     <string name="camera_exposure">亮度</string>
     <string name="camera_filter_entry">滤镜 · %1$s</string>
     <string name="camera_filter_title">滤镜</string>
+    <string name="camera_filter_swipe_hint">左右滑动切换</string>
     <string name="camera_filter_close">收起</string>
     <string name="camera_not_ready">相机还在准备，等一下再拍</string>
     <string name="camera_error_title">相机没起来</string>

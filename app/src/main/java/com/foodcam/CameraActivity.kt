@@ -183,9 +183,17 @@ class CameraActivity : AppCompatActivity() {
     /** 滤镜下拉、画幅菜单共用的那个弹窗。同一时刻只留一个，开新的先把旧的收掉。 */
     /** 当前开着的菜单层（遮罩 + 卡片），null = 没开。 */
     private var menuLayer: FrameLayout? = null
-
     /** 有菜单开着的时候，点画面只负责收菜单，不再对焦。 */
     private var menuOpen = false
+
+    /** 滤镜选择态：画面被一圈框圈住、名字压在下方正中，左右滑动换滤镜，点画面确认收起。 */
+    private var filterFrameShown = false
+
+    /** 这次进入滤镜态时的顺序（收藏在前、最近用过的靠前），左右滑动按它走。 */
+    private var filterSwipeList: List<FoodPreset> = emptyList()
+
+    /** 滤镜名在画面里的相对位置：竖屏落在画面 66% 高度处，横屏同一比例换到横轴上。 */
+    private val NAME_ALONG = 0.66f
 
     /**
      * 用户手调过的曝光档位。切镜头会重绑相机，不能把用户调的值弹回默认。
@@ -337,10 +345,69 @@ class CameraActivity : AppCompatActivity() {
         // 窗口尺寸要等量完才知道，量完再摆一次（onCreate 里 applyAspect 时还是 0×0）
         binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layoutPreviewBox() }
         setupFilterPanel()
-        // 滤镜入口：点一下就在这颗胶囊下面展开八档，不再是"上面点、底下出"
+        // 滤镜入口：点一下进入滤镜选择态（画面被框圈住、名字在下方正中），再点一下确认收起
         binding.filterEntry.setOnClickListener {
             Haptics.tick(binding.filterEntry)
-            showFilterMenu()
+            toggleFilterFrame()
+        }
+        // 滤镜态的手势：左右滑换滤镜，点画面 = 选中了、把框收掉（滤镜留着）
+        val filterGestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+
+            override fun onSingleTapUp(e: MotionEvent): Boolean {
+                if (!filterFrameShown) return false
+                Haptics.tick(binding.filterFrame)
+                hideFilterFrame()
+                return true
+            }
+
+            override fun onFling(
+                e1: MotionEvent?,
+                e2: MotionEvent,
+                velocityX: Float,
+                velocityY: Float
+            ): Boolean {
+                if (!filterFrameShown || e1 == null) return false
+                // 画布不转，手机横过来以后用户的"右"在画布坐标里是纵轴，所以先换算成用户视角再判断
+                val userX: Float
+                val userY: Float
+                when (glyphRotation) {
+                    90f -> {
+                        userX = e2.y - e1.y
+                        userY = -(e2.x - e1.x)
+                    }
+
+                    180f -> {
+                        userX = -(e2.x - e1.x)
+                        userY = -(e2.y - e1.y)
+                    }
+
+                    270f -> {
+                        userX = -(e2.y - e1.y)
+                        userY = e2.x - e1.x
+                    }
+
+                    else -> {
+                        userX = e2.x - e1.x
+                        userY = e2.y - e1.y
+                    }
+                }
+                // 只认横向的划动：另一个方向是用户想把画面上下拖，不该顺手换滤镜
+                if (abs(userX) < dp(48) || abs(userX) < abs(userY)) return false
+                // 往左滑 = 下一个，和相册里翻下一张照片一个方向；
+                // 横屏时同一个"翻页"方向变成从上往下滑（画布没转，所以这里按用户视角换算过）
+                stepFilterBy(if (userX < 0) 1 else -1)
+                return true
+            }
+        })
+        binding.filterFrame.setOnTouchListener { view, event ->
+            if (!filterFrameShown) {
+                false
+            } else {
+                filterGestures.onTouchEvent(event)
+                view.performClick()
+                true
+            }
         }
         onBackPressedDispatcher.addCallback(this, collapseOnBack)
         binding.shutter.setOnClickListener { shoot() }
@@ -738,6 +805,8 @@ class CameraActivity : AppCompatActivity() {
         // 亮度条按需求不转：它横屏下保持水平
         val targets = listOf(
             binding.filterEntry,
+            // 滤镜名胶囊：横屏时整颗跟着躺下，位置不动（它是居中的，转了也不会偏）
+            binding.filterNameBox,
             binding.aspectEntry,
             binding.levelBadge,
             binding.composeButton,
@@ -756,6 +825,8 @@ class CameraActivity : AppCompatActivity() {
             chip.rotation = 0f
             chip.glyphRotation = degrees
         }
+        // 滤镜态的框和名字也跟着换朝向：框是同一个物理矩形，名字挪到横屏那条边的中段
+        if (filterFrameShown) layoutFilterFrame()
     }
 
     // ---------- 选项 ----------
@@ -776,7 +847,7 @@ class CameraActivity : AppCompatActivity() {
         binding.filterEntry.text = preset.label
     }
 
-    private fun selectPreset(picked: FoodPreset) {
+    private fun selectPreset(picked: FoodPreset, keepOpen: Boolean = false) {
         preset = picked
         prefs.presetId = picked.id
         prefs.pushRecentPreset(picked.id)
@@ -785,8 +856,13 @@ class CameraActivity : AppCompatActivity() {
         updateLevelBadge()
         applyPreviewEffect()
         updateGuide()
-        // 选完立刻收起：菜单盖着取景器的时候，用户看不到自己刚选的效果
-        dismissMenu()
+        if (keepOpen && filterFrameShown) {
+            // 滤镜态里换档：框和名字都留着，只把名字换掉，滑到下一个继续滑
+            updateFilterFrameName()
+        } else {
+            // 从别处选完立刻收起：菜单盖着取景器的时候，用户看不到自己刚选的效果
+            dismissMenu()
+        }
     }
 
     /**
@@ -859,6 +935,11 @@ class CameraActivity : AppCompatActivity() {
 
     /** 收掉当前开着的菜单（滤镜 / 设置 / 闪光灯共用这一个入口）。 */
     private fun dismissMenu() {
+        // 滤镜态不是弹窗层，也要走这里一起收，不然点开画幅菜单时框会留在画面上
+        if (filterFrameShown) {
+            hideFilterFrame()
+            return
+        }
         val layer = menuLayer ?: return
         menuLayer = null
         menuOpen = false
@@ -987,53 +1068,120 @@ class CameraActivity : AppCompatActivity() {
     }
 
     /**
-     * 滤镜下拉：八档单列，选中的那行是品牌色 + 一块很淡的黄底。
+     * 滤镜选择态（学系统相机那套）：
      *
-     * 行高 46dp、左右 16dp，整行可点；卡片宽度固定，放不下就滚（见 showMenu）。
+     * 点开滤镜后，取景画面被一圈细框圈住，框里下方正中显示当前滤镜名；
+     * 左右滑动连续换下一个，取景实时变色；点一下画面 = 选中了，框和名字一起收起来，
+     * 这个滤镜就一直留在后面每一张照片上，名字也不再显示。
      */
-    private fun showFilterMenu() {
-        Haptics.click(binding.filterEntry)
+    private fun toggleFilterFrame() {
+        if (filterFrameShown) hideFilterFrame() else showFilterFrame()
+    }
 
-        val list = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-        }
-        val favorites = prefs.favoritePresets().toSet()
-        for (item in FoodPreset.ordered(prefs.favoritePresets(), prefs.recentPresets())) {
-            val on = item.id == preset.id
-            val row = RotatingLabel(this).apply {
-                text = if (item.id in favorites) "★ ${item.label}" else item.label
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(16), 0, dp(16), 0)
-                textSize = 15f
-                letterSpacing = 0.04f
-                setBackgroundResource(
-                    if (on) R.drawable.bg_menu_row_on else R.drawable.bg_menu_row
-                )
-                setTextColor(
-                    ContextCompat.getColor(
-                        this@CameraActivity,
-                        if (on) R.color.brand else R.color.text_primary
-                    )
-                )
-                // 行是满宽的，字躺下的时候点哪都算
-                isClickable = true
-                setOnClickListener {
-                    Haptics.tick(this)
-                    selectPreset(item)
-                }
-            }
-            list.addView(
-                row,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    dp(46)
-                )
-            )
-        }
-
-        showMenu(binding.filterEntry, list, dp(PANEL_W_DP))
+    private fun showFilterFrame() {
+        // 和画幅/闪光灯那些弹窗互斥：同一时刻只留一层
+        dismissMenu()
+        filterSwipeList = FoodPreset.ordered(prefs.favoritePresets(), prefs.recentPresets())
+        filterFrameShown = true
+        menuOpen = true
+        collapseOnBack.isEnabled = true
         binding.filterEntry.isSelected = true
+        layoutFilterFrame()
+        updateFilterFrameName(animated = false)
+        binding.filterFrame.visibility = View.VISIBLE
+        binding.filterFrame.alpha = 0f
+        binding.filterFrame.animate().alpha(1f).setDuration(160).start()
+    }
+
+    private fun hideFilterFrame() {
+        if (!filterFrameShown) return
+        filterFrameShown = false
+        menuOpen = false
+        collapseOnBack.isEnabled = false
+        binding.filterEntry.isSelected = false
+        binding.filterFrame.animate().cancel()
+        binding.filterFrame.animate().alpha(0f).setDuration(140).withEndAction {
+            if (!filterFrameShown) binding.filterFrame.visibility = View.GONE
+        }.start()
+    }
+
+    /** 框贴着取景画面：画面多大、框就多大，换比例或转屏都跟着重算。 */
+    private fun layoutFilterFrame() {
+        val box = previewBox ?: return
+        if (box[2] <= 0 || box[3] <= 0) return
+        val inset = dp(10)
+
+        val borderLp = binding.filterFrameBorder.layoutParams as FrameLayout.LayoutParams
+        borderLp.gravity = Gravity.TOP or Gravity.START
+        borderLp.leftMargin = box[0] + inset
+        borderLp.topMargin = box[1] + inset
+        borderLp.width = (box[2] - inset * 2).coerceAtLeast(0)
+        borderLp.height = (box[3] - inset * 2).coerceAtLeast(0)
+        binding.filterFrameBorder.layoutParams = borderLp
+
+        // 名字压在画面下方三分之二处，和系统相机那颗标签一个位置：不挡主体、眼睛不用离开画面。
+        //
+        // 横屏时画布不转，这颗胶囊的物理位置也不动，所以它在画布坐标里会落到「画面左右某条边的中段」：
+        // 90° 时用户的"下方"是画布左边，270° 时是右边（和 layoutPreviewBox 里 hint 用的是同一条规则）。
+        // 位置按中心点算，胶囊自己已经绕中心转了 glyphRotation（见 setUiRotation），所以横过来看字还是正的。
+        val name = binding.filterNameBox
+        name.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val nameW = name.measuredWidth
+        val nameH = name.measuredHeight
+        val cx: Int
+        val cy: Int
+        when (glyphRotation) {
+            90f, 180f -> {
+                cx = box[0] + box[2] - (box[2] * NAME_ALONG).toInt()
+                cy = box[1] + box[3] / 2
+            }
+
+            270f -> {
+                cx = box[0] + (box[2] * NAME_ALONG).toInt()
+                cy = box[1] + box[3] - box[3] / 2
+            }
+
+            else -> {
+                cx = box[0] + box[2] / 2
+                cy = box[1] + (box[3] * NAME_ALONG).toInt()
+            }
+        }
+        val nameLp = name.layoutParams as FrameLayout.LayoutParams
+        nameLp.gravity = Gravity.TOP or Gravity.START
+        nameLp.leftMargin = cx - nameW / 2
+        nameLp.topMargin = cy - nameH / 2
+        name.layoutParams = nameLp
+    }
+
+    private fun updateFilterFrameName(animated: Boolean = true) {
+        val label = preset.label
+        binding.filterName.text = label
+        // 名字长短会变，胶囊宽度跟着变，居中得重算一次
+        if (filterFrameShown) layoutFilterFrame()
+        if (!animated) {
+            binding.filterName.alpha = 1f
+            return
+        }
+        // 换名字时给一次轻推：从左上来一小段、淡进来，滑动的手感才有回应
+        binding.filterName.animate().cancel()
+        binding.filterName.alpha = 0f
+        binding.filterName.translationY = dp(6).toFloat()
+        binding.filterName.animate().alpha(1f).translationY(0f).setDuration(140).start()
+    }
+
+    /** 左右滑一格：[direction] 1 = 下一个，-1 = 上一个，到头绕回另一端。 */
+    private fun stepFilterBy(direction: Int) {
+        val list = filterSwipeList.ifEmpty {
+            FoodPreset.ordered(prefs.favoritePresets(), prefs.recentPresets())
+        }
+        if (list.isEmpty()) return
+        val current = list.indexOfFirst { it.id == preset.id }.takeIf { it >= 0 } ?: 0
+        val next = ((current + direction) % list.size + list.size) % list.size
+        Haptics.tick(binding.filterFrame)
+        selectPreset(list[next], keepOpen = true)
     }
 
     // ---------- 设置菜单（画幅 / 定时 / HDR）----------
@@ -1513,6 +1661,9 @@ class CameraActivity : AppCompatActivity() {
         deckLp.height = box[4]
         binding.deck.layoutParams = deckLp
         binding.deck.visibility = if (box[4] > 0) View.VISIBLE else View.GONE
+
+        // 画面换比例或转屏后，滤镜框要重新贴上去
+        if (filterFrameShown) layoutFilterFrame()
     }
 
     private fun pickAspect(picked: CaptureAspect) {

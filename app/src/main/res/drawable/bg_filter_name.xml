@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 滤镜名胶囊：压在画面下方中间，深色底 + 白字，和系统相机那颗标签一个意思。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#B3000000" />
+    <corners android:radius="12dp" />
+</shape>

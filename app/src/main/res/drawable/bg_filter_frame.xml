@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 滤镜选择态的取景「框」：一圈细发丝白线，圆角跟着画面走。
+     系统相机点开滤镜时就是用一个框把整幅画面圈住，让人知道现在动的是滤镜而不是别的。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@android:color/transparent" />
+    <stroke
+        android:width="1.5dp"
+        android:color="#66FFFFFF" />
+    <corners android:radius="18dp" />
+</shape>
