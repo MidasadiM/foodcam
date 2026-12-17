@@ -82,7 +82,7 @@ class EditActivity : AppCompatActivity() {
 
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-    private val presetAdapter = PresetAdapter { pick(it) }
+    private val presetAdapter = PresetAdapter({ pick(it) }, { toggleFavorite(it) })
 
     private var original: Bitmap? = null
 
@@ -196,7 +196,7 @@ class EditActivity : AppCompatActivity() {
             }
         })
         binding.presetList.adapter = presetAdapter
-        presetAdapter.submit(FoodPreset.ALL, preset.id)
+        submitOrdered()
         updateTip()
 
         binding.back.setOnClickListener {
@@ -427,11 +427,24 @@ class EditActivity : AppCompatActivity() {
 
     // ---------- 滤镜 ----------
 
+    private fun submitOrdered() {
+        val list = FoodPreset.ordered(prefs.favoritePresets(), prefs.recentPresets())
+        presetAdapter.submit(list, preset.id, prefs.favoritePresets().toSet())
+    }
+
+    private fun toggleFavorite(picked: FoodPreset) {
+        Haptics.tick(binding.presetList)
+        val added = prefs.toggleFavoritePreset(picked.id)
+        toast(getString(if (added) R.string.preset_favorite_added else R.string.preset_favorite_removed, picked.label))
+        submitOrdered()
+    }
+
     private fun pick(picked: FoodPreset) {
         Haptics.tick(binding.presetList)
         if (picked.id != preset.id) pushHistory()
         preset = picked
         prefs.presetId = picked.id
+        prefs.pushRecentPreset(picked.id)
         vm.presetId = picked.id
         binding.presetLabel.text = picked.label
         presetAdapter.select(picked.id)

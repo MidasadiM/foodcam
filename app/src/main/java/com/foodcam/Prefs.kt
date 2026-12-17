@@ -79,6 +79,39 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_LOCATION_ASKED, false)
         set(value) = sp.edit().putBoolean(KEY_LOCATION_ASKED, value).apply()
 
+    /** 取景三分构图线开关，默认开启。 */
+    var gridLines: Boolean
+        get() = sp.getBoolean(KEY_GRID, true)
+        set(value) = sp.edit().putBoolean(KEY_GRID, value).apply()
+
+    /** 收藏的滤镜 id 列表，按收藏先后存。 */
+    fun favoritePresets(): List<String> =
+        sp.getString(KEY_FAVORITES, "")?.split(',').orEmpty().filter { it.isNotBlank() }
+
+    fun isFavoritePreset(id: String): Boolean = id in favoritePresets()
+
+    fun toggleFavoritePreset(id: String): Boolean {
+        val list = favoritePresets().toMutableList()
+        val added = if (list.remove(id)) false else {
+            list.add(id)
+            true
+        }
+        sp.edit().putString(KEY_FAVORITES, list.joinToString(",")).apply()
+        return added
+    }
+
+    /** 最近用过的滤镜 id，最新的在最前，最多 4 个。 */
+    fun recentPresets(): List<String> =
+        sp.getString(KEY_RECENT, "")?.split(',').orEmpty().filter { it.isNotBlank() }
+
+    fun pushRecentPreset(id: String) {
+        val list = recentPresets().toMutableList()
+        list.remove(id)
+        list.add(0, id)
+        while (list.size > 4) list.removeAt(list.size - 1)
+        sp.edit().putString(KEY_RECENT, list.joinToString(",")).apply()
+    }
+
     private companion object {
         const val KEY_STRENGTH = "strength"
         const val KEY_PRESET = "preset"
@@ -93,6 +126,9 @@ class Prefs(context: Context) {
         const val KEY_LAST_CHECK = "last_check"
         const val KEY_LOCATION_ASKED = "location_asked"
         const val KEY_STRIP_PRIVATE = "strip_private_exif"
+        const val KEY_GRID = "grid_lines"
+        const val KEY_FAVORITES = "favorite_presets"
+        const val KEY_RECENT = "recent_presets"
     }
 }
 

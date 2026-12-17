@@ -169,9 +169,23 @@ class MainActivity : AppCompatActivity() {
         Press.attach(binding.selectCancel, 0.94f)
         Press.attach(binding.selectDelete, 0.94f)
         Press.attach(binding.selectFilter, 0.94f)
+        Press.attach(binding.selectShare, 0.94f)
         binding.selectFilter.setOnClickListener {
             Haptics.tick(binding.selectFilter)
             confirmBatchFilter()
+        }
+        binding.selectShare.setOnClickListener {
+            Haptics.tick(binding.selectShare)
+            if (selected.isEmpty()) {
+                toast(getString(R.string.selection_none))
+            } else {
+                val uris = selected.map { Uri.parse(it) }
+                Share.sendMultiple(
+                    this,
+                    uris,
+                    getString(R.string.share_multi_chooser, uris.size)
+                )
+            }
         }
 
         // 滚到底自动接下一页：不再"只列最近 300 张"，老照片也能翻到
@@ -353,8 +367,10 @@ class MainActivity : AppCompatActivity() {
             toast(getString(R.string.selection_none))
             return
         }
-        val presets = FoodPreset.ALL
-        val labels = presets.map { it.label }.toTypedArray()
+        val p = Prefs(this)
+        val presets = FoodPreset.ordered(p.favoritePresets(), p.recentPresets())
+        val favs = p.favoritePresets().toSet()
+        val labels = presets.map { if (it.id in favs) "★ ${it.label}" else it.label }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.selection_filter_title, selected.size))
             .setItems(labels) { _, which ->

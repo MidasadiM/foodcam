@@ -16,6 +16,32 @@ import android.widget.Toast
  */
 object Share {
 
+    fun sendMultiple(activity: Activity, uris: List<Uri>, chooserTitle: String) {
+        if (uris.isEmpty()) return
+        if (uris.size == 1) {
+            send(activity, uris[0], chooserTitle)
+            return
+        }
+        val clip = ClipData.newRawUri("", uris[0]).apply {
+            for (i in 1 until uris.size) addItem(ClipData.Item(uris[i]))
+        }
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "image/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            clipData = clip
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(send, chooserTitle).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            activity.startActivity(chooser)
+        } catch (t: Throwable) {
+            Toast.makeText(activity, activity.getString(R.string.share_no_app), Toast.LENGTH_SHORT)
+                .show()
+        }
+    }
+
     fun send(activity: Activity, uri: Uri, chooserTitle: String) {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "image/jpeg"

@@ -136,6 +136,12 @@
     <string name="preset_edit_icy">往冷里推，蓝更蓝</string>
     <string name="preset_edit_none">什么都不动</string>
     <string name="preset_edit_bright">提亮降对比，暗部拉起来</string>
+    <string name="preset_tip_spicy">斜 45°，让红油有光泽</string>
+    <string name="preset_tip_crisp">斜 45°，侧光拍出脆皮颗粒</string>
+    <string name="preset_tip_creamy">俯拍或者放平，留足奶白色层次</string>
+    <string name="preset_edit_spicy">加暖提饱和，红更亮、辣更香</string>
+    <string name="preset_edit_crisp">暖中带脆，压高光保住金黄色</string>
+    <string name="preset_edit_creamy">柔和暖调，奶白不发黄</string>
 
     <!-- 拍摄比例：顶栏那个下箭头点开的三项 -->
     <string name="camera_aspect_entry">拍摄设置</string>
@@ -262,6 +268,11 @@
 • 微调改为嵌入式面板，调节时照片完整可见；滤镜强度与锐化也能在微调面板内调整
 • 看图页新增「成片信息」，可查看拍摄时间、机型、拍摄参数、地点与文件尺寸
 • 设置页新增「保存时移除隐私信息」，开启后成片不写入 GPS、机型与曝光参数</string>
+    <string name="changelog_0_2_3">• 软件更新页打开即显示更新说明，检查为最新版本时也不再隐藏
+• 取景画面新增三分构图线，可在设置里开关
+• 新增「鲜辣」「酥脆」「奶香」三档食物滤镜
+• 滤镜支持长按收藏与最近使用排序
+• 相册多选新增批量分享</string>
     <string name="changelog_fallback">当前版本暂无更新日志。</string>
     <string name="guide_desc_target">角度引导：当前 %1$d 度，目标 %2$d 度</string>
     <string name="guide_desc_free">角度引导：当前 %1$d 度，不限制角度</string>
@@ -309,4 +320,12 @@
     <string name="info_aperture">f/%1$s</string>
     <string name="info_focal">%1$s mm</string>
     <string name="info_focal35">%1$s mm（35mm 等效）</string>
+
+    <!-- 新功能：构图线 / 滤镜收藏 / 批量分享 -->
+    <string name="settings_grid_lines">取景三分构图线</string>
+    <string name="settings_grid_lines_sub">取景画面上叠加九宫格辅助线，方便摆盘构图</string>
+    <string name="preset_favorite_added">已收藏「%1$s」</string>
+    <string name="preset_favorite_removed">已取消收藏「%1$s」</string>
+    <string name="selection_share">分享</string>
+    <string name="share_multi_chooser">分享 %1$d 张照片</string>
 </resources>

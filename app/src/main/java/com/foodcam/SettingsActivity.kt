@@ -56,6 +56,12 @@ class SettingsActivity : AppCompatActivity() {
             prefs.stripPrivateExif = checked
         }
 
+        binding.gridLinesSwitch.isChecked = prefs.gridLines
+        binding.gridLinesSwitch.setOnCheckedChangeListener { _, checked ->
+            Haptics.click(binding.gridLinesSwitch)
+            prefs.gridLines = checked
+        }
+
         binding.autoUpdateSwitch.isChecked = prefs.autoCheckUpdate
         binding.autoUpdateSwitch.setOnCheckedChangeListener { _, checked ->
             Haptics.click(binding.autoUpdateSwitch)

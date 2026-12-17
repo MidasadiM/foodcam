@@ -59,6 +59,8 @@ class UpdateActivity : AppCompatActivity() {
             R.string.update_current,
             "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
         )
+        // 打开就能看到当前版本的更新说明，不用先点「检查更新」
+        showNotes(localChangelog())
 
         binding.autoSwitch.isChecked = prefs.autoCheckUpdate
         binding.autoSwitch.setOnCheckedChangeListener { _, checked ->
@@ -130,8 +132,6 @@ class UpdateActivity : AppCompatActivity() {
         binding.checkButton.alpha = 0.5f
         binding.downloadButton.visibility = View.GONE
         binding.progress.visibility = View.GONE
-        binding.notes.visibility = View.GONE
-        binding.notesLabel.visibility = View.GONE
         showStatus(getString(R.string.update_checking), R.color.text_secondary)
 
         io.execute {
@@ -151,15 +151,14 @@ class UpdateActivity : AppCompatActivity() {
                                 getString(R.string.update_found, release.tag),
                                 R.color.brand
                             )
-                            binding.notes.text = release.notes.ifBlank { "—" }
-                            binding.notes.visibility = View.VISIBLE
-                            binding.notesLabel.visibility = View.VISIBLE
+                            showNotes(release.notes.ifBlank { localChangelog() })
                             binding.downloadButton.visibility = View.VISIBLE
                             updateDownloadButton()
                         } else {
                             pending = null
                             dropReadyApk()
                             updateDownloadButton()
+                            showNotes(release.notes.ifBlank { localChangelog() })
                             showStatus(
                                 getString(R.string.update_up_to_date, release.tag),
                                 R.color.text_secondary
@@ -168,6 +167,7 @@ class UpdateActivity : AppCompatActivity() {
                     }
                     .onFailure { t ->
                         pending = null
+                        showNotes(localChangelog())
                         showStatus(
                             getString(R.string.update_failed, friendlyError(t)),
                             R.color.warn
@@ -235,6 +235,38 @@ class UpdateActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun localChangelog(): String {
+        val id = resources.getIdentifier(
+            "changelog_" + BuildConfig.VERSION_NAME.replace('.', '_').replace('-', '_'),
+            "string",
+            packageName
+        )
+        return if (id != 0) getString(id) else ""
+    }
+
+    /** 更新说明有内容才显示标签和正文，空的时候整块收起。 */
+    private fun showNotes(text: String) {
+        val clean = cleanNotes(text)
+        if (clean.isBlank()) {
+            binding.notes.visibility = View.GONE
+            binding.notesLabel.visibility = View.GONE
+        } else {
+            binding.notes.text = clean
+            binding.notes.visibility = View.VISIBLE
+            binding.notesLabel.visibility = View.VISIBLE
+        }
+    }
+
+    /** Release 正文是 Markdown：只留分隔线之前的更新内容，去掉标题井号、行内反引号。 */
+    private fun cleanNotes(raw: String): String {
+        return raw.lineSequence()
+            .takeWhile { it.trim() != "---" }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.matches(Regex("-{3,}")) }
+            .map { line -> line.replace(Regex("^#{1,6}\\s*"), "").replace("`", "") }
+            .joinToString("\n")
     }
 
     private fun resetAfterDownload() {

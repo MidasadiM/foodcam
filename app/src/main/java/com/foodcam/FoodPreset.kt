@@ -130,6 +130,33 @@ data class FoodPreset(
                 imageRes = R.drawable.preset_icy
             ),
             FoodPreset(
+                id = "spicy", label = "鲜辣",
+                examples = listOf("火锅", "麻辣香锅", "水煮鱼"),
+                shootTipRes = R.string.preset_tip_spicy,
+                editTipRes = R.string.preset_edit_spicy,
+                shootTilt = 45,
+                warmth = 0.38f, saturation = 1.14f, contrast = 1.05f, vignette = 0.05f,
+                tint = 0.04f, highlights = -0.28f, shadows = 0.08f
+            ),
+            FoodPreset(
+                id = "crisp", label = "酥脆",
+                examples = listOf("炸鸡", "薯条", "天妇罗"),
+                shootTipRes = R.string.preset_tip_crisp,
+                editTipRes = R.string.preset_edit_crisp,
+                shootTilt = 45,
+                warmth = 0.48f, saturation = 1.06f, contrast = 1.06f, vignette = 0.04f,
+                tint = 0.02f, highlights = -0.36f, shadows = 0.06f
+            ),
+            FoodPreset(
+                id = "creamy", label = "奶香",
+                examples = listOf("蛋糕", "奶茶", "冰淇淋"),
+                shootTipRes = R.string.preset_tip_creamy,
+                editTipRes = R.string.preset_edit_creamy,
+                shootTilt = 0,
+                warmth = 0.16f, saturation = 1.04f, contrast = 0.98f, vignette = 0.03f,
+                tint = 0.09f, highlights = -0.30f, shadows = 0.12f
+            ),
+            FoodPreset(
                 id = "none", label = "原图",
                 examples = listOf("不调"),
                 shootTipRes = R.string.preset_tip_none,
@@ -154,6 +181,16 @@ data class FoodPreset(
 
         fun byId(id: String?): FoodPreset =
             ALL.firstOrNull { it.id == id } ?: ALL.first()
+
+        /** 调色页/拍摄页的排序：收藏最前、最近用过其次，其余按默认顺序。 */
+        fun ordered(favorites: List<String>, recent: List<String>): List<FoodPreset> {
+            val favSet = favorites.toSet()
+            val recSet = recent.toSet()
+            val fav = favorites.mapNotNull { id -> ALL.firstOrNull { it.id == id } }
+            val rec = recent.filter { it !in favSet }.mapNotNull { id -> ALL.firstOrNull { it.id == id } }
+            val rest = ALL.filter { it.id !in favSet && it.id !in recSet }
+            return fav + rec + rest
+        }
 
         /** 卡片上那个色块：用 warmth 推一个接近成片的底色，没有图时兜底。 */
         fun swatch(preset: FoodPreset): Int {

@@ -419,6 +419,7 @@ class CameraActivity : AppCompatActivity() {
         // onPause 里关过手电筒，CameraX 重新打开相机时灯也是灭的，而按钮还亮着。
         // 回来第一件事就是把「常亮」按当前状态重新点一次，不然用户看到的是「开了但没亮」。
         if (camera != null) applyFlashMode()
+        binding.gridOverlay.linesEnabled = prefs.gridLines
     }
 
     override fun onPause() {
@@ -773,6 +774,7 @@ class CameraActivity : AppCompatActivity() {
     private fun selectPreset(picked: FoodPreset) {
         preset = picked
         prefs.presetId = picked.id
+        prefs.pushRecentPreset(picked.id)
         updateChipStates()
         updateHeader()
         updateLevelBadge()
@@ -991,10 +993,11 @@ class CameraActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
-        for (item in FoodPreset.ALL) {
+        val favorites = prefs.favoritePresets().toSet()
+        for (item in FoodPreset.ordered(prefs.favoritePresets(), prefs.recentPresets())) {
             val on = item.id == preset.id
             val row = RotatingLabel(this).apply {
-                text = item.label
+                text = if (item.id in favorites) "★ ${item.label}" else item.label
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(16), 0, dp(16), 0)
                 textSize = 15f
@@ -1296,6 +1299,8 @@ class CameraActivity : AppCompatActivity() {
         val shortOverLong = WindowSize.shortOverLong(this, aspect)
 
         binding.composeOverlay.aspect = shortOverLong
+        binding.gridOverlay.aspect = shortOverLong
+        binding.gridOverlay.linesEnabled = prefs.gridLines
         binding.vignetteOverlay.aspect = shortOverLong
         binding.aspectEntry.contentDescription = getString(
             R.string.camera_aspect_entry
@@ -1487,7 +1492,7 @@ class CameraActivity : AppCompatActivity() {
         if (previewBox?.contentEquals(box) == true) return
         previewBox = box
 
-        for (view in listOf(binding.cameraPreview, binding.vignetteOverlay, binding.composeOverlay)) {
+        for (view in listOf(binding.cameraPreview, binding.vignetteOverlay, binding.gridOverlay, binding.composeOverlay)) {
             val lp = view.layoutParams as FrameLayout.LayoutParams
             lp.gravity = Gravity.TOP or Gravity.START
             lp.leftMargin = box[0]

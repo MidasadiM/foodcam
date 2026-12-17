@@ -36,6 +36,11 @@
         android:layout_height="match_parent" />
 
     <!-- 构图引导框，盖在预览上，不做触摸拦截 -->
+    <com.foodcam.ui.GridOverlay
+        android:id="@+id/gridOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
     <com.foodcam.ui.CompositionOverlay
         android:id="@+id/composeOverlay"
         android:layout_width="match_parent"

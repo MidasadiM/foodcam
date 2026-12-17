@@ -21,11 +21,13 @@ import com.foodcam.databinding.ItemPresetBinding
  * 少一张图不会崩，只是那格显示纯色。
  */
 class PresetAdapter(
-    private val onPick: (FoodPreset) -> Unit
+    private val onPick: (FoodPreset) -> Unit,
+    private val onToggleFavorite: (FoodPreset) -> Unit = {}
 ) : RecyclerView.Adapter<PresetAdapter.Holder>() {
 
     private var items: List<FoodPreset> = emptyList()
     private var selectedId: String = ""
+    private var favoriteIds: Set<String> = emptySet()
     private val resolved = HashMap<String, Int>()
 
     /** 同一张样张套上各档滤镜的结果，key 是 preset.id。 */
@@ -33,9 +35,10 @@ class PresetAdapter(
 
     class Holder(val binding: ItemPresetBinding) : RecyclerView.ViewHolder(binding.root)
 
-    fun submit(list: List<FoodPreset>, selected: String) {
+    fun submit(list: List<FoodPreset>, selected: String, favorites: Set<String> = favoriteIds) {
         items = list
         selectedId = selected
+        favoriteIds = favorites
         notifyDataSetChanged()
     }
 
@@ -82,7 +85,7 @@ class PresetAdapter(
 
         val selected = preset.id == selectedId
         b.ring.visibility = if (selected) View.VISIBLE else View.GONE
-        b.name.text = preset.label
+        b.name.text = if (preset.id in favoriteIds) "★ ${preset.label}" else preset.label
         b.name.setTextColor(
             ContextCompat.getColor(
                 context,
@@ -90,6 +93,10 @@ class PresetAdapter(
             )
         )
         b.root.setOnClickListener { onPick(preset) }
+        b.root.setOnLongClickListener {
+            onToggleFavorite(preset)
+            true
+        }
         // 复用的格子可能是上次按到一半被回收的，先归位再挂按压反馈，不然会带着缩小状态出现在别处
         b.root.animate().cancel()
         b.root.scaleX = 1f
