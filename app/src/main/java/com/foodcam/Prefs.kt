@@ -100,15 +100,26 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putInt(KEY_SAT_OFFSET, value.coerceIn(-100, 100)).apply()
 
     /**
+     * 柔光档位：0 关、1/2/3 由弱到强，跟 OPPO 调色盘那颗「柔光」同一套口径。
+     *
+     * 只把高光往外洇开一层，暗部和中灰基本不动，所以它和影调/饱和度、强度滑杆都是各调各的。
+     */
+    var softGlow: Int
+        get() = sp.getInt(KEY_SOFT_GLOW, 0).coerceIn(0, 3)
+        set(value) = sp.edit().putInt(KEY_SOFT_GLOW, value.coerceIn(0, 3)).apply()
+
+    /**
      * 把调色板那两轴手调的偏移叠进滤镜参数。
      *
      * 预览、复盘页、成片三处都走这一个函数，参数才可能完全一致：
      * - 影调：±100 对应阴影 ±[TONE_SHADOW_RANGE]，正数提暗部、负数压暗部；
-     * - 饱和：按比例缩放（-100 全去色、+100 翻倍），不是加减一个常数。
+     * - 饱和：按比例缩放（-100 全去色、+100 翻倍），不是加减一个常数；
+     * - 柔光：档位原样带过去，不受强度滑杆影响。
      */
     fun tuned(adjust: ColorPipeline.Adjust): ColorPipeline.Adjust = adjust.copy(
         shadows = (adjust.shadows + toneOffset / 100f * TONE_SHADOW_RANGE).coerceIn(-1f, 1f),
-        saturation = (adjust.saturation * (1f + satOffset / 100f)).coerceIn(0f, 2.5f)
+        saturation = (adjust.saturation * (1f + satOffset / 100f)).coerceIn(0f, 2.5f),
+        softGlow = softGlow
     )
 
     /** 彩蛋「混乱时序」：开启后每张照片的拍摄时间会被随机丢到未来七天内。默认关闭。 */
@@ -164,6 +175,7 @@ class Prefs(context: Context) {
         const val KEY_CHAOS_TIME = "chaos_time"
         const val KEY_TONE_OFFSET = "tone_offset"
         const val KEY_SAT_OFFSET = "sat_offset"
+        const val KEY_SOFT_GLOW = "soft_glow"
         const val KEY_FAVORITES = "favorite_presets"
         const val KEY_RECENT = "recent_presets"
     }

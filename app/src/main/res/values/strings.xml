@@ -65,11 +65,19 @@
     <string name="camera_filter_title">滤镜</string>
     <string name="camera_filter_swipe_hint">左右滑动切换</string>
     <string name="camera_filter_close">收起</string>
-    <!-- 滤镜态顶部读数：两个数字都是带正负号的真实参数值，中间空一格全角 -->
-    <string name="camera_filter_params">影调 %1$s　饱和度 %2$s</string>
+    <!-- 滤镜态顶部读数：两个数带正负号、00 就是滤镜本色，后面跟着强度与柔光档位 -->
+    <string name="camera_filter_params">影调 %1$s　饱和度 %2$s　强度 %3$d　柔光 %4$s</string>
     <string name="camera_palette_entry">调色板</string>
     <string name="camera_palette_title">调色</string>
     <string name="camera_palette_reset">重置</string>
+    <string name="camera_palette_soft">柔光</string>
+    <string name="camera_palette_strength">风格强度</string>
+    <string-array name="camera_soft_glow_levels">
+        <item>无</item>
+        <item>一</item>
+        <item>二</item>
+        <item>三</item>
+    </string-array>
     <string name="camera_not_ready">相机还在准备，等一下再拍</string>
     <string name="camera_error_title">相机没起来</string>
     <string name="camera_error_retry">点一下重试</string>
@@ -313,6 +321,10 @@
 • 「影调」动的是暗部：往上提亮阴影、往下压暗，和 OPPO 调色盘同一个口径
 • 顶部读数的 00 就是滤镜本色，往两边拖才是加减，重置回 00
 • 面板照 OPPO 那张重排：左边「重置」，中间整块色板</string>
+    <string name="changelog_0_3_8">• 调色面板照 OPPO 调色盘重排：中间色板、下面一条风格强度、两边各一颗圆钮
+• 新增「柔光」三档：无 / 一 / 二 / 三，点一下进一档，只把高光往外洇开，暗部不动
+• 新增「风格强度」滑条：0 = 不用这个滤镜，100 = 滤镜满强度，拖动即时生效并记住
+• 顶部读数补齐四项：影调、饱和度、强度、柔光，和 OPPO 那条胶囊一模一样</string>
     <string name="changelog_fallback">当前版本暂无更新日志。</string>
     <string name="guide_desc_target">角度引导：当前 %1$d 度，目标 %2$d 度</string>
     <string name="guide_desc_free">角度引导：当前 %1$d 度，不限制角度</string>

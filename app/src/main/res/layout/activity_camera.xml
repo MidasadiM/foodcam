@@ -439,42 +439,94 @@
         android:visibility="gone"
         app:tint="@color/text_primary" />
 
-    <!-- 调色面板：一块二维色板（不是两条滑条）。横轴调饱和度、纵轴调影调，
-         板子配色跟着当前滤镜走；两个数在顶上那条读数里，面板里不再重复一遍。
-         布局照 OPPO 那张：左边「重置」，中间整块板，右边留给柔光。
+    <!-- 调色面板：一块二维色板 + 下面一条强度，两头的圆钮是柔光与重置。
+         形状照 OPPO 那张调色盘：中间竖着一列（色板在上、强度条在下），
+         两边各一颗圆钮 + 底下一行小字；色板配色跟着当前滤镜走。
+         数值都在顶上那条读数里，面板里不再重复一遍。
          展开时占掉快门下面那块（焦段/曝光那两行本来就收起来了）。 -->
     <LinearLayout
         android:id="@+id/palettePanel"
-        android:layout_width="300dp"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|center_horizontal"
-        android:background="@drawable/bg_filter_name"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="14dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="14dp"
-        android:paddingBottom="6dp"
         android:visibility="gone">
 
-        <TextView
-            android:id="@+id/paletteReset"
-            android:layout_width="wrap_content"
-            android:layout_height="28dp"
+        <LinearLayout
+            android:id="@+id/paletteSoft"
+            android:layout_width="44dp"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
-            android:gravity="center_vertical"
-            android:paddingEnd="6dp"
-            android:text="@string/camera_palette_reset"
-            android:textColor="@color/text_secondary"
-            android:textSize="12sp" />
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
 
-        <com.foodcam.ui.TonePadView
-            android:id="@+id/tonePad"
-            android:layout_width="0dp"
-            android:layout_height="84dp"
-            android:layout_marginStart="10dp"
-            android:layout_weight="1" />
+            <ImageView
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_palette_circle"
+                android:contentDescription="@string/camera_palette_soft"
+                android:padding="11dp"
+                android:src="@drawable/ic_soft_glow" />
+
+            <TextView
+                android:id="@+id/paletteSoftLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/camera_palette_soft"
+                android:textColor="@color/text_secondary"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <com.foodcam.ui.TonePadView
+                android:id="@+id/tonePad"
+                android:layout_width="96dp"
+                android:layout_height="68dp" />
+
+            <com.foodcam.ui.StrengthBar
+                android:id="@+id/paletteStrength"
+                android:layout_width="96dp"
+                android:layout_height="14dp"
+                android:layout_marginTop="4dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/paletteReset"
+            android:layout_width="44dp"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <ImageView
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_palette_circle"
+                android:contentDescription="@string/camera_palette_reset"
+                android:padding="10dp"
+                android:src="@drawable/ic_undo" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/camera_palette_reset"
+                android:textColor="@color/text_secondary"
+                android:textSize="10sp" />
+        </LinearLayout>
     </LinearLayout>
 
 

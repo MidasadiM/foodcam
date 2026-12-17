@@ -197,6 +197,14 @@ class CameraActivity : AppCompatActivity() {
     /** 调色面板展开着没有。只在滤镜态里存在，退出选择态一并收起。 */
     private var paletteOpen = false
 
+    /**
+     * 调色面板里那条「风格强度」的当前值，null = 这次进滤镜态还没动过。
+     *
+     * 进选择态时预览先按 100% 上色（档与档的差别要看得清），这个 100 只是会话值、
+     * 不写回设置；用户真去拖那条滑条了才把它定下来并记住，退出选择态后沿用。
+     */
+    private var paletteStrength: Int? = null
+
     /** 上一次给预览套新参数的时刻：拖滑条时按 ~30fps 节流，见 [sliderListener]。 */
     private var lastPaletteApply = 0L
 
@@ -902,8 +910,13 @@ class CameraActivity : AppCompatActivity() {
      */
     private fun applyPreviewEffect() {
         // 选滤镜的时候临时按 100% 上色：档与档之间差别在满强度下才看得清。
+        // 用户在调色面板里拖过强度滑条，就以那条为准；没拖过就还是 100%。
         // 点画面确认（收起选择态）就回到用户自己设的强度，成片也一直用那个值。
-        val strength = if (filterFrameShown) 1f else prefs.strength / 100f
+        val strength = if (filterFrameShown) {
+            (paletteStrength ?: 100) / 100f
+        } else {
+            prefs.strength / 100f
+        }
         val adjust = ColorPipeline.blend(prefs.tuned(preset.adjust), strength)
         // 暗角只有真套了调色才有意义：29–30 的预览是原始画面，
         // 再叠一层暗角只会让取景器比成片暗一圈
@@ -916,19 +929,46 @@ class CameraActivity : AppCompatActivity() {
                 // 兜到矩阵去，至少还有色温和对比，不至于白屏。
                 val effect = runCatching { ColorPipeline.previewEffect(adjust) }.getOrNull()
                 binding.cameraPreview.setRenderEffect(
-                    effect ?: ColorMatrixColorFilter(ColorPipeline.matrixOf(adjust)).let {
-                        RenderEffect.createColorFilterEffect(it)
+                    when {
+                        effect == null -> RenderEffect.createColorFilterEffect(
+                            ColorMatrixColorFilter(ColorPipeline.matrixOf(adjust))
+                        )
+                        // 柔光叠在调色链外面：糊的是已经调好色的画面，和成片的顺序一致
+                        adjust.softGlow > 0 -> ColorPipeline.previewSoftGlow(
+                            effect, adjust.softGlow, glowRadiusPx(adjust.softGlow)
+                        )
+                        else -> effect
                     }
                 )
             }
 
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-                val filter = ColorMatrixColorFilter(ColorPipeline.matrixOf(adjust))
+                val base = RenderEffect.createColorFilterEffect(
+                    ColorMatrixColorFilter(ColorPipeline.matrixOf(adjust))
+                )
+                // 31–32 没有 AGSL，柔光仍然能叠：blur + screen 都是 31 就有的
                 binding.cameraPreview.setRenderEffect(
-                    RenderEffect.createColorFilterEffect(filter)
+                    if (adjust.softGlow > 0) {
+                        ColorPipeline.previewSoftGlow(
+                            base, adjust.softGlow, glowRadiusPx(adjust.softGlow)
+                        )
+                    } else {
+                        base
+                    }
                 )
             }
         }
+    }
+
+    /** 预览侧柔光的模糊半径（px）：和成片那边按短边比例算的是同一个视觉大小。 */
+    private fun glowRadiusPx(level: Int): Float {
+        val ratio = when (level.coerceIn(0, 3)) {
+            1 -> 0.012f
+            2 -> 0.020f
+            else -> 0.030f
+        }
+        val shortSide = (previewBox?.let { minOf(it[2], it[3]) } ?: dp(360)).toFloat()
+        return (shortSide * ratio).coerceAtLeast(dp(2).toFloat())
     }
 
     /**
@@ -1116,6 +1156,8 @@ class CameraActivity : AppCompatActivity() {
         binding.switchButton.visibility = View.GONE
         binding.guide.visibility = View.GONE
         binding.filterParams.visibility = View.VISIBLE
+        // 每次进选择态强度从 100 起步（会话值，不写设置），换档对比才直观
+        paletteStrength = null
         syncPadStyle()
         updateFilterReadout()
         setPaletteOpen(false)
@@ -1140,6 +1182,7 @@ class CameraActivity : AppCompatActivity() {
         binding.hint.visibility = View.VISIBLE
         binding.hint.alpha = 1f
         // 调色板那一套只在选择态里存在：面板和入口都收掉，快门放回原位
+        paletteStrength = null
         setPaletteOpen(false)
         binding.paletteButton.visibility = View.GONE
         binding.filterParams.visibility = View.GONE
@@ -1254,11 +1297,41 @@ class CameraActivity : AppCompatActivity() {
             applyPreviewEffect()
             Haptics.tick(binding.palettePanel)
         }
+        // 风格强度：拖的时候节流改预览，松手补最后一帧；拖过才算定下来，写回设置
+        binding.paletteStrength.onChanged = { value ->
+            paletteStrength = value
+            prefs.strength = value
+            updateFilterReadout()
+            val now = SystemClock.uptimeMillis()
+            if (now - lastPaletteApply >= 33) {
+                lastPaletteApply = now
+                applyPreviewEffect()
+            }
+        }
+        binding.paletteStrength.onSettled = {
+            lastPaletteApply = SystemClock.uptimeMillis()
+            updateFilterReadout()
+            applyPreviewEffect()
+            Haptics.tick(binding.palettePanel)
+        }
+        // 柔光：点一下往下一档，无 → 一 → 二 → 三 → 无
+        binding.paletteSoft.setOnClickListener {
+            Haptics.click(binding.paletteSoft)
+            prefs.softGlow = (prefs.softGlow + 1) % 4
+            syncSoftGlowLabel()
+            updateFilterReadout()
+            applyPreviewEffect()
+        }
         binding.paletteReset.setOnClickListener {
             Haptics.click(binding.paletteReset)
             prefs.toneOffset = 0
             prefs.satOffset = 0
+            prefs.softGlow = 0
+            // 强度回到 100：只是这次的会话值，不动用户存的设置
+            paletteStrength = 100
             syncPad()
+            syncSoftGlowLabel()
+            binding.paletteStrength.setValue(100)
             updateFilterReadout()
             applyPreviewEffect()
         }
@@ -1266,7 +1339,11 @@ class CameraActivity : AppCompatActivity() {
 
     private fun setPaletteOpen(open: Boolean) {
         paletteOpen = open
-        if (open) syncPad()
+        if (open) {
+            syncPad()
+            syncSoftGlowLabel()
+            binding.paletteStrength.setValue(paletteStrength ?: 100)
+        }
         binding.palettePanel.visibility = if (open) View.VISIBLE else View.GONE
         // 面板开着的时候入口让位，两样都占快门下面那块，叠着会打架
         binding.paletteButton.visibility =
@@ -1276,6 +1353,13 @@ class CameraActivity : AppCompatActivity() {
     /** 把存下来的偏移回填到色板上：右 = 加饱和，上 = 提影调。 */
     private fun syncPad() {
         binding.tonePad.setValue(prefs.satOffset / 100f, prefs.toneOffset / 100f)
+    }
+
+    /** 柔光那颗圆钮底下的小字跟着档位走：无 / 一 / 二 / 三。 */
+    private fun syncSoftGlowLabel() {
+        val levels = resources.getStringArray(R.array.camera_soft_glow_levels)
+        binding.paletteSoftLabel.text =
+            getString(R.string.camera_palette_soft) + " " + levels[prefs.softGlow.coerceIn(0, 3)]
     }
 
     /**
@@ -1288,13 +1372,21 @@ class CameraActivity : AppCompatActivity() {
     }
 
     /**
-     * 顶部读数：影调 + 饱和度，两轴都是相对滤镜本色的偏移，
-     * 0 = 滤镜原样（和 OPPO 那行「影调 00 饱和度 00」同一个口径）。
+     * 顶部读数：影调 / 饱和度 / 强度 / 柔光，照 OPPO 那条胶囊的顺序排。
+     * 影调和饱和度都是相对滤镜本色的偏移，00 = 滤镜原样。
      */
     private fun updateFilterReadout() {
         val toneText = String.format(Locale.US, "%+d", prefs.toneOffset)
         val satText = String.format(Locale.US, "%+d", prefs.satOffset)
-        binding.filterParams.text = getString(R.string.camera_filter_params, toneText, satText)
+        val strength = if (filterFrameShown) (paletteStrength ?: 100) else prefs.strength
+        val levels = resources.getStringArray(R.array.camera_soft_glow_levels)
+        binding.filterParams.text = getString(
+            R.string.camera_filter_params,
+            toneText,
+            satText,
+            strength,
+            levels[prefs.softGlow.coerceIn(0, 3)]
+        )
     }
 
     /** 框贴着取景画面：画面多大、框就多大，换比例或转屏都跟着重算。 */

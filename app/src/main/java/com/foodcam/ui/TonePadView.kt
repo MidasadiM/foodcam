@@ -41,18 +41,25 @@ class TonePadView @JvmOverloads constructor(
 
     /** 板子配色，由 [setStyle] 按当前滤镜算出来。 */
     private var plateShader: Shader? = null
+    /** 板身中段的实色，标记方块中间那块要透出它的颜色。 */
+    private var plateColor = 0xFF1A1A1A.toInt()
     private var dotColor = 0x33FFFFFF
     private var axisDotColor = 0x77FFFFFF
 
     private val density = resources.displayMetrics.density
-    private val padRadius = 12f * density
-    private val dotSize = 2.6f * density
-    private val axisDotSize = 3.2f * density
-    private val markerRadius = 6f * density
-    private val markerHalo = 10f * density
+    private val padRadius = 10f * density
+    private val dotSize = 2.2f * density
+    private val axisDotSize = 2.8f * density
+    private val markerRadius = 3.6f * density
+    private val markerHalo = 6f * density
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val marker = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val markerRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.6f * density
+        color = 0xFFFFFFFF.toInt()
+    }
     private val card = RectF()
     private var cardW = 0f
     private var cardH = 0f
@@ -96,10 +103,12 @@ class TonePadView @JvmOverloads constructor(
 
         val deep = Color.HSVToColor(floatArrayOf(hue, chroma * 0.45f, 0.11f))
         val shallow = Color.HSVToColor(floatArrayOf(hue, chroma * 0.80f, 0.30f))
+        // 上浅下深：OPPO 那块板子越往下越沉，和「往下压暗部」的语义也顺
         plateShader = LinearGradient(
-            0f, 0f, cardW.coerceAtLeast(1f), cardH.coerceAtLeast(1f),
-            deep, shallow, Shader.TileMode.CLAMP
+            0f, 0f, 0f, cardH.coerceAtLeast(1f),
+            shallow, deep, Shader.TileMode.CLAMP
         )
+        plateColor = Color.HSVToColor(floatArrayOf(hue, chroma * 0.60f, 0.20f))
         dotColor = withAlpha(Color.HSVToColor(floatArrayOf(hue, chroma * 0.55f, 0.72f)), 0x46)
         axisDotColor = withAlpha(Color.HSVToColor(floatArrayOf(hue, chroma * 0.70f, 0.85f)), 0x8C)
         invalidate()
@@ -161,13 +170,21 @@ class TonePadView @JvmOverloads constructor(
             }
         }
 
-        // 当前值：横轴往右加饱和，纵轴往上是提影调
+        // 当前值：那颗白框方块，横轴往右加饱和、纵轴往上是提影调
         val px = latticeLeft + (latticeWidth / 2f) + valueX * (latticeWidth / 2f)
         val py = latticeTop + (latticeHeight / 2f) - valueY * (latticeHeight / 2f)
-        marker.color = 0x33000000
+        marker.color = 0x66000000
         canvas.drawCircle(px, py, markerHalo, marker)
-        marker.color = 0xFFFFFFFF.toInt()
-        canvas.drawCircle(px, py, markerRadius, marker)
+        // 方块形的标记，和 OPPO 那颗一样：一格大小、白描边、里面透出板子的颜色
+        fill.color = plateColor
+        canvas.drawRoundRect(
+            px - markerRadius, py - markerRadius, px + markerRadius, py + markerRadius,
+            1.2f * density, 1.2f * density, fill
+        )
+        canvas.drawRoundRect(
+            px - markerRadius, py - markerRadius, px + markerRadius, py + markerRadius,
+            1.2f * density, 1.2f * density, markerRing
+        )
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {

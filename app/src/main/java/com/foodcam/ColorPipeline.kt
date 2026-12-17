@@ -1,6 +1,7 @@
 package com.foodcam
 
 import android.graphics.Bitmap
+import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrix
@@ -82,7 +83,22 @@ object ColorPipeline {
     /** 亮度→曝光量 的查找表精度。1024 档够用，逐像素只做一次查表。 */
     private const val TONE_STEPS = 1024
 
-    /** warmth/tint: -1..1；saturation/contrast: 1.0 = 不变；vignette: 0..1；highlights/shadows: -1..1；sharpen: 0..0.3 */
+    /**
+     * 柔光（OPPO 调色盘那条「柔光」）的权重：0 关，1/2/3 三档。
+     *
+     * 做法就是摄影里最常用的 bloom：把画面糊一层再 screen 叠回去，高光往外洇开，
+     * 皮肤和油光就柔下来，暗部和中灰几乎不动——screen 的特性，
+     * 所以三档都是「越亮的地方越受影响」，不会把整张图洗白。
+     */
+    private val GLOW_WEIGHT = floatArrayOf(0f, 0.22f, 0.36f, 0.50f)
+
+    /** 柔光糊多大：按画面短边的比例算，成片多少像素都糊同样一片。 */
+    private val GLOW_RADIUS = floatArrayOf(0f, 0.012f, 0.020f, 0.030f)
+
+    /** 柔光在 CPU 上做模糊时的缩图目标短边：480px 足够，再大只是变慢。 */
+    private const val SOFT_GLOW_BASE = 480f
+
+    /** warmth/tint: -1..1；saturation/contrast: 1.0 = 不变；vignette: 0..1；highlights/shadows: -1..1；sharpen: 0..0.3；softGlow: 0..3 */
     data class Adjust(
         val warmth: Float,
         val saturation: Float,
@@ -97,12 +113,16 @@ object ColorPipeline {
         /** 0 不锐化；>0 做轻度 3×3 边缘锐化 */
         val sharpen: Float = 0f,
         /** 1 = 保护低饱和中性色不被色温/色调带偏；0 不保护 */
-        val neutralProtect: Float = 1f
+        val neutralProtect: Float = 1f,
+        /** 柔光档位：0 关、1/2/3 由弱到强，只影响高光晕开，不跟着强度滑杆缩水 */
+        val softGlow: Int = 0
     )
 
     /**
      * 按强度把目标参数往中性拉。
      * strength = 0 完全原图，1 完全目标。滑杆就是调这个。
+     *
+     * 柔光不参与这条：它是和影调/饱和度并列的另一根轴，滑强度不该把柔光一起调淡。
      */
     fun blend(target: Adjust, strength: Float): Adjust {
         val t = strength.coerceIn(0f, 1f)
@@ -115,7 +135,8 @@ object ColorPipeline {
             highlights = target.highlights * t,
             shadows = target.shadows * t,
             sharpen = target.sharpen * t,
-            neutralProtect = target.neutralProtect
+            neutralProtect = target.neutralProtect,
+            softGlow = target.softGlow.coerceIn(0, 3)
         )
     }
 
@@ -280,6 +301,25 @@ object ColorPipeline {
         return RenderEffect.createRuntimeShaderEffect(shader, "colorInput")
     }
 
+    /**
+     * 预览侧的柔光：把已经调好色的那条链糊一层，按档位压暗后 screen 叠回原链。
+     *
+     * [radiusPx] 由调用方按屏幕密度换算，和成片那边「按短边比例」是同一个视觉半径。
+     * 只影响预览，成片走 [apply] 里的 CPU 版，两边的权重表共用 [GLOW_WEIGHT]。
+     */
+    @RequiresApi(31)
+    fun previewSoftGlow(base: RenderEffect, level: Int, radiusPx: Float): RenderEffect {
+        val weight = GLOW_WEIGHT[level.coerceIn(0, 3)]
+        if (weight <= 0f) return base
+        val blurred = RenderEffect.createBlurEffect(
+            radiusPx, radiusPx, base, Shader.TileMode.CLAMP
+        )
+        // screen 之前先把糊过的图按档位压暗，不然一档就已经过曝
+        val dim = ColorMatrix().apply { setScale(weight, weight, weight, 1f) }
+        val glow = RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(dim), blurred)
+        return RenderEffect.createBlendModeEffect(base, glow, BlendMode.SCREEN)
+    }
+
     // ---------- 成片（CPU） ----------
 
     /**
@@ -306,6 +346,10 @@ object ColorPipeline {
             toneBitmap(source, out, adjust)
         }
 
+        // 柔光在校色之后、暗角之前：先让高光洇开，再压暗角，边缘才不会被糊光
+        if (adjust.softGlow > 0) {
+            applySoftGlow(out, adjust.softGlow)
+        }
         if (adjust.vignette > 0.005f) {
             drawVignette(Canvas(out), out.width, out.height, adjust.vignette)
         }
@@ -318,7 +362,115 @@ object ColorPipeline {
     private fun isActive(adjust: Adjust): Boolean =
         adjust.warmth != 0f || adjust.tint != 0f ||
             adjust.saturation != 1f || adjust.contrast != 1f ||
-            adjust.highlights != 0f || adjust.shadows != 0f || adjust.sharpen != 0f
+            adjust.highlights != 0f || adjust.shadows != 0f || adjust.sharpen != 0f ||
+            adjust.softGlow > 0
+
+    /**
+     * 成片侧的柔光：缩到小图上做三遍 box blur（近似高斯），再放大回来 screen 叠回原图。
+     *
+     * 直接在原尺寸上糊，4000px 的图要跑好几秒；缩到短边 480px 再糊，
+     * 放大时的双线性插值本身又是一次低通，观感和原尺寸高斯几乎一样，耗时差一个数量级。
+     */
+    private fun applySoftGlow(target: Bitmap, level: Int) {
+        val weight = GLOW_WEIGHT[level.coerceIn(0, 3)]
+        if (weight <= 0f) return
+        val w = target.width
+        val h = target.height
+        if (w < 8 || h < 8) return
+
+        val shortSide = min(w, h).toFloat()
+        val radiusFull = shortSide * GLOW_RADIUS[level.coerceIn(0, 3)]
+        val scale = (SOFT_GLOW_BASE / shortSide).coerceAtMost(1f)
+        val sw = maxOf(4, (w * scale).roundToInt())
+        val sh = maxOf(4, (h * scale).roundToInt())
+        val small = Bitmap.createScaledBitmap(target, sw, sh, true)
+        val pixels = IntArray(sw * sh)
+        small.getPixels(pixels, 0, sw, 0, 0, sw, sh)
+        small.recycle()
+
+        // box blur 三遍 ≈ 高斯；半径按缩图后的比例换算，最小 1
+        val radius = maxOf(1, (radiusFull * scale).roundToInt())
+        boxBlur(pixels, sw, sh, radius)
+        boxBlur(pixels, sw, sh, radius)
+        boxBlur(pixels, sw, sh, radius)
+
+        val glow = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
+        glow.setPixels(pixels, 0, sw, 0, 0, sw, sh)
+        val scaled = Bitmap.createScaledBitmap(glow, w, h, true)
+        glow.recycle()
+
+        val row = IntArray(w)
+        val glowRow = IntArray(w)
+        val wFixed = (weight * 256f).roundToInt()
+        var y = 0
+        while (y < h) {
+            target.getPixels(row, 0, w, 0, y, w, 1)
+            scaled.getPixels(glowRow, 0, w, 0, y, w, 1)
+            for (x in 0 until w) {
+                val a = row[x]
+                val b = glowRow[x]
+                val r = screenChannel((a shr 16) and 0xFF, (b shr 16) and 0xFF, wFixed)
+                val g = screenChannel((a shr 8) and 0xFF, (b shr 8) and 0xFF, wFixed)
+                val bl = screenChannel(a and 0xFF, b and 0xFF, wFixed)
+                row[x] = (a and (0xFF shl 24)) or (r shl 16) or (g shl 8) or bl
+            }
+            target.setPixels(row, 0, w, 0, y, w, 1)
+            y++
+        }
+        scaled.recycle()
+    }
+
+    /** screen 混合：1-(1-a)(1-b)。b 先按档位压暗，再乘 256 做整数运算。 */
+    private fun screenChannel(a: Int, b: Int, weight256: Int): Int {
+        val dimmed = (b * weight256) shr 8
+        val inv = ((255 - a) * (255 - dimmed)) / 255
+        return (255 - inv).coerceIn(0, 255)
+    }
+
+    /** 原地 box blur（横竖各一遍算一次），全整数、不额外分配大数组。 */
+    private fun boxBlur(pixels: IntArray, w: Int, h: Int, radius: Int) {
+        if (radius <= 0) return
+        val tmp = IntArray(pixels.size)
+        blurAxis(pixels, tmp, w, h, radius, horizontal = true)
+        blurAxis(tmp, pixels, w, h, radius, horizontal = false)
+    }
+
+    private fun blurAxis(src: IntArray, dst: IntArray, w: Int, h: Int, radius: Int, horizontal: Boolean) {
+        val len = if (horizontal) w else h
+        val lines = if (horizontal) h else w
+        val window = radius * 2 + 1
+        for (line in 0 until lines) {
+            var sumR = 0
+            var sumG = 0
+            var sumB = 0
+            // 滑窗：先把 [0, radius] 铺进去，再一格一格往右挪
+            for (i in -radius..radius) {
+                val p = src[index(if (horizontal) i.coerceIn(0, len - 1) else line,
+                    if (horizontal) line else i.coerceIn(0, len - 1), w)]
+                sumR += (p shr 16) and 0xFF
+                sumG += (p shr 8) and 0xFF
+                sumB += p and 0xFF
+            }
+            for (i in 0 until len) {
+                val outIndex = index(if (horizontal) i else line, if (horizontal) line else i, w)
+                val a = src[outIndex] and (0xFF shl 24)
+                dst[outIndex] = a or
+                    ((sumR / window) shl 16) or
+                    ((sumG / window) shl 8) or
+                    (sumB / window)
+
+                val outX = (i - radius).coerceIn(0, len - 1)
+                val inX = (i + radius + 1).coerceIn(0, len - 1)
+                val pOut = src[index(if (horizontal) outX else line, if (horizontal) line else outX, w)]
+                val pIn = src[index(if (horizontal) inX else line, if (horizontal) line else inX, w)]
+                sumR += ((pIn shr 16) and 0xFF) - ((pOut shr 16) and 0xFF)
+                sumG += ((pIn shr 8) and 0xFF) - ((pOut shr 8) and 0xFF)
+                sumB += (pIn and 0xFF) - (pOut and 0xFF)
+            }
+        }
+    }
+
+    private fun index(x: Int, y: Int, w: Int): Int = y * w + x
 
     /** knee：从拐点往外平滑逼近上限，没有断口。internal 是为了单测能直接验曲线。 */
     internal fun knee(distance: Float, width: Float): Float =
