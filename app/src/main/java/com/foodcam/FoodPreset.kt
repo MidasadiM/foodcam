@@ -136,7 +136,9 @@ data class FoodPreset(
                 editTipRes = R.string.preset_edit_spicy,
                 shootTilt = 45,
                 warmth = 0.38f, saturation = 1.14f, contrast = 1.05f, vignette = 0.05f,
-                tint = 0.04f, highlights = -0.28f, shadows = 0.08f
+                tint = 0.04f, highlights = -0.28f, shadows = 0.08f,
+                guideRes = R.drawable.guide_wok,
+                imageRes = R.drawable.preset_wok
             ),
             FoodPreset(
                 id = "crisp", label = "酥脆",
@@ -145,7 +147,9 @@ data class FoodPreset(
                 editTipRes = R.string.preset_edit_crisp,
                 shootTilt = 45,
                 warmth = 0.48f, saturation = 1.06f, contrast = 1.06f, vignette = 0.04f,
-                tint = 0.02f, highlights = -0.36f, shadows = 0.06f
+                tint = 0.02f, highlights = -0.36f, shadows = 0.06f,
+                guideRes = R.drawable.guide_caramel,
+                imageRes = R.drawable.preset_caramel
             ),
             FoodPreset(
                 id = "creamy", label = "奶香",
@@ -154,7 +158,9 @@ data class FoodPreset(
                 editTipRes = R.string.preset_edit_creamy,
                 shootTilt = 0,
                 warmth = 0.16f, saturation = 1.04f, contrast = 0.98f, vignette = 0.03f,
-                tint = 0.09f, highlights = -0.30f, shadows = 0.12f
+                tint = 0.09f, highlights = -0.30f, shadows = 0.12f,
+                guideRes = R.drawable.guide_clear,
+                imageRes = R.drawable.preset_clear
             ),
             FoodPreset(
                 id = "none", label = "原图",

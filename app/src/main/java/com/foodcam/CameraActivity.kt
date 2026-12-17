@@ -419,7 +419,7 @@ class CameraActivity : AppCompatActivity() {
         // onPause 里关过手电筒，CameraX 重新打开相机时灯也是灭的，而按钮还亮着。
         // 回来第一件事就是把「常亮」按当前状态重新点一次，不然用户看到的是「开了但没亮」。
         if (camera != null) applyFlashMode()
-        binding.gridOverlay.linesEnabled = prefs.gridLines
+        applyGridVisibility()
     }
 
     override fun onPause() {
@@ -520,6 +520,11 @@ class CameraActivity : AppCompatActivity() {
      *   6dp 只够 36dp 的行高，所以横屏单独给到 20dp，让探出的那 9dp 也落在里面。
      */
     private fun topGapDp(): Int = if (glyphRotation == 0f) 6 else 20
+
+    /** 默认不显示三分线；点右上角「构图」进入任一构图模式时自动显示。 */
+    private fun applyGridVisibility() {
+        binding.gridOverlay.linesEnabled = prefs.gridLines || composeMode != CompositionOverlay.Mode.NONE
+    }
 
     private fun applyTopBarPadding() {
         binding.topBar.setPadding(
@@ -1279,6 +1284,7 @@ class CameraActivity : AppCompatActivity() {
         Haptics.click(binding.composeButton)
         composeMode = composeMode.next()
         binding.composeOverlay.mode = composeMode
+        applyGridVisibility()
         binding.composeButton.setText(composeMode.labelRes)
         // 和滤镜选项同一套卡片样式：开着是实心品牌色，关着是描边
         val on = composeMode != CompositionOverlay.Mode.NONE
@@ -1300,7 +1306,7 @@ class CameraActivity : AppCompatActivity() {
 
         binding.composeOverlay.aspect = shortOverLong
         binding.gridOverlay.aspect = shortOverLong
-        binding.gridOverlay.linesEnabled = prefs.gridLines
+        binding.gridOverlay.linesEnabled = prefs.gridLines || composeMode != CompositionOverlay.Mode.NONE
         binding.vignetteOverlay.aspect = shortOverLong
         binding.aspectEntry.contentDescription = getString(
             R.string.camera_aspect_entry
@@ -2630,7 +2636,7 @@ class CameraActivity : AppCompatActivity() {
                                 presetNow,
                                 strengthNow,
                                 sharpenNow,
-                                "shiguang_${System.currentTimeMillis()}_$index.jpg"
+                                ImageStore.newDisplayName(applicationContext, index = index)
                             )
                         }
                         TempFiles.delete(file)

@@ -522,7 +522,7 @@ class MainActivity : AppCompatActivity() {
             val inLibrary = ImageStore.importFromFile(
                 this,
                 file,
-                "shiguang_${System.currentTimeMillis()}.jpg"
+                ImageStore.newDisplayName(this)
             )
 
             main.post {

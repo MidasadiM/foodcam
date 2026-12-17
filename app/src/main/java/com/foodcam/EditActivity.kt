@@ -1145,7 +1145,7 @@ class EditActivity : AppCompatActivity() {
                 ImageStore.saveJpeg(
                     applicationContext,
                     out,
-                    "shiguang_${System.currentTimeMillis()}.jpg",
+                    ImageStore.newDisplayName(applicationContext),
                     path,
                     stripPrivate
                 )

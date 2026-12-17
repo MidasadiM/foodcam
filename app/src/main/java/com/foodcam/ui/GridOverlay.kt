@@ -28,7 +28,7 @@ class GridOverlay @JvmOverloads constructor(
             invalidate()
         }
 
-    var linesEnabled: Boolean = true
+    var linesEnabled: Boolean = false
         set(value) {
             if (field == value) return
             field = value

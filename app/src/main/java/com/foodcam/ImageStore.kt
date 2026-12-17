@@ -7,6 +7,9 @@ import android.net.Uri
 import android.provider.MediaStore
 import java.io.File
 import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * 把处理后的图写进系统相册。minSdk 29，所以不需要 WRITE_EXTERNAL_STORAGE。
@@ -14,6 +17,44 @@ import java.io.FileOutputStream
 object ImageStore {
 
     private const val FOLDER = "Pictures/食光"
+
+    /**
+     * 生成对用户直接明了的文件名主体：`FoodCam_YYYYMMDD_HHmmss`。
+     * burst 场景 index > 1 时追加 `_2`、`_3`。
+     */
+    fun baseName(timestamp: Long = System.currentTimeMillis(), index: Int = 0): String {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(timestamp))
+        return "FoodCam_$stamp" + if (index > 1) "_$index" else ""
+    }
+
+    /**
+     * 在 [baseName] 基础上检查相册里是否已有同名文件，冲突时追加 `_2`、`_3`。
+     */
+    fun newDisplayName(context: Context, timestamp: Long = System.currentTimeMillis(), index: Int = 0): String {
+        val base = baseName(timestamp, index)
+        var candidate = "$base.jpg"
+        var n = 2
+        while (nameExists(context, candidate)) {
+            candidate = "${base}_$n.jpg"
+            n++
+        }
+        return candidate
+    }
+
+    private fun nameExists(context: Context, displayName: String): Boolean {
+        val selection = "${MediaStore.Images.Media.DISPLAY_NAME} = ?" +
+            " AND (${MediaStore.Images.Media.RELATIVE_PATH} = ? OR ${MediaStore.Images.Media.RELATIVE_PATH} = ?)"
+        val args = arrayOf(displayName, "$FOLDER/", FOLDER)
+        return runCatching {
+            context.contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Images.Media._ID),
+                selection,
+                args,
+                null
+            )?.use { it.moveToFirst() } ?: false
+        }.getOrDefault(false)
+    }
 
     /**
      * 删除上次进程被杀后残留的 pending 记录。

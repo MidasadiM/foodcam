@@ -269,10 +269,11 @@
 • 看图页新增「成片信息」，可查看拍摄时间、机型、拍摄参数、地点与文件尺寸
 • 设置页新增「保存时移除隐私信息」，开启后成片不写入 GPS、机型与曝光参数</string>
     <string name="changelog_0_2_3">• 软件更新页打开即显示更新说明，检查为最新版本时也不再隐藏
-• 取景画面新增三分构图线，可在设置里开关
+• 取景三分构图线默认关闭，点右上角「构图」时显示，也可在设置里常开
 • 新增「鲜辣」「酥脆」「奶香」三档食物滤镜
 • 滤镜支持长按收藏与最近使用排序
-• 相册多选新增批量分享</string>
+• 相册多选新增批量分享
+• 照片命名改为 FoodCam_日期_时间，同秒冲突自动追加序号</string>
     <string name="changelog_fallback">当前版本暂无更新日志。</string>
     <string name="guide_desc_target">角度引导：当前 %1$d 度，目标 %2$d 度</string>
     <string name="guide_desc_free">角度引导：当前 %1$d 度，不限制角度</string>
@@ -323,7 +324,7 @@
 
     <!-- 新功能：构图线 / 滤镜收藏 / 批量分享 -->
     <string name="settings_grid_lines">取景三分构图线</string>
-    <string name="settings_grid_lines_sub">取景画面上叠加九宫格辅助线，方便摆盘构图</string>
+    <string name="settings_grid_lines_sub">开启后取景时始终显示九宫格；关闭时点右上角「构图」也会显示</string>
     <string name="preset_favorite_added">已收藏「%1$s」</string>
     <string name="preset_favorite_removed">已取消收藏「%1$s」</string>
     <string name="selection_share">分享</string>

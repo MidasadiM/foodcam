@@ -79,9 +79,9 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_LOCATION_ASKED, false)
         set(value) = sp.edit().putBoolean(KEY_LOCATION_ASKED, value).apply()
 
-    /** 取景三分构图线开关，默认开启。 */
+    /** 取景三分构图线开关，默认关闭；开启后始终显示，关闭时仅点右上角构图时显示。 */
     var gridLines: Boolean
-        get() = sp.getBoolean(KEY_GRID, true)
+        get() = sp.getBoolean(KEY_GRID, false)
         set(value) = sp.edit().putBoolean(KEY_GRID, value).apply()
 
     /** 收藏的滤镜 id 列表，按收藏先后存。 */
