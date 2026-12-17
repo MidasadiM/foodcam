@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.Rect
 import android.graphics.RenderEffect
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -30,6 +31,7 @@ import android.view.OrientationEventListener
 import android.view.ScaleGestureDetector
 import android.view.Surface
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -74,6 +76,7 @@ import com.foodcam.ui.RotatingLabel
 import java.util.concurrent.TimeUnit
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -118,6 +121,15 @@ class CameraActivity : AppCompatActivity() {
 
     /** 拖动时攒下的目标倍率，一帧只往相机发一次，不是每个 MOVE 都发。 */
     private var pendingWheelZoom = 1f
+
+    /** 胶囊条拖动用：按下点、起手时的倍率、是否已经进入拖动。 */
+    private var zoomDownX = 0f
+    private var zoomDownY = 0f
+    private var zoomDragStart = 1f
+    private var zoomDragging = false
+
+    /** 轮盘的半径（dp）：手指横移多少 = 盘转多少，两边用同一个半径才对得上。 */
+    private val wheelRadiusDp = 200
 
     /** 后摄的物理镜头，按 35mm 等效焦距排好。切镜头要靠它。
      *  CameraX 的 zoomRatio 在多数国产机上只是裁切，不会真的换镜头。 */
@@ -1223,9 +1235,9 @@ class CameraActivity : AppCompatActivity() {
         setPaletteOpen(false)
         binding.filterParams.visibility = View.GONE
         binding.topBar.visibility = View.VISIBLE
-        // 焦段胶囊那排已经不显示了，露出来的该是轮盘
-        binding.zoomRow.visibility = View.GONE
-        binding.zoomWheel.visibility = View.VISIBLE
+        // 焦段胶囊那排回来；轮盘只在按住拖动时才浮出来
+        binding.zoomRow.visibility = View.VISIBLE
+        binding.zoomWheel.visibility = View.GONE
         binding.exposureRow.visibility = View.VISIBLE
         binding.switchButton.visibility = View.VISIBLE
         updateGuide()
@@ -2320,30 +2332,120 @@ class CameraActivity : AppCompatActivity() {
     }
 
     /**
-     * 焦段轮盘：拖动是连续变焦（0.1x 步进、松手不吸附），点节点才跳档。
+     * 焦段轮盘：不是常驻控件。
+     *
+     * 照 OPPO 的用法：按住 1× / 2× 那排胶囊左右拖，轮盘才浮出来跟着转；
+     * 松手轮盘收起、倍率停在手指松开的地方（不吸附档位）。
+     * GSMArena 对 Find X2 Pro 的描述就是 "Tap and slide in either direction and you get a
+     * zoom wheel that offers 0.1x steps"，国内实测那篇也写「在焦距切换按钮附近向右滑动，
+     * 就会呼唤出轮盘」——都是「按住胶囊拖、唤出轮盘」，不是常驻在那儿的半圆。
      *
      * 拖动过程中的目标倍率先攒在 [pendingWheelZoom]，每帧只往相机下一次指令；
-     * 松手后等相机把倍率真吃进去（150ms）再放开 [wheelTouching]，
+     * 松手后等相机把倍率真吃进去再放开 [wheelTouching]，
      * 否则回调里的旧倍率会把轮盘拽回去，看起来像抖一下。
      */
     private fun setupZoomWheel() {
-        binding.zoomWheel.onZoomStep = { value, settled ->
-            pendingWheelZoom = value
-            requestedStep = 0f
-            if (settled) {
-                main.removeCallbacks(applyWheelZoom)
-                main.post(applyWheelZoom)
-                main.postDelayed({
-                    wheelTouching = false
-                    updateZoomChips()
-                }, 150)
-            } else {
-                wheelTouching = true
-                main.removeCallbacks(applyWheelZoom)
-                main.postDelayed(applyWheelZoom, 16)
+        // 手指从胶囊挪到轮盘上也能接着拖（轮盘只在拖动期间可见）
+        binding.zoomWheel.onZoomStep = { value, settled -> pushWheelZoom(value, settled) }
+        setupChipZoomDrag()
+    }
+
+    /** 轮盘拖动/松手统一走这里。 */
+    private fun pushWheelZoom(value: Float, settled: Boolean) {
+        pendingWheelZoom = value
+        requestedStep = 0f
+        wheelTouching = !settled
+        main.removeCallbacks(applyWheelZoom)
+        if (settled) {
+            main.post(applyWheelZoom)
+            main.postDelayed({
+                wheelTouching = false
+                updateZoomChips()
+                hideZoomWheel()
+            }, 120)
+        } else {
+            main.postDelayed(applyWheelZoom, 16)
+        }
+    }
+
+    private fun showZoomWheel() {
+        binding.zoomWheel.animate().cancel()
+        binding.zoomWheel.zoom = effectiveZoom()
+        binding.zoomWheel.visibility = View.VISIBLE
+        binding.zoomWheel.alpha = 0f
+        binding.zoomWheel.animate().alpha(1f).setDuration(120).start()
+    }
+
+    private fun hideZoomWheel() {
+        if (binding.zoomWheel.visibility != View.VISIBLE) return
+        binding.zoomWheel.animate().cancel()
+        binding.zoomWheel.animate().alpha(0f).setDuration(140).withEndAction {
+            binding.zoomWheel.visibility = View.GONE
+        }.start()
+    }
+
+    /**
+     * 那排 1× / 2× 胶囊：按上去左右拖 = 唤出轮盘并连续变焦，点一下 = 还是原来跳档。
+     *
+     * 横向位移直接按轮盘的几何折算：手指在半径 [WHEEL_R_DP] 的弧上走过的角度，
+     * 就是轮盘转过的角度（位移 → 角度 → ln 倍率），所以盘上看到什么、手上就是什么。
+     */
+    private fun setupChipZoomDrag() {
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        binding.zoomRow.setOnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    zoomDownX = ev.rawX
+                    zoomDownY = ev.rawY
+                    zoomDragging = false
+                    true
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.rawX - zoomDownX
+                    val dy = ev.rawY - zoomDownY
+                    if (!zoomDragging && abs(dx) > slop && abs(dx) > abs(dy)) {
+                        zoomDragging = true
+                        zoomDragStart = effectiveZoom()
+                        showZoomWheel()
+                        Haptics.click(binding.zoomWheel)
+                    }
+                    if (zoomDragging) {
+                        val next = (zoomDragStart * exp(dx / dp(wheelRadiusDp).toFloat() * (57.2958f / 27.6f)))                            .coerceIn(
+                                binding.zoomWheel.minZoom.coerceAtLeast(0.1f),
+                                binding.zoomWheel.maxZoom.coerceAtLeast(0.1f)
+                            )
+                        binding.zoomWheel.zoom = next
+                        pushWheelZoom(next, false)
+                    }
+                    true
+                }
+
+                MotionEvent.ACTION_UP -> {
+                    if (zoomDragging) {
+                        pushWheelZoom(binding.zoomWheel.zoom, true)
+                        Haptics.click(binding.zoomWheel)
+                    } else {
+                        // 没拖动就是点了一下：事件被这一层接住了，得自己找手指底下那颗胶囊
+                        val hit = Rect()
+                        zoomChips.firstOrNull { chip ->
+                            chip.getHitRect(hit)
+                            hit.contains(ev.x.toInt(), ev.y.toInt())
+                        }?.performClick()
+                    }
+                    zoomDragging = false
+                    true
+                }
+
+                MotionEvent.ACTION_CANCEL -> {
+                    if (zoomDragging) pushWheelZoom(binding.zoomWheel.zoom, true)
+                    zoomDragging = false
+                    true
+                }
+
+                else -> true
             }
         }
-        binding.zoomWheel.onNodeTap = { setZoomStep(it) }
     }
 
     /** 把轮盘上的倍率换算成当前这颗镜头的 zoomRatio 下发。 */
@@ -2784,18 +2886,6 @@ class CameraActivity : AppCompatActivity() {
                 tag = step
                 setOnClickListener { setZoomStep(step) }
                 Press.attach(this, 0.88f)
-                setOnLongClickListener {
-                    toast(
-                        if (lenses.isEmpty()) {
-                            getString(R.string.camera_zoom_none)
-                        } else {
-                            lenses.joinToString("  ") {
-                                getString(R.string.camera_zoom, it.equiv / baseEquiv)
-                            }
-                        }
-                    )
-                    true
-                }
             }
             val lp = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
                 marginStart = dp(8)

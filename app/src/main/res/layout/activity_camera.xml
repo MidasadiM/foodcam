@@ -332,7 +332,7 @@
         android:textSize="12sp" />
 
     <!-- 焦段：1× / 2× / 3×，有几个镜头显示几档。
-         轮盘上线后这排胶囊只作旧逻辑的载体，界面上不再显示，见 ZoomWheelView。 -->
+         按住这一排左右拖会唤出下面的轮盘（见 ZoomWheelView），点一下还是原来跳档。 -->
     <LinearLayout
         android:id="@+id/zoomRow"
         android:layout_width="wrap_content"
@@ -340,16 +340,16 @@
         android:layout_gravity="bottom|center_horizontal"
         android:layout_marginBottom="162dp"
         android:gravity="center"
-        android:orientation="horizontal"
-        android:visibility="gone" />
+        android:orientation="horizontal" />
 
-    <!-- 焦段轮盘：OPPO 那颗弧形变焦盘，圆心压在画面下沿，刻度随倍率转 -->
+    <!-- 焦段轮盘：OPPO 那颗弧形变焦盘。只在按住胶囊拖动时浮出来，松手收起，不是常驻控件。 -->
     <com.foodcam.ui.ZoomWheelView
         android:id="@+id/zoomWheel"
         android:layout_width="match_parent"
         android:layout_height="200dp"
         android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="175dp" />
+        android:layout_marginBottom="175dp"
+        android:visibility="gone" />
 
     <!-- 曝光补偿：太阳图标告诉用户这是调亮度，0 在中间 -->
     <LinearLayout
