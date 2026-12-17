@@ -255,6 +255,12 @@ class CameraActivity : AppCompatActivity() {
         /** 画面下沿离屏幕底边的距离：提示语底边 206dp 与焦段行顶边 192dp 的中点，≈199dp。 */
         const val PHOTO_BOTTOM_DP = 199
 
+        /**
+         * 焦段轮盘的圆心落在画幅底下面多远。参考图实测：圆心距屏幕底 116dp、
+         * 画幅底距屏幕底 235dp，所以差 119dp——画幅里只剩 192-119=73dp 高的浅弧。
+         */
+        const val WHEEL_BELOW_FRAME_DP = 112
+
         /** 底部面板至少要有这么高才值得画（大概到焦段那行就够了），太矮就纯黑。 */
         const val DECK_MIN_DP = 170
 
@@ -711,10 +717,13 @@ class CameraActivity : AppCompatActivity() {
 
         binding.hint.layoutParams = hintLp
         binding.zoomRow.layoutParams = stepsLp
-        // 焦段轮盘压在画面下沿上：底边贴着画面底边，圆心正好落在画面外那条黑区的上沿
+        // 焦段轮盘：圆心按参考图挪到画幅底**以下** 119dp，画的时候再把下面裁掉，
+        // 于是画幅里只剩一条 73dp 高的浅弧——和 OPPO 一致。圆心留在画幅外还有个好处：
+        // 弧的两端自己消失在画面边缘，不会压到快门那一排。
         run {
             val lp = binding.zoomWheel.layoutParams as FrameLayout.LayoutParams
-            val wantBottom = dp(PHOTO_BOTTOM_DP - bars.bottom)
+            val cutPx = dp(WHEEL_BELOW_FRAME_DP)
+            val wantBottom = dp(PHOTO_BOTTOM_DP - bars.bottom) - cutPx
             if (lp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) ||
                 lp.leftMargin != 0 || lp.rightMargin != 0 ||
                 lp.bottomMargin != wantBottom
@@ -726,6 +735,7 @@ class CameraActivity : AppCompatActivity() {
                 lp.bottomMargin = wantBottom
                 binding.zoomWheel.layoutParams = lp
             }
+            binding.zoomWheel.clipBottomPx = cutPx.toFloat()
         }
         binding.exposureRow.layoutParams = expLp
         binding.shutter.layoutParams = shutterLp

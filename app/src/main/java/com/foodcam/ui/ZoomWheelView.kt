@@ -87,26 +87,45 @@ class ZoomWheelView @JvmOverloads constructor(
     private val density = resources.displayMetrics.density
     private val scaled = resources.displayMetrics.scaledDensity
 
+    /**
+     * 轮盘底下那块深色托盘。参考图实测：弧内亮度 36、弧外（同一张照片）75，
+     * 推回纯黑的不透明度 = 1 - 36/75 ≈ 0.52。没有它，刻度就直接糊在画面上，脏。
+     */
+    private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x85000000.toInt() }
+
     private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
     private val mmPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
     }
 
-    private val colorTick = 0xFF555555.toInt()
+    // 细刻度在参考图上只有底盘亮度的 1.4 倍（68 vs 36）→ 白 15%，细、短
+    private val colorTick = 0x26FFFFFF
     private val colorNode = 0xFFFFFFFF.toInt()
     private val colorLabel = 0xFFFFFFFF.toInt()
-    private val colorMm = 0xFF8A8A8A.toInt()
-    private val colorNow = 0xFFF0883E.toInt()
+    private val colorMm = 0xFFA6A6A6.toInt()
+    private val colorNow = 0xFFF08736.toInt()
 
     private val rOuter = dp(192f)
     private val rMinor = dp(182f)
-    private val rMajor = dp(175f)
+    private val rMajor = dp(176f)
     private val rLabel = dp(164f)
     private val rMm = dp(151f)
+
+    /**
+     * 底部要裁掉多少 px（视图会伸到画幅以外，压到快门那一排，画的时候必须裁掉）。
+     * 参考图上圆心在画幅底下 119dp，弧只在画幅内露出 73dp 高。
+     */
+    var clipBottomPx: Float = 0f
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
 
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
 
@@ -130,6 +149,13 @@ class ZoomWheelView @JvmOverloads constructor(
         if (cx <= 0f) return
         val cy = height.toFloat()
 
+        val cut = if (clipBottomPx > 0f) height - clipBottomPx else height.toFloat()
+        canvas.save()
+        canvas.clipRect(0f, 0f, width.toFloat(), cut)
+
+        // 先铺深色托盘：参考图上它是从圆心长出来的整块半圆，边界就是刻度外缘
+        canvas.drawCircle(cx, cy, rOuter, scrimPaint)
+
         // 0.1x 一格，只画视野内那一段（视野 = 当前倍率 ±62°）
         val lo = zoom * exp(-SWEEP / 27.6f)
         val hi = zoom * exp(SWEEP / 27.6f)
@@ -141,7 +167,7 @@ class ZoomWheelView @JvmOverloads constructor(
             if (abs(deg) <= SWEEP) {
                 val node = nodes.any { abs(it - v) < 0.005f }
                 tickPaint.color = if (node) colorNode else colorTick
-                tickPaint.strokeWidth = if (node) dp(1.7f) else dp(1f)
+                tickPaint.strokeWidth = if (node) dp(1.6f) else dp(0.7f)
                 val inner = if (node) rMajor else rMinor
                 canvas.drawLine(
                     pointX(rOuter, deg), pointY(rOuter, deg),
@@ -159,8 +185,9 @@ class ZoomWheelView @JvmOverloads constructor(
 
         // 档位标签。当前倍率永远在 0° 处，用橙字把「现在是几倍」写在指针下面，
         // 和它离得太近的节点就不再重复画字（参考图里 2.7x 和旁边的 2 就是这么错开的）。
-        labelPaint.textSize = scaled * 15f
-        mmPaint.textSize = scaled * 10f
+        // 字号按截图实测：数字字高 26px @3x → 约 12sp，当前值和节点一样大，只是橙色。
+        labelPaint.textSize = scaled * 12f
+        mmPaint.textSize = scaled * 9f
         for (n in nodes) {
             val deg = angleOf(n)
             if (abs(deg) > SWEEP) continue
@@ -169,7 +196,7 @@ class ZoomWheelView @JvmOverloads constructor(
                 drawText(canvas, labelText(n, current = false), rLabel, deg, labelPaint)
                 nodeMm[n]?.let {
                     mmPaint.color = colorMm
-                    drawText(canvas, "${it}mm", rMm, deg, mmPaint)
+                    drawText(canvas, "$it mm", rMm, deg, mmPaint)
                 }
             }
         }
@@ -177,7 +204,9 @@ class ZoomWheelView @JvmOverloads constructor(
         labelPaint.color = colorNow
         drawText(canvas, labelText(zoom, current = true), rLabel, 0f, labelPaint)
         mmPaint.color = colorMm
-        drawText(canvas, "${(zoom * mmPerZoom).roundToInt()}mm", rMm, 0f, mmPaint)
+        drawText(canvas, "${(zoom * mmPerZoom).roundToInt()} mm", rMm, 0f, mmPaint)
+
+        canvas.restore()
     }
 
     /** 1× 对应多少 mm：由外部按本机主摄的等效焦距给进来（默认 26mm）。 */
