@@ -62,6 +62,12 @@ class SettingsActivity : AppCompatActivity() {
             prefs.gridLines = checked
         }
 
+        binding.chaosTimeSwitch.isChecked = prefs.chaosTime
+        binding.chaosTimeSwitch.setOnCheckedChangeListener { _, checked ->
+            Haptics.click(binding.chaosTimeSwitch)
+            prefs.chaosTime = checked
+        }
+
         binding.autoUpdateSwitch.isChecked = prefs.autoCheckUpdate
         binding.autoUpdateSwitch.setOnCheckedChangeListener { _, checked ->
             Haptics.click(binding.autoUpdateSwitch)

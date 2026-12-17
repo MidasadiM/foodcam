@@ -36,6 +36,29 @@ object ExifTime {
         return String.format(Locale.US, "%s%02d:%02d", sign, abs / 60, abs % 60)
     }
 
+    /**
+     * 把 EXIF 里的「本地时间 + 时区偏移」还原成毫秒时间戳。
+     * 没有偏移量就没法知道它属于哪个时区，宁可不猜，返回 null 交给调用方兜底。
+     */
+    fun parseMillis(stamp: String, offset: String?): Long? {
+        val offsetMs = offsetMillis(offset) ?: return null
+        val date = runCatching {
+            formatter("$PATTERN_DATE $PATTERN_TIME", TimeZone.getTimeZone("UTC"))
+                .apply { isLenient = false }
+                .parse(stamp.trim())
+        }.getOrNull() ?: return null
+        return date.time - offsetMs
+    }
+
+    /** "+08:00" → 28800000；不是 ±HH:MM 就返回 null。 */
+    fun offsetMillis(offset: String?): Int? {
+        val text = offset?.trim().orEmpty()
+        val match = Regex("^([+-])(\\d{2}):(\\d{2})$").find(text) ?: return null
+        val (sign, hh, mm) = match.destructured
+        val minutes = hh.toInt() * 60 + mm.toInt()
+        return if (sign == "-") -minutes * 60_000 else minutes * 60_000
+    }
+
     private fun formatter(pattern: String, zone: TimeZone): SimpleDateFormat =
         SimpleDateFormat(pattern, Locale.US).apply { timeZone = zone }
 }

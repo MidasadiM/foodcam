@@ -1145,7 +1145,10 @@ class EditActivity : AppCompatActivity() {
                 ImageStore.saveJpeg(
                     applicationContext,
                     out,
-                    ImageStore.newDisplayName(applicationContext),
+                    ImageStore.newDisplayName(
+                        applicationContext,
+                        ShotClock.nameTime(prefs, path)
+                    ),
                     path,
                     stripPrivate
                 )

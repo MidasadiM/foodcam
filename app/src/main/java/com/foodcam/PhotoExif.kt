@@ -49,7 +49,12 @@ object PhotoExif {
     }
 
     /** 把参数写进相机刚出的那张临时 jpg（还没调色，是原始 EXIF 最全的时候）。 */
-    fun tagCapture(path: String, meta: Meta, location: Location?) {
+    fun tagCapture(
+        path: String,
+        meta: Meta,
+        location: Location?,
+        time: Long = System.currentTimeMillis()
+    ) {
         runCatching {
             val exif = android.media.ExifInterface(path)
             exif.setAttribute(android.media.ExifInterface.TAG_MAKE, manufacturer())
@@ -58,7 +63,7 @@ object PhotoExif {
                 android.media.ExifInterface.TAG_SOFTWARE,
                 "FoodCam"
             )
-            val now = System.currentTimeMillis()
+            val now = time
             val stamp = stampOf(now)
             exif.setAttribute(android.media.ExifInterface.TAG_DATETIME, stamp)
             exif.setAttribute(android.media.ExifInterface.TAG_DATETIME_ORIGINAL, stamp)
@@ -131,6 +136,25 @@ object PhotoExif {
             }
             exif.saveAttributes()
         }.onFailure { Log.w("PhotoExif", "tagCapture failed", it) }
+    }
+
+    /**
+     * 读源图的拍摄时间。
+     *
+     * 存盘命名要用它而不是 System.currentTimeMillis()：「混乱时序」开启时拍摄时间会被
+     * 丢到未来几天，文件名只有跟着 EXIF 走才不会和照片本身的时间打架。
+     * 读不到（或老照片没写偏移量）时返回 null，由调用方回落到当前时间。
+     */
+    fun sourceTime(path: String?): Long? {
+        if (path.isNullOrBlank()) return null
+        return runCatching {
+            val exif = android.media.ExifInterface(path)
+            val stamp = exif.getAttribute(android.media.ExifInterface.TAG_DATETIME_ORIGINAL)
+                ?.takeIf { it.isNotBlank() }
+                ?: exif.getAttribute(android.media.ExifInterface.TAG_DATETIME)?.takeIf { it.isNotBlank() }
+                ?: return null
+            ExifTime.parseMillis(stamp, exif.getAttribute(OFFSET_TIME_ORIGINAL))
+        }.getOrNull()
     }
 
     /** 调完色写进临时 jpg 文件后再补 EXIF。用文件路径写：android.media.ExifInterface 对

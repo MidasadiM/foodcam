@@ -2603,6 +2603,8 @@ class CameraActivity : AppCompatActivity() {
             return
         }
         val file = TempFiles.newShot(this)
+        // 连拍每一张各算一次：混乱时序下这组照片的时间本来就是乱的，不能共用一个时刻
+        val shotAt = ShotClock.captureTime(System.currentTimeMillis(), prefs.chaosTime)
         val builder = ImageCapture.OutputFileOptions.Builder(file)
         if (lensFacing == CameraCharacteristics.LENS_FACING_FRONT) {
             builder.setMetadata(mirrorMetadata())
@@ -2621,22 +2623,27 @@ class CameraActivity : AppCompatActivity() {
                         TempFiles.delete(file)
                         return
                     }
-                    tagExif(file)
+                    tagExif(file, shotAt)
                     burstDone++
                     burstRemaining--
                     binding.countdown.text =
                         getString(R.string.camera_burst_progress, burstDone, burstCount)
                     val index = burstDone
+                    val pathNow = file.absolutePath
                     burstIo.execute {
                         runCatching {
                             ShotExport.save(
                                 applicationContext,
-                                file.absolutePath,
+                                pathNow,
                                 aspectNow,
                                 presetNow,
                                 strengthNow,
                                 sharpenNow,
-                                ImageStore.newDisplayName(applicationContext, index = index)
+                                ImageStore.newDisplayName(
+                                    applicationContext,
+                                    ShotClock.nameTime(prefs, pathNow),
+                                    index
+                                )
                             )
                         }
                         TempFiles.delete(file)
@@ -2688,6 +2695,8 @@ class CameraActivity : AppCompatActivity() {
             return
         }
         val file = TempFiles.newShot(this)
+        // 这一张算在哪一刻：混乱时序开着就往未来跳几天，只算一次，EXIF 与文件名都用它
+        val shotAt = ShotClock.captureTime(System.currentTimeMillis(), prefs.chaosTime)
         val optionsBuilder = ImageCapture.OutputFileOptions.Builder(file)
         // 前置成片镜像：取景里看到的和存下来的方向一致
         if (lensFacing == CameraCharacteristics.LENS_FACING_FRONT) {
@@ -2708,7 +2717,7 @@ class CameraActivity : AppCompatActivity() {
                     binding.shutter.isEnabled = true
                     // 趁这张 jpg 还是"原图"，把机型 / ISO / 快门 / 光圈 / 焦距 / 时间 / 位置
                     // 写进它的 EXIF。后面再解码重压时，ImageStore 会把这些抄到相册那张上去。
-                    tagExif(file)
+                    tagExif(file, shotAt)
                     // 不进 finish()：拍摄页留在后面，复盘页关掉就直接回到这里继续拍，
                     // 不用重新点相机、相机也不用重新冷启动（以前是 cancel 直接掉回首页）
                     // 复盘页要解码这张图，头一两百毫秒是空的：它自己往上推 + 淡入（见 Transitions.enter），
@@ -2738,7 +2747,7 @@ class CameraActivity : AppCompatActivity() {
      * 35mm 等效焦距用我们自己枚举到的镜头等效值——这两个数才是相册里那张信息卡要显示的。
      * 位置写的是最近一次定位；没有定位权限就不写，宁可显示"暂无地点信息"也不编坐标。
      */
-    private fun tagExif(file: java.io.File) {
+    private fun tagExif(file: java.io.File, time: Long) {
         val result = lastCaptureResult
         val meta = PhotoExif.Meta(
             iso = result?.get(android.hardware.camera2.CaptureResult.SENSOR_SENSITIVITY),
@@ -2747,7 +2756,7 @@ class CameraActivity : AppCompatActivity() {
             focalLengthMm = result?.get(android.hardware.camera2.CaptureResult.LENS_FOCAL_LENGTH),
             focalLength35mm = currentLensEquiv.roundToInt()
         )
-        PhotoExif.tagCapture(file.absolutePath, meta, PhotoExif.lastLocation())
+        PhotoExif.tagCapture(file.absolutePath, meta, PhotoExif.lastLocation(), time)
     }
 
     private fun dp(value: Int): Int =

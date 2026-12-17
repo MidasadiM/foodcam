@@ -291,6 +291,7 @@
 • 下载和查更新都用同一套校验，镜像的包 SHA-256 不符会被丢弃
 • 照片 EXIF 机型统一写 ASCII：中文市场名按官方拉丁名写入，一加 13 不再显示成「?? 13」
 • 机型名自动去掉「卫星通信版」这类销售版本后缀，只保留机型本体</string>
+    <string name="changelog_0_2_6">• 修复照片时间跳到第二天：EXIF 补写时区偏移（OffsetTimeOriginal），拍摄时间按本地时间写、GPS 时间按 UTC 写，OPPO 等相册不再把照片时间再加 8 小时</string>
     <string name="changelog_fallback">当前版本暂无更新日志。</string>
     <string name="guide_desc_target">角度引导：当前 %1$d 度，目标 %2$d 度</string>
     <string name="guide_desc_free">角度引导：当前 %1$d 度，不限制角度</string>
@@ -342,6 +343,8 @@
     <!-- 新功能：构图线 / 滤镜收藏 / 批量分享 -->
     <string name="settings_grid_lines">取景三分构图线</string>
     <string name="settings_grid_lines_sub">开启后取景时始终显示九宫格；关闭时点右上角「构图」也会显示</string>
+    <string name="settings_chaos_time">混乱时序</string>
+    <string name="settings_chaos_time_sub">彩蛋：拍下的照片时间随机落到未来七天内，相册按时间排会乱作一团</string>
     <string name="preset_favorite_added">已收藏「%1$s」</string>
     <string name="preset_favorite_removed">已取消收藏「%1$s」</string>
     <string name="selection_share">分享</string>

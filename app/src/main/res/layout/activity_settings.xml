@@ -140,6 +140,30 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp" />
         </LinearLayout>
+
+        <!-- 彩蛋：混乱时序 -->
+        <LinearLayout
+            style="@style/AboutRow"
+            android:layout_marginTop="8dp"
+            android:background="@color/surface_raised"
+            android:orientation="horizontal">
+
+            <LinearLayout style="@style/AboutRowText">
+                <TextView
+                    style="@style/AboutRowTitle"
+                    android:text="@string/settings_chaos_time" />
+
+                <TextView
+                    style="@style/AboutRowSub"
+                    android:text="@string/settings_chaos_time_sub" />
+            </LinearLayout>
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/chaosTimeSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp" />
+        </LinearLayout>
         <!-- 更新 -->
         <TextView
             style="@style/Etch"

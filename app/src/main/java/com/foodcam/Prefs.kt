@@ -84,6 +84,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_GRID, false)
         set(value) = sp.edit().putBoolean(KEY_GRID, value).apply()
 
+    /** 彩蛋「混乱时序」：开启后每张照片的拍摄时间会被随机丢到未来七天内。默认关闭。 */
+    var chaosTime: Boolean
+        get() = sp.getBoolean(KEY_CHAOS_TIME, false)
+        set(value) = sp.edit().putBoolean(KEY_CHAOS_TIME, value).apply()
+
     /** 收藏的滤镜 id 列表，按收藏先后存。 */
     fun favoritePresets(): List<String> =
         sp.getString(KEY_FAVORITES, "")?.split(',').orEmpty().filter { it.isNotBlank() }
@@ -127,6 +132,7 @@ class Prefs(context: Context) {
         const val KEY_LOCATION_ASKED = "location_asked"
         const val KEY_STRIP_PRIVATE = "strip_private_exif"
         const val KEY_GRID = "grid_lines"
+        const val KEY_CHAOS_TIME = "chaos_time"
         const val KEY_FAVORITES = "favorite_presets"
         const val KEY_RECENT = "recent_presets"
     }

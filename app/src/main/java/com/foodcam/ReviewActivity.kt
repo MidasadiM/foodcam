@@ -157,7 +157,10 @@ class ReviewActivity : AppCompatActivity() {
                 preset,
                 prefs.strength / 100f,
                 prefs.sharpenPercent,
-                ImageStore.newDisplayName(applicationContext),
+                ImageStore.newDisplayName(
+                    applicationContext,
+                    ShotClock.nameTime(prefs, path)
+                ),
                 prefs.stripPrivateExif
             )
             runOnUiThread {
