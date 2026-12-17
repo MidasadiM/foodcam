@@ -411,16 +411,15 @@
     <com.foodcam.ui.RotatingLabel
         android:id="@+id/filterParams"
         android:layout_width="wrap_content"
-        android:layout_height="28dp"
+        android:layout_height="30dp"
         android:layout_gravity="top|center_horizontal"
         android:background="@drawable/bg_level_badge"
-        android:fontFamily="monospace"
         android:gravity="center"
         android:includeFontPadding="false"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
+        android:paddingStart="22dp"
+        android:paddingEnd="22dp"
         android:textColor="@color/text_primary"
-        android:textSize="11sp"
+        android:textSize="12sp"
         android:visibility="gone" />
 
     <!-- 调色面板：一块二维色板 + 下面一条强度，两头各一颗圆钮（左重置、右柔光）。

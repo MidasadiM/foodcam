@@ -19,6 +19,10 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.Spannable
+import android.text.SpannableString
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
@@ -1335,19 +1339,36 @@ class CameraActivity : AppCompatActivity() {
     }
 
     /**
-     * 顶部读数：影调 / 饱和度 / 柔光，照 OPPO 那条胶囊的顺序排——它这一态就没有强度。
-     * 影调和饱和度都是相对滤镜本色的偏移，00 = 滤镜原样。
+     * 顶部读数：影调 / 饱和度 / 柔光，照 OPPO 那条胶囊排——它这一态就没有强度。
+     *
+     * OPPO 那条的排版是「标签灰、数值白、三组之间留一大段空」，正数不带 + 号；
+     * 所以这里用 Spannable 分段上色，而不是一整条同色文本挤在一起。
      */
     private fun updateFilterReadout() {
-        val toneText = String.format(Locale.US, "%+d", prefs.toneOffset)
-        val satText = String.format(Locale.US, "%+d", prefs.satOffset)
+        val labelColor = ContextCompat.getColor(this, R.color.text_secondary)
+        val valueColor = ContextCompat.getColor(this, R.color.text_primary)
         val levels = resources.getStringArray(R.array.camera_soft_glow_levels)
-        binding.filterParams.text = getString(
-            R.string.camera_filter_params,
-            toneText,
-            satText,
-            levels[prefs.softGlow.coerceIn(0, 3)]
-        )
+        val builder = SpannableStringBuilder()
+        fun seg(text: String, color: Int) {
+            val start = builder.length
+            builder.append(text)
+            builder.setSpan(
+                ForegroundColorSpan(color), start, builder.length,
+                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+        seg(getString(R.string.camera_readout_tone), labelColor)
+        seg(" ", labelColor)
+        seg(String.format(Locale.US, "%d", prefs.toneOffset), valueColor)
+        seg("　　", labelColor)
+        seg(getString(R.string.camera_readout_sat), labelColor)
+        seg(" ", labelColor)
+        seg(String.format(Locale.US, "%d", prefs.satOffset), valueColor)
+        seg("　　", labelColor)
+        seg(getString(R.string.camera_palette_soft), labelColor)
+        seg(" ", labelColor)
+        seg(levels[prefs.softGlow.coerceIn(0, 3)], valueColor)
+        binding.filterParams.text = builder
     }
 
     /** 框贴着取景画面：画面多大、框就多大，换比例或转屏都跟着重算。 */

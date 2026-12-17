@@ -66,7 +66,8 @@
     <string name="camera_filter_swipe_hint">左右滑动切换</string>
     <string name="camera_filter_close">收起</string>
     <!-- 滤镜态顶部读数：两个数带正负号、00 就是滤镜本色，后面跟着强度与柔光档位 -->
-    <string name="camera_filter_params">影调 %1$s　饱和度 %2$s　柔光 %3$s</string>
+    <string name="camera_readout_tone">影调</string>
+    <string name="camera_readout_sat">饱和度</string>
     <string name="camera_palette_entry">调色板</string>
     <string name="camera_palette_title">调色</string>
     <string name="camera_palette_reset">重置</string>
@@ -336,6 +337,8 @@
 • 两颗圆钮回到离屏幕边 40dp，圆心和色板中线齐平；之前贴着色板、圆心还差了 27px
 • 板身配色按截图取色重做：顶部 (80,76,70) 到底部 (19,17,16) 的上浅下深，色偏收窄（之前泛绿）
 • 「柔光」下面只留「柔光」两个字，档位只在顶上读数里；重置换成回环箭头
+</string>    <string name="changelog_0_4_2">• 色板改成 OPPO 那套走法：动的是十字轴——整列整行的点跟着值移动，白框方块压在交点上、按格对齐；板子正中间只留一颗固定的原点（00 基准）
+• 顶部读数重排：标签灰、数值白，三组之间拉开一段，正数不再带 + 号，字号 12sp 改回非等宽
 </string>    <string name="changelog_fallback">当前版本暂无更新日志。</string>
     <string name="guide_desc_target">角度引导：当前 %1$d 度，目标 %2$d 度</string>
     <string name="guide_desc_free">角度引导：当前 %1$d 度，不限制角度</string>

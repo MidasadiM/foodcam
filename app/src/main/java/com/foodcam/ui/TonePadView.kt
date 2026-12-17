@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.View
 import kotlin.math.abs
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * 二维调色板（OPPO LUMO 调色盘 / iPhone 摄影风格那颗触控板同款）。
@@ -62,6 +63,12 @@ class TonePadView @JvmOverloads constructor(
         style = Paint.Style.STROKE
         strokeWidth = 1.6f * density
         color = 0xFFFFFFFF.toInt()
+    }
+    /** 正中间那颗原点的细环。 */
+    private val originRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f * density
+        color = 0x66FFFFFF
     }
     private val card = RectF()
     private var cardW = 0f
@@ -163,13 +170,15 @@ class TonePadView @JvmOverloads constructor(
         canvas.drawRoundRect(card, padRadius, padRadius, fill)
         fill.shader = null
 
-        val midCol = COLS / 2
-        val midRow = ROWS / 2
+        // 十字轴跟着当前值走（OPPO 是那排亮点在动，不是一颗点跑）：
+        // 先把值对到最近格的列/行，整列整行点亮，交点摆那颗白框方块。
+        val colIdx = ((valueX + 1f) / 2f * (COLS - 1)).roundToInt().coerceIn(0, COLS - 1)
+        val rowIdx = ((1f - valueY) / 2f * (ROWS - 1)).roundToInt().coerceIn(0, ROWS - 1)
         for (row in 0 until ROWS) {
             for (col in 0 until COLS) {
                 val cx = latticeLeft + col * spacingX
                 val cy = latticeTop + row * spacingY
-                val onAxis = col == midCol || row == midRow
+                val onAxis = col == colIdx || row == rowIdx
                 fill.color = if (onAxis) axisDotColor else dotColor
                 val half = (if (onAxis) axisDotSize else dotSize) / 2f
                 canvas.drawRoundRect(
@@ -179,12 +188,18 @@ class TonePadView @JvmOverloads constructor(
             }
         }
 
-        // 当前值：那颗白框方块，横轴往右加饱和、纵轴往上是提影调
-        val px = latticeLeft + (latticeWidth / 2f) + valueX * (latticeWidth / 2f)
-        val py = latticeTop + (latticeHeight / 2f) - valueY * (latticeHeight / 2f)
+        // 正中间那颗定位点：板子的原点（00 / 00），一直不动，和 OPPO 一样
+        val originX = latticeLeft + (latticeWidth / 2f)
+        val originY = latticeTop + (latticeHeight / 2f)
+        fill.color = 0xFF1C1C1C.toInt()
+        canvas.drawCircle(originX, originY, 2.6f * density, fill)
+        canvas.drawCircle(originX, originY, 2.6f * density, originRing)
+
+        // 白框方块压在十字交点上
+        val px = latticeLeft + colIdx * spacingX
+        val py = latticeTop + rowIdx * spacingY
         marker.color = 0x66000000
         canvas.drawCircle(px, py, markerHalo, marker)
-        // 方块形的标记，和 OPPO 那颗一样：一格大小、白描边、里面透出板子的颜色
         fill.color = plateColor
         canvas.drawRoundRect(
             px - markerRadius, py - markerRadius, px + markerRadius, py + markerRadius,
