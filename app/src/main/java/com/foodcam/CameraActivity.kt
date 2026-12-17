@@ -866,7 +866,8 @@ class CameraActivity : AppCompatActivity() {
         updateLevelBadge()
         applyPreviewEffect()
         updateGuide()
-        // 换档以后顶部那行「对比/饱和」要跟着变（调色板里的两行小字同源）
+        // 换档以后顶部那行「影调 / 饱和度」要跟着变，色板的配色也换成本档的
+        syncPadStyle()
         updateFilterReadout()
         if (keepOpen && filterFrameShown) {
             // 滤镜态里换档：框和名字都留着，只把名字换掉，滑到下一个继续滑
@@ -1115,6 +1116,7 @@ class CameraActivity : AppCompatActivity() {
         binding.switchButton.visibility = View.GONE
         binding.guide.visibility = View.GONE
         binding.filterParams.visibility = View.VISIBLE
+        syncPadStyle()
         updateFilterReadout()
         setPaletteOpen(false)
         binding.paletteButton.visibility = View.VISIBLE
@@ -1277,15 +1279,21 @@ class CameraActivity : AppCompatActivity() {
     }
 
     /**
-     * 顶部读数，取当前滤镜的真实参数：对比系数 1.12 → 影调 +12，饱和度 0.84 → 饱和 −16，
-     * 色板上手调的偏移也算进去。
+     * 色板的板身配色跟着当前滤镜走：暖调滤镜的板是暖的、冷调的是冷的、
+     * 低饱和的滤镜接近灰。三个源参数直接取滤镜自己的暖度/色调/饱和度，
+     * 所以换档时整块板子的颜色会跟着换。
+     */
+    private fun syncPadStyle() {
+        binding.tonePad.setStyle(preset.warmth, preset.tint, preset.saturation)
+    }
+
+    /**
+     * 顶部读数：影调 + 饱和度，两轴都是相对滤镜本色的偏移，
+     * 0 = 滤镜原样（和 OPPO 那行「影调 00 饱和度 00」同一个口径）。
      */
     private fun updateFilterReadout() {
-        val adjust = prefs.tuned(preset.adjust)
-        val tone = ((adjust.contrast - 1f) * 100f).roundToInt()
-        val sat = ((adjust.saturation - 1f) * 100f).roundToInt()
-        val toneText = String.format(Locale.US, "%+d", tone)
-        val satText = String.format(Locale.US, "%+d", sat)
+        val toneText = String.format(Locale.US, "%+d", prefs.toneOffset)
+        val satText = String.format(Locale.US, "%+d", prefs.satOffset)
         binding.filterParams.text = getString(R.string.camera_filter_params, toneText, satText)
     }
 

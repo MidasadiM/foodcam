@@ -309,6 +309,10 @@
     <string name="changelog_0_3_6">• 调色板改成一块二维色板：一个方块、里面一颗能拖的点，左右调色彩、上下调影调，中心就是一点不动
 • 顶部读数跟着换成「影调 / 饱和度」，拖动、重置都实时变，拍出来和预览一致
 • 色板占的正是快门下面那块，不再并排摆两条滑条</string>
+    <string name="changelog_0_3_7">• 色板跟着当前滤镜换色：暖调滤镜是暖板、冷调是冷板、素净的滤镜接近灰
+• 「影调」动的是暗部：往上提亮阴影、往下压暗，和 OPPO 调色盘同一个口径
+• 顶部读数的 00 就是滤镜本色，往两边拖才是加减，重置回 00
+• 面板照 OPPO 那张重排：左边「重置」，中间整块色板</string>
     <string name="changelog_fallback">当前版本暂无更新日志。</string>
     <string name="guide_desc_target">角度引导：当前 %1$d 度，目标 %2$d 度</string>
     <string name="guide_desc_free">角度引导：当前 %1$d 度，不限制角度</string>

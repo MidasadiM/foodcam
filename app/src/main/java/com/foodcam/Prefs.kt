@@ -85,29 +85,30 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putBoolean(KEY_GRID, value).apply()
 
     /**
-     * 调色板手调的对比偏移，-100～100，叠加在滤镜自带的对比上。
+     * 调色板「影调」那一轴的手调偏移，-100～100，叠加在滤镜自带的高光/阴影上。
      *
-     * 单位就是顶部那行读数的刻度：+12 表示在滤镜基础上再加 0.12 的对比系数，
-     * 读数、滑条、预览、成片用的是同一个数，不会出现「读数 +12、成片不是那么回事」。
+     * 口径照 OPPO 的调色盘：往上推是提亮暗部、把画面压平，往下压是压暗阴影、
+     * 反差变强——动的是阴影，不是对比系数。0 就是滤镜本色。
      */
     var toneOffset: Int
         get() = sp.getInt(KEY_TONE_OFFSET, 0).coerceIn(-100, 100)
         set(value) = sp.edit().putInt(KEY_TONE_OFFSET, value.coerceIn(-100, 100)).apply()
 
-    /** 调色板手调的饱和度偏移，-100～100，语义同 [toneOffset]。 */
+    /** 调色板「饱和度」那一轴的手调偏移，-100～100。0 = 滤镜本色，-100 = 去色，+100 = 浓一倍。 */
     var satOffset: Int
         get() = sp.getInt(KEY_SAT_OFFSET, 0).coerceIn(-100, 100)
         set(value) = sp.edit().putInt(KEY_SAT_OFFSET, value.coerceIn(-100, 100)).apply()
 
     /**
-     * 把调色板那两条手调的偏移叠进滤镜参数。
+     * 把调色板那两轴手调的偏移叠进滤镜参数。
      *
-     * 预览、复盘页、成片三处都走这一个函数，参数才可能完全一致
-     * （对比系数 1.12 读数就是 +12、饱和度 0.84 读数就是 −16，和顶部读数同一个刻度）。
+     * 预览、复盘页、成片三处都走这一个函数，参数才可能完全一致：
+     * - 影调：±100 对应阴影 ±[TONE_SHADOW_RANGE]，正数提暗部、负数压暗部；
+     * - 饱和：按比例缩放（-100 全去色、+100 翻倍），不是加减一个常数。
      */
     fun tuned(adjust: ColorPipeline.Adjust): ColorPipeline.Adjust = adjust.copy(
-        contrast = (adjust.contrast + toneOffset / 100f).coerceIn(0.3f, 2.5f),
-        saturation = (adjust.saturation + satOffset / 100f).coerceIn(0f, 2.5f)
+        shadows = (adjust.shadows + toneOffset / 100f * TONE_SHADOW_RANGE).coerceIn(-1f, 1f),
+        saturation = (adjust.saturation * (1f + satOffset / 100f)).coerceIn(0f, 2.5f)
     )
 
     /** 彩蛋「混乱时序」：开启后每张照片的拍摄时间会被随机丢到未来七天内。默认关闭。 */
@@ -144,6 +145,8 @@ class Prefs(context: Context) {
     }
 
     private companion object {
+        /** 影调轴满格（±100）对应阴影曲线的振幅：+1 提亮暗部到 0.5 的量，-1 压暗。 */
+        const val TONE_SHADOW_RANGE = 0.5f
         const val KEY_STRENGTH = "strength"
         const val KEY_PRESET = "preset"
         const val KEY_ASPECT = "aspect"

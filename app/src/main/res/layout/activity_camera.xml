@@ -439,8 +439,9 @@
         android:visibility="gone"
         app:tint="@color/text_primary" />
 
-    <!-- 调色面板：一块二维色板（不是两条滑条）。左右拖调色彩、上下拖调影调，
-         中心那颗点 = 一点不动；两个数在顶上那条读数里，面板里不再重复一遍。
+    <!-- 调色面板：一块二维色板（不是两条滑条）。横轴调饱和度、纵轴调影调，
+         板子配色跟着当前滤镜走；两个数在顶上那条读数里，面板里不再重复一遍。
+         布局照 OPPO 那张：左边「重置」，中间整块板，右边留给柔光。
          展开时占掉快门下面那块（焦段/曝光那两行本来就收起来了）。 -->
     <LinearLayout
         android:id="@+id/palettePanel"
@@ -450,45 +451,30 @@
         android:background="@drawable/bg_filter_name"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="12dp"
+        android:paddingStart="14dp"
         android:paddingTop="6dp"
-        android:paddingEnd="12dp"
+        android:paddingEnd="14dp"
         android:paddingBottom="6dp"
         android:visibility="gone">
 
+        <TextView
+            android:id="@+id/paletteReset"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:paddingEnd="6dp"
+            android:text="@string/camera_palette_reset"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
+
         <com.foodcam.ui.TonePadView
             android:id="@+id/tonePad"
-            android:layout_width="100dp"
-            android:layout_height="84dp" />
-
-        <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:text="@string/camera_palette_title"
-                android:textColor="@color/text_secondary"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/paletteReset"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:layout_marginTop="2dp"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:paddingEnd="8dp"
-                android:text="@string/camera_palette_reset"
-                android:textColor="@color/brand"
-                android:textSize="12sp" />
-        </LinearLayout>
+            android:layout_height="84dp"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1" />
     </LinearLayout>
 
 

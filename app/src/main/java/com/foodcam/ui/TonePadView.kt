@@ -2,25 +2,28 @@ package com.foodcam.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
-import androidx.core.content.ContextCompat
-import com.foodcam.R
 import kotlin.math.abs
 import kotlin.math.min
 
 /**
- * 二维调色板（一颗方块色板，不是一个点阵背景 + 两条滑条）。
+ * 二维调色板（OPPO LUMO 调色盘 / iPhone 摄影风格那颗触控板同款）。
  *
- * 交互口径抄的是 OPPO LUMO 调色盘 / iPhone 那颗调色盘：
- * 一个方块，里面一颗可拖的点，左右滑调色彩（饱和度），上下滑调影调（明暗/对比），
- * 十字轴是中性位置，中心那颗点 = 一点不动。
+ * 一块方形的点阵板，横轴调饱和度（左淡右浓）、纵轴调影调（上提暗部、下压暗），
+ * 板子里那颗点就是当前值，中心 = 滤镜本色、一点没动。
+ *
+ * 关键：板子是**跟着当前滤镜变色**的——暖调滤镜的板是暖的、冷调的是冷的、
+ * 低饱和的滤镜板子就接近灰。配色由外面把滤镜的暖度/色调/饱和传进来算，
+ * 这里不写死任何颜色。
  *
  * 坐标约定：valueX ∈ [-1, 1] 右为正（加饱和），valueY ∈ [-1, 1] 上为正（提影调）。
- * 这里只负责画和接手指，真正落到参数上由外面换算（×100 即显示刻度）。
  */
 class TonePadView @JvmOverloads constructor(
     context: Context,
@@ -36,35 +39,71 @@ class TonePadView @JvmOverloads constructor(
     private var valueX = 0f
     private var valueY = 0f
 
+    /** 板子配色，由 [setStyle] 按当前滤镜算出来。 */
+    private var plateShader: Shader? = null
+    private var dotColor = 0x33FFFFFF
+    private var axisDotColor = 0x77FFFFFF
+
     private val density = resources.displayMetrics.density
-    private val padRadius = 10f * density
+    private val padRadius = 12f * density
     private val dotSize = 2.6f * density
     private val axisDotSize = 3.2f * density
-    private val markerSize = 13f * density
-    private val markerStroke = 1.6f * density
-    private val markerDot = 4.6f * density
+    private val markerRadius = 6f * density
+    private val markerHalo = 10f * density
 
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ContextCompat.getColor(context, R.color.surface_raised)
-    }
-    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val marker = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = markerStroke
-    }
-    private val markerFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-
-    private val dotDim = 0x2EFFFFFF
-    private val dotAxis = 0x7AFFFFFF
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val marker = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val card = RectF()
-    private val markerRect = RectF()
+    private var cardW = 0f
+    private var cardH = 0f
 
-    /** 点阵的绘图区（不含内边距），也决定手指到数值的映射范围。 */
     private var latticeLeft = 0f
     private var latticeTop = 0f
     private var latticeWidth = 0f
     private var latticeHeight = 0f
     private var spacing = 0f
+
+    /** 和 [setStyle] 同步记一份，尺寸变化时按同样的滤镜把它重算一遍。 */
+    private var lastWarmth = 0f
+    private var lastTint = 0f
+    private var lastSat = 1f
+
+    init {
+        // 没有滤镜信息时给一块中性板，避免首帧画成纯白
+        setStyle(warmth = 0f, tint = 0f, saturation = 1f)
+    }
+
+    /**
+     * 按当前滤镜重算板子的配色。
+     * [warmth] -1 冷 … 1 暖，[tint] 正走品红 / 负走绿，[saturation] 1 = 原样（越低板子越灰）。
+     */
+    fun setStyle(warmth: Float, tint: Float, saturation: Float) {
+        lastWarmth = warmth
+        lastTint = tint
+        lastSat = saturation
+
+        // 暖度决定色相：冷端走蓝（210°），暖端走琥珀（34°）
+        val cool = 210f
+        val warm = 34f
+        val baseHue = cool + (warm - cool) * ((warmth.coerceIn(-1f, 1f) + 1f) / 2f)
+        val hue = when {
+            tint > 0.02f -> mixHue(baseHue, 318f, min(tint, 1f) * 0.55f)
+            tint < -0.02f -> mixHue(baseHue, 120f, min(-tint, 1f) * 0.55f)
+            else -> baseHue
+        }
+        // 滤镜本身越素，板子越接近灰
+        val chroma = ((saturation - 0.85f) / 0.5f).coerceIn(0f, 1f)
+
+        val deep = Color.HSVToColor(floatArrayOf(hue, chroma * 0.45f, 0.11f))
+        val shallow = Color.HSVToColor(floatArrayOf(hue, chroma * 0.80f, 0.30f))
+        plateShader = LinearGradient(
+            0f, 0f, cardW.coerceAtLeast(1f), cardH.coerceAtLeast(1f),
+            deep, shallow, Shader.TileMode.CLAMP
+        )
+        dotColor = withAlpha(Color.HSVToColor(floatArrayOf(hue, chroma * 0.55f, 0.72f)), 0x46)
+        axisDotColor = withAlpha(Color.HSVToColor(floatArrayOf(hue, chroma * 0.70f, 0.85f)), 0x8C)
+        invalidate()
+    }
 
     fun setValue(x: Float, y: Float) {
         valueX = x.coerceIn(-1f, 1f)
@@ -78,12 +117,15 @@ class TonePadView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        cardW = w.toFloat()
+        cardH = h.toFloat()
         layoutLattice(w.toFloat(), h.toFloat())
+        // 渐变按卡的宽高定义方向，尺寸一变就得重算
+        setStyle(lastWarmth, lastTint, lastSat)
     }
 
     private fun layoutLattice(w: Float, h: Float) {
-        // 点阵 11 列 × 9 行（和 OPPO 那颗一样），格子用正方形，
-        // 取两个方向都能塞下的边长，整体居中。
+        // 点阵 11 列 × 9 行（和 OPPO 那颗一样），格子正方形、整体居中
         val availableW = w - 2 * padRadius
         val availableH = h - 2 * padRadius
         spacing = min(availableW / (COLS - 1), availableH / (ROWS - 1))
@@ -98,7 +140,10 @@ class TonePadView @JvmOverloads constructor(
         if (latticeWidth <= 0f) layoutLattice(width.toFloat(), height.toFloat())
 
         card.set(0.5f, 0.5f, width - 0.5f, height - 0.5f)
+        fill.shader = plateShader
+        fill.color = Color.WHITE
         canvas.drawRoundRect(card, padRadius, padRadius, fill)
+        fill.shader = null
 
         val midCol = COLS / 2
         val midRow = ROWS / 2
@@ -107,21 +152,22 @@ class TonePadView @JvmOverloads constructor(
                 val cx = latticeLeft + col * spacing
                 val cy = latticeTop + row * spacing
                 val onAxis = col == midCol || row == midRow
-                dot.color = if (onAxis) dotAxis else dotDim
+                fill.color = if (onAxis) axisDotColor else dotColor
                 val half = (if (onAxis) axisDotSize else dotSize) / 2f
-                canvas.drawRoundRect(cx - half, cy - half, cx + half, cy + half, half * 0.35f, half * 0.35f, dot)
+                canvas.drawRoundRect(
+                    cx - half, cy - half, cx + half, cy + half,
+                    half * 0.35f, half * 0.35f, fill
+                )
             }
         }
 
-        // 当前值：十字轴上的那颗点，横轴往右是加饱和，纵轴往上是提影调
+        // 当前值：横轴往右加饱和，纵轴往上是提影调
         val px = latticeLeft + (latticeWidth / 2f) + valueX * (latticeWidth / 2f)
         val py = latticeTop + (latticeHeight / 2f) - valueY * (latticeHeight / 2f)
-        val half = markerSize / 2f
-        markerRect.set(px - half, py - half, px + half, py + half)
-        marker.color = ContextCompat.getColor(context, R.color.brand)
-        canvas.drawRoundRect(markerRect, half * 0.3f, half * 0.3f, marker)
-        markerFill.color = ContextCompat.getColor(context, R.color.brand)
-        canvas.drawCircle(px, py, markerDot / 2f, markerFill)
+        marker.color = 0x33000000
+        canvas.drawCircle(px, py, markerHalo, marker)
+        marker.color = 0xFFFFFFFF.toInt()
+        canvas.drawCircle(px, py, markerRadius, marker)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -152,12 +198,24 @@ class TonePadView @JvmOverloads constructor(
         val halfH = latticeHeight / 2f
         val nx = ((x - (latticeLeft + halfW)) / halfW).coerceIn(-1f, 1f)
         val ny = (((latticeTop + halfH) - y) / halfH).coerceIn(-1f, 1f)
-        // 手指在原地抖两下不值得重画，也没必要回调
+        // 手指原地抖两下不值得重画，也没必要回调
         if (abs(nx - valueX) < 0.004f && abs(ny - valueY) < 0.004f) return
         valueX = nx
         valueY = ny
         invalidate()
         onChanged?.invoke(valueX, valueY)
+    }
+
+    private fun withAlpha(color: Int, alpha: Int): Int =
+        (color and 0x00FFFFFF) or (alpha.coerceIn(0, 255) shl 24)
+
+    /** 色相在环上走最短的那一边。 */
+    private fun mixHue(from: Float, to: Float, t: Float): Float {
+        var delta = to - from
+        if (delta > 180f) delta -= 360f
+        if (delta < -180f) delta += 360f
+        val h = from + delta * t.coerceIn(0f, 1f)
+        return if (h < 0f) h + 360f else if (h >= 360f) h - 360f else h
     }
 
     private companion object {
