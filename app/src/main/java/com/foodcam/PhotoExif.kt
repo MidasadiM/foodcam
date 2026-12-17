@@ -20,6 +20,9 @@ import android.util.Log
  */
 object PhotoExif {
 
+    /** Exif 规范里的 0x9011；android.media.ExifInterface 常量是 API 30 才有的，字符串本身没版本限制。 */
+    private const val OFFSET_TIME_ORIGINAL = "OffsetTimeOriginal"
+
     /** 一张照片的拍摄参数快照，拍完那一刻取一次，之后只管往文件里写。 */
     data class Meta(
         val iso: Int?,
@@ -60,6 +63,10 @@ object PhotoExif {
             exif.setAttribute(android.media.ExifInterface.TAG_DATETIME, stamp)
             exif.setAttribute(android.media.ExifInterface.TAG_DATETIME_ORIGINAL, stamp)
             exif.setAttribute(android.media.ExifInterface.TAG_DATETIME_DIGITIZED, stamp)
+            // 不带这个偏移量，OPPO 相册会把本地时间当 UTC 再加 8 小时，照片时间直接跳到第二天
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                exif.setAttribute(OFFSET_TIME_ORIGINAL, ExifTime.offsetText(now))
+            }
 
             meta.iso?.let {
                 exif.setAttribute(android.media.ExifInterface.TAG_ISO_SPEED_RATINGS, it.toString())
@@ -190,6 +197,8 @@ object PhotoExif {
             ?.takeIf { it.isNotBlank() } ?: stampOf(System.currentTimeMillis())
         out[android.media.ExifInterface.TAG_DATETIME] = stamp
         out[android.media.ExifInterface.TAG_DATETIME_ORIGINAL] = stamp
+        // 源里带时区偏移就一起抄走；源没有（老照片、别的软件出的图）就不臆造
+        copy(OFFSET_TIME_ORIGINAL)
 
         // 源里有 GPS 必须原样抄过去（以前只判断了 hasSourceGps 却没 copy，
         // 结果重新压缩后的成片把刚写进去的坐标整段丢了）；源里没有才用最近定位兜底
@@ -228,16 +237,12 @@ object PhotoExif {
         return "$deg/1,$min/1,$sec/100"
     }
 
-    private fun gpsDate(time: Long): String =
-        java.text.SimpleDateFormat("yyyy:MM:dd", java.util.Locale.US).format(java.util.Date(time))
+    private fun gpsDate(time: Long): String = ExifTime.utcDate(time)
 
-    /** EXIF 的时间戳只有时分秒，日期在 TAG_GPS_DATESTAMP 里 */
-    private fun gpsTime(time: Long): String =
-        java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(time))
+    /** EXIF 的时间戳只有时分秒，日期在 TAG_GPS_DATESTAMP 里；两个都按规范写 UTC */
+    private fun gpsTime(time: Long): String = ExifTime.utcTime(time)
 
-    private fun stampOf(time: Long): String =
-        java.text.SimpleDateFormat("yyyy:MM:dd HH:mm:ss", java.util.Locale.US)
-            .format(java.util.Date(time))
+    private fun stampOf(time: Long): String = ExifTime.localStamp(time)
 
     /**
      * 取一次定位：先看各 provider 的 lastKnown，都在 10 分钟以前就现等一次单次定位（最多 3 秒）。
