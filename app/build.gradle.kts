@@ -20,8 +20,8 @@ android {
         applicationId = "com.foodcam"
         minSdk = 29
         targetSdk = 34
-        versionCode = 73
-        versionName = "0.3.4"
+        versionCode = 74
+        versionName = "0.3.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
@@ -79,6 +79,7 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
 }
+
 
 
 

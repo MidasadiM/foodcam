@@ -65,6 +65,13 @@
     <string name="camera_filter_title">滤镜</string>
     <string name="camera_filter_swipe_hint">左右滑动切换</string>
     <string name="camera_filter_close">收起</string>
+    <!-- 滤镜态顶部读数：两个数字都是带正负号的真实参数值，中间空一格全角 -->
+    <string name="camera_filter_params">对比 %1$s　饱和 %2$s</string>
+    <string name="camera_palette_entry">调色板</string>
+    <string name="camera_palette_title">调色</string>
+    <string name="camera_palette_reset">重置</string>
+    <string name="camera_palette_tone">对比 %1$s</string>
+    <string name="camera_palette_sat">饱和 %1$s</string>
     <string name="camera_not_ready">相机还在准备，等一下再拍</string>
     <string name="camera_error_title">相机没起来</string>
     <string name="camera_error_retry">点一下重试</string>

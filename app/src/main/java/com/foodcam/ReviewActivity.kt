@@ -118,7 +118,7 @@ class ReviewActivity : AppCompatActivity() {
             val shown: Bitmap? = if (raw == null) {
                 null
             } else {
-                val adjust = ColorPipeline.blend(preset.adjust, strength).copy(sharpen = 0f)
+                val adjust = ColorPipeline.blend(prefs.tuned(preset.adjust), strength).copy(sharpen = 0f)
                 val out = ColorPipeline.apply(raw, adjust)
                 raw.recycle()
                 out
@@ -161,7 +161,9 @@ class ReviewActivity : AppCompatActivity() {
                     applicationContext,
                     ShotClock.nameTime(prefs, path)
                 ),
-                prefs.stripPrivateExif
+                prefs.stripPrivateExif,
+                // 和拍摄页取景器、这一页的预览同一套参数（含调色板手调的对比/饱和）
+                baseAdjust = prefs.tuned(preset.adjust)
             )
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread

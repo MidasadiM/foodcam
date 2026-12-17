@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
@@ -67,6 +68,7 @@ import com.foodcam.ui.CompositionOverlay
 import com.foodcam.ui.PhotoRect
 import com.foodcam.ui.RotatingLabel
 import java.util.concurrent.TimeUnit
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -191,6 +193,12 @@ class CameraActivity : AppCompatActivity() {
 
     /** 滤镜选择态：画面被一圈框圈住、名字压在下方正中，左右滑动换滤镜，点画面确认收起。 */
     private var filterFrameShown = false
+
+    /** 调色面板展开着没有。只在滤镜态里存在，退出选择态一并收起。 */
+    private var paletteOpen = false
+
+    /** 上一次给预览套新参数的时刻：拖滑条时按 ~30fps 节流，见 [sliderListener]。 */
+    private var lastPaletteApply = 0L
 
     /** 这次进入滤镜态时的顺序（收藏在前、最近用过的靠前），左右滑动按它走。 */
     private var filterSwipeList: List<FoodPreset> = emptyList()
@@ -353,6 +361,7 @@ class CameraActivity : AppCompatActivity() {
             Haptics.tick(binding.filterEntry)
             toggleFilterFrame()
         }
+        setupPalette()
         // 滤镜态的手势：左右滑换滤镜，点画面 = 选中了、把框收掉（滤镜留着）
         val filterGestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean = true
@@ -813,7 +822,11 @@ class CameraActivity : AppCompatActivity() {
             binding.guide,
             // 闪光灯是正圆，转它不影响位置，只让里面的闪电在你眼里保持竖着
             binding.flashButton,
-            binding.switchButton
+            binding.switchButton,
+            // 滤镜态的读数与调色板（含面板里那两条滑条）：整块跟着转，位置不动
+            binding.filterParams,
+            binding.paletteButton,
+            binding.palettePanel
         )
         for (view in targets) view.rotation = degrees
         // 焦段那三个是正圆：外壳一律不转（转了也只是白转，还可能把字带歪），
@@ -853,6 +866,8 @@ class CameraActivity : AppCompatActivity() {
         updateLevelBadge()
         applyPreviewEffect()
         updateGuide()
+        // 换档以后顶部那行「对比/饱和」要跟着变（调色板里的两行小字同源）
+        updateFilterReadout()
         if (keepOpen && filterFrameShown) {
             // 滤镜态里换档：框和名字都留着，只把名字换掉，滑到下一个继续滑
             updateFilterFrameName()
@@ -888,7 +903,7 @@ class CameraActivity : AppCompatActivity() {
         // 选滤镜的时候临时按 100% 上色：档与档之间差别在满强度下才看得清。
         // 点画面确认（收起选择态）就回到用户自己设的强度，成片也一直用那个值。
         val strength = if (filterFrameShown) 1f else prefs.strength / 100f
-        val adjust = ColorPipeline.blend(preset.adjust, strength)
+        val adjust = ColorPipeline.blend(prefs.tuned(preset.adjust), strength)
         // 暗角只有真套了调色才有意义：29–30 的预览是原始画面，
         // 再叠一层暗角只会让取景器比成片暗一圈
         binding.vignetteOverlay.strength =
@@ -1092,6 +1107,18 @@ class CameraActivity : AppCompatActivity() {
         binding.filterEntry.visibility = View.GONE
         binding.levelBadge.visibility = View.GONE
         binding.hint.visibility = View.INVISIBLE
+        // 下半区改成「快门贴框 + 底下调色板」：焦段条、曝光条、前后摄、角度引导图
+        // 下面那一排全都让位（退出时逐个还原），顶栏那排 chip 换成一条参数读数。
+        binding.topBar.visibility = View.GONE
+        binding.zoomRow.visibility = View.GONE
+        binding.exposureRow.visibility = View.GONE
+        binding.switchButton.visibility = View.GONE
+        binding.guide.visibility = View.GONE
+        binding.filterParams.visibility = View.VISIBLE
+        updateFilterReadout()
+        setPaletteOpen(false)
+        binding.paletteButton.visibility = View.VISIBLE
+        layoutFilterDeck()
         layoutFilterFrame()
         updateFilterFrameName(animated = false)
         binding.filterFrame.visibility = View.VISIBLE
@@ -1110,6 +1137,16 @@ class CameraActivity : AppCompatActivity() {
         binding.filterEntry.visibility = View.VISIBLE
         binding.hint.visibility = View.VISIBLE
         binding.hint.alpha = 1f
+        // 调色板那一套只在选择态里存在：面板和入口都收掉，快门放回原位
+        setPaletteOpen(false)
+        binding.paletteButton.visibility = View.GONE
+        binding.filterParams.visibility = View.GONE
+        binding.topBar.visibility = View.VISIBLE
+        binding.zoomRow.visibility = View.VISIBLE
+        binding.exposureRow.visibility = View.VISIBLE
+        binding.switchButton.visibility = View.VISIBLE
+        updateGuide()
+        layoutFilterDeck()
         updateLevelBadge()
         binding.filterFrame.animate().cancel()
         binding.filterFrame.animate().alpha(0f).setDuration(140).withEndAction {
@@ -1117,6 +1154,147 @@ class CameraActivity : AppCompatActivity() {
         }.start()
         // 退出选择态：上色从 100% 回到用户自己设的强度
         applyPreviewEffect()
+    }
+
+    // ---------- 调色板（滤镜态专属）----------
+
+    /**
+     * 滤镜态下半区的位置：快门贴着取景框下沿（框底再往下 12dp），
+     * 调色板入口挂在快门正下方，调色面板展开时占的就是那片地方。
+     *
+     * 正常态只把快门放回原位（底边 36dp），另外两样本来就 GONE。
+     * 每帧都按 [bars] 和屏幕重算，转屏、换系统栏都不用手工同步。
+     */
+    private fun layoutFilterDeck() {
+        val shutterLp = binding.shutter.layoutParams as FrameLayout.LayoutParams
+        val wantShutterBottom = bars.bottom + if (filterFrameShown) {
+            dp(PHOTO_BOTTOM_DP) - dp(12) - dp(78)
+        } else {
+            dp(36)
+        }
+        if (shutterLp.bottomMargin != wantShutterBottom ||
+            shutterLp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        ) {
+            shutterLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            shutterLp.leftMargin = 0
+            shutterLp.rightMargin = 0
+            shutterLp.topMargin = 0
+            shutterLp.bottomMargin = wantShutterBottom
+            binding.shutter.layoutParams = shutterLp
+        }
+
+        // 调色板入口：快门下再退 12dp，40dp 一颗
+        run {
+            val lp = binding.paletteButton.layoutParams as FrameLayout.LayoutParams
+            val wantBottom = wantShutterBottom - dp(12) - dp(40)
+            if (lp.bottomMargin != wantBottom || lp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)) {
+                lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                lp.leftMargin = 0
+                lp.rightMargin = 0
+                lp.topMargin = 0
+                lp.bottomMargin = wantBottom
+                binding.paletteButton.layoutParams = lp
+            }
+        }
+
+        // 调色面板：贴底 10dp，正好填满快门下面那块
+        run {
+            val lp = binding.palettePanel.layoutParams as FrameLayout.LayoutParams
+            val wantBottom = bars.bottom + dp(10)
+            if (lp.bottomMargin != wantBottom || lp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)) {
+                lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                lp.leftMargin = 0
+                lp.rightMargin = 0
+                lp.topMargin = 0
+                lp.bottomMargin = wantBottom
+                binding.palettePanel.layoutParams = lp
+            }
+        }
+
+        // 顶部读数跟着顶栏那条基线放（顶栏那排 chip 在这一态是收起来的）
+        run {
+            val lp = binding.filterParams.layoutParams as FrameLayout.LayoutParams
+            val wantTop = bars.top + dp(14)
+            if (lp.topMargin != wantTop || lp.gravity != (Gravity.TOP or Gravity.CENTER_HORIZONTAL)) {
+                lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                lp.leftMargin = 0
+                lp.rightMargin = 0
+                lp.bottomMargin = 0
+                lp.topMargin = wantTop
+                binding.filterParams.layoutParams = lp
+            }
+        }
+    }
+
+    private fun setupPalette() {
+        binding.paletteButton.setOnClickListener {
+            Haptics.click(binding.paletteButton)
+            setPaletteOpen(!paletteOpen)
+        }
+        binding.toneSeek.setOnSeekBarChangeListener(sliderListener(isTone = true))
+        binding.satSeek.setOnSeekBarChangeListener(sliderListener(isTone = false))
+        binding.paletteReset.setOnClickListener {
+            Haptics.click(binding.paletteReset)
+            prefs.toneOffset = 0
+            prefs.satOffset = 0
+            syncPaletteSeek()
+            updateFilterReadout()
+            applyPreviewEffect()
+        }
+    }
+
+    /** 两条滑条只差写在哪个字段上，其余完全一样，所以合成一个监听器。 */
+    private fun sliderListener(isTone: Boolean) = object : SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+            // 只有用户自己拖才算：setProgress 回填位置也会走到这里
+            if (!fromUser) return
+            val value = progress - 100
+            if (isTone) prefs.toneOffset = value else prefs.satOffset = value
+            updateFilterReadout()
+            // 每次套效果都要重编一遍 AGSL，拖动时按 ~30fps 节流；松手再补最后一帧
+            val now = SystemClock.uptimeMillis()
+            if (now - lastPaletteApply >= 33) {
+                lastPaletteApply = now
+                applyPreviewEffect()
+            }
+        }
+
+        override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+
+        override fun onStopTrackingTouch(seekBar: SeekBar?) {
+            lastPaletteApply = SystemClock.uptimeMillis()
+            applyPreviewEffect()
+            Haptics.tick(binding.palettePanel)
+        }
+    }
+
+    private fun setPaletteOpen(open: Boolean) {
+        paletteOpen = open
+        if (open) syncPaletteSeek()
+        binding.palettePanel.visibility = if (open) View.VISIBLE else View.GONE
+        // 面板开着的时候入口让位，两样都占快门下面那块，叠着会打架
+        binding.paletteButton.visibility =
+            if (open || !filterFrameShown) View.GONE else View.VISIBLE
+    }
+
+    private fun syncPaletteSeek() {
+        binding.toneSeek.progress = prefs.toneOffset + 100
+        binding.satSeek.progress = prefs.satOffset + 100
+    }
+
+    /**
+     * 顶部读数 + 面板里那两行小字，都取同一个数：
+     * 对比系数 1.12 → +12，饱和度 0.84 → −16，手调的偏移也算进去。
+     */
+    private fun updateFilterReadout() {
+        val adjust = prefs.tuned(preset.adjust)
+        val tone = ((adjust.contrast - 1f) * 100f).roundToInt()
+        val sat = ((adjust.saturation - 1f) * 100f).roundToInt()
+        val toneText = String.format(Locale.US, "%+d", tone)
+        val satText = String.format(Locale.US, "%+d", sat)
+        binding.filterParams.text = getString(R.string.camera_filter_params, toneText, satText)
+        binding.toneLabel.text = getString(R.string.camera_palette_tone, toneText)
+        binding.satLabel.text = getString(R.string.camera_palette_sat, satText)
     }
 
     /** 框贴着取景画面：画面多大、框就多大，换比例或转屏都跟着重算。 */
@@ -1528,6 +1706,10 @@ class CameraActivity : AppCompatActivity() {
             )
         }
         if (box[2] <= 0 || box[3] <= 0) return
+
+        // 下半区的落点（滤镜态：快门贴框、调色板在快门下面）每帧跟着重算一遍：
+        // 换比例、转横屏、系统栏变了，快门的位移量都要按新的 bars 重算
+        layoutFilterDeck()
 
         // 俯角读数：左下角（原来闪光灯那个角落），离屏幕左边 12dp、离画面下沿 12dp。
         // 换比例（画面下沿会变）或转横屏时它都不动：底边用的是常数 PHOTO_BOTTOM_DP + 12，
@@ -2794,6 +2976,8 @@ class CameraActivity : AppCompatActivity() {
         if (capture.targetRotation != lastRotation) capture.targetRotation = lastRotation
         val aspectNow = aspect
         val presetNow = preset
+        // 成片和取景器用同一套参数：调色板手调的对比/饱和在这一刻定下来，这一轮连拍全用它
+        val adjustNow = prefs.tuned(preset.adjust)
         val strengthNow = prefs.strength / 100f
         val sharpenNow = prefs.sharpenPercent
         capture.takePicture(
@@ -2826,7 +3010,8 @@ class CameraActivity : AppCompatActivity() {
                                     applicationContext,
                                     ShotClock.nameTime(prefs, pathNow),
                                     index
-                                )
+                                ),
+                                baseAdjust = adjustNow
                             )
                         }
                         TempFiles.delete(file)

@@ -84,6 +84,32 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_GRID, false)
         set(value) = sp.edit().putBoolean(KEY_GRID, value).apply()
 
+    /**
+     * 调色板手调的对比偏移，-100～100，叠加在滤镜自带的对比上。
+     *
+     * 单位就是顶部那行读数的刻度：+12 表示在滤镜基础上再加 0.12 的对比系数，
+     * 读数、滑条、预览、成片用的是同一个数，不会出现「读数 +12、成片不是那么回事」。
+     */
+    var toneOffset: Int
+        get() = sp.getInt(KEY_TONE_OFFSET, 0).coerceIn(-100, 100)
+        set(value) = sp.edit().putInt(KEY_TONE_OFFSET, value.coerceIn(-100, 100)).apply()
+
+    /** 调色板手调的饱和度偏移，-100～100，语义同 [toneOffset]。 */
+    var satOffset: Int
+        get() = sp.getInt(KEY_SAT_OFFSET, 0).coerceIn(-100, 100)
+        set(value) = sp.edit().putInt(KEY_SAT_OFFSET, value.coerceIn(-100, 100)).apply()
+
+    /**
+     * 把调色板那两条手调的偏移叠进滤镜参数。
+     *
+     * 预览、复盘页、成片三处都走这一个函数，参数才可能完全一致
+     * （对比系数 1.12 读数就是 +12、饱和度 0.84 读数就是 −16，和顶部读数同一个刻度）。
+     */
+    fun tuned(adjust: ColorPipeline.Adjust): ColorPipeline.Adjust = adjust.copy(
+        contrast = (adjust.contrast + toneOffset / 100f).coerceIn(0.3f, 2.5f),
+        saturation = (adjust.saturation + satOffset / 100f).coerceIn(0f, 2.5f)
+    )
+
     /** 彩蛋「混乱时序」：开启后每张照片的拍摄时间会被随机丢到未来七天内。默认关闭。 */
     var chaosTime: Boolean
         get() = sp.getBoolean(KEY_CHAOS_TIME, false)
@@ -133,6 +159,8 @@ class Prefs(context: Context) {
         const val KEY_STRIP_PRIVATE = "strip_private_exif"
         const val KEY_GRID = "grid_lines"
         const val KEY_CHAOS_TIME = "chaos_time"
+        const val KEY_TONE_OFFSET = "tone_offset"
+        const val KEY_SAT_OFFSET = "sat_offset"
         const val KEY_FAVORITES = "favorite_presets"
         const val KEY_RECENT = "recent_presets"
     }

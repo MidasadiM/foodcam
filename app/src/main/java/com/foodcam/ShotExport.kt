@@ -64,7 +64,12 @@ object ShotExport {
         return scaled
     }
 
-    /** 解码 + 调色 + 写相册。返回落地的 uri，失败返回 null。 */
+    /**
+     * 解码 + 调色 + 写相册。返回落地的 uri，失败返回 null。
+     *
+     * [baseAdjust] 是滤镜参数的替换值：调色板手调的对比/饱和要在「滤镜自己的参数」之上
+     * 再叠一层（见 Prefs.tuned），由调用方算好传进来；不传就是滤镜原样。
+     */
     fun save(
         context: Context,
         path: String,
@@ -73,10 +78,11 @@ object ShotExport {
         strength: Float,
         sharpenPercent: Int,
         displayName: String,
-        stripPrivate: Boolean = false
+        stripPrivate: Boolean = false,
+        baseAdjust: ColorPipeline.Adjust? = null
     ): Uri? {
         val full = load(context, path, aspect, SAVE_MAX) ?: return null
-        val adjust = ColorPipeline.blend(preset.adjust, strength)
+        val adjust = ColorPipeline.blend(baseAdjust ?: preset.adjust, strength)
             .copy(sharpen = SHARPEN_MAX * sharpenPercent.coerceIn(0, 100) / 100f)
         val out = ColorPipeline.apply(full, adjust)
         full.recycle()
