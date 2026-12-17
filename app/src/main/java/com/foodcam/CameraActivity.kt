@@ -1226,65 +1226,59 @@ class CameraActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 调色板：一块二维色板，不是两条滑条。
+     * 左右是色彩（饱和度），上下是影调（明暗对比），中心那颗点 = 不动。
+     * 拖动时实时改预览（按 ~30fps 节流，每次都重编一遍 AGSL），松手补最后一帧。
+     */
     private fun setupPalette() {
         binding.paletteButton.setOnClickListener {
             Haptics.click(binding.paletteButton)
             setPaletteOpen(!paletteOpen)
         }
-        binding.toneSeek.setOnSeekBarChangeListener(sliderListener(isTone = true))
-        binding.satSeek.setOnSeekBarChangeListener(sliderListener(isTone = false))
-        binding.paletteReset.setOnClickListener {
-            Haptics.click(binding.paletteReset)
-            prefs.toneOffset = 0
-            prefs.satOffset = 0
-            syncPaletteSeek()
+        binding.tonePad.onChanged = { x, y ->
+            prefs.satOffset = (x * 100f).roundToInt()
+            prefs.toneOffset = (y * 100f).roundToInt()
             updateFilterReadout()
-            applyPreviewEffect()
-        }
-    }
-
-    /** 两条滑条只差写在哪个字段上，其余完全一样，所以合成一个监听器。 */
-    private fun sliderListener(isTone: Boolean) = object : SeekBar.OnSeekBarChangeListener {
-        override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-            // 只有用户自己拖才算：setProgress 回填位置也会走到这里
-            if (!fromUser) return
-            val value = progress - 100
-            if (isTone) prefs.toneOffset = value else prefs.satOffset = value
-            updateFilterReadout()
-            // 每次套效果都要重编一遍 AGSL，拖动时按 ~30fps 节流；松手再补最后一帧
             val now = SystemClock.uptimeMillis()
             if (now - lastPaletteApply >= 33) {
                 lastPaletteApply = now
                 applyPreviewEffect()
             }
         }
-
-        override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-
-        override fun onStopTrackingTouch(seekBar: SeekBar?) {
+        binding.tonePad.onSettled = {
             lastPaletteApply = SystemClock.uptimeMillis()
+            updateFilterReadout()
             applyPreviewEffect()
             Haptics.tick(binding.palettePanel)
+        }
+        binding.paletteReset.setOnClickListener {
+            Haptics.click(binding.paletteReset)
+            prefs.toneOffset = 0
+            prefs.satOffset = 0
+            syncPad()
+            updateFilterReadout()
+            applyPreviewEffect()
         }
     }
 
     private fun setPaletteOpen(open: Boolean) {
         paletteOpen = open
-        if (open) syncPaletteSeek()
+        if (open) syncPad()
         binding.palettePanel.visibility = if (open) View.VISIBLE else View.GONE
         // 面板开着的时候入口让位，两样都占快门下面那块，叠着会打架
         binding.paletteButton.visibility =
             if (open || !filterFrameShown) View.GONE else View.VISIBLE
     }
 
-    private fun syncPaletteSeek() {
-        binding.toneSeek.progress = prefs.toneOffset + 100
-        binding.satSeek.progress = prefs.satOffset + 100
+    /** 把存下来的偏移回填到色板上：右 = 加饱和，上 = 提影调。 */
+    private fun syncPad() {
+        binding.tonePad.setValue(prefs.satOffset / 100f, prefs.toneOffset / 100f)
     }
 
     /**
-     * 顶部读数 + 面板里那两行小字，都取同一个数：
-     * 对比系数 1.12 → +12，饱和度 0.84 → −16，手调的偏移也算进去。
+     * 顶部读数，取当前滤镜的真实参数：对比系数 1.12 → 影调 +12，饱和度 0.84 → 饱和 −16，
+     * 色板上手调的偏移也算进去。
      */
     private fun updateFilterReadout() {
         val adjust = prefs.tuned(preset.adjust)
@@ -1293,8 +1287,6 @@ class CameraActivity : AppCompatActivity() {
         val toneText = String.format(Locale.US, "%+d", tone)
         val satText = String.format(Locale.US, "%+d", sat)
         binding.filterParams.text = getString(R.string.camera_filter_params, toneText, satText)
-        binding.toneLabel.text = getString(R.string.camera_palette_tone, toneText)
-        binding.satLabel.text = getString(R.string.camera_palette_sat, satText)
     }
 
     /** 框贴着取景画面：画面多大、框就多大，换比例或转屏都跟着重算。 */

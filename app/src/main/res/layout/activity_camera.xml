@@ -439,7 +439,8 @@
         android:visibility="gone"
         app:tint="@color/text_primary" />
 
-    <!-- 调色面板：对比、饱和两条滑条，拖动实时改预览，成片用同一套参数。
+    <!-- 调色面板：一块二维色板（不是两条滑条）。左右拖调色彩、上下拖调影调，
+         中心那颗点 = 一点不动；两个数在顶上那条读数里，面板里不再重复一遍。
          展开时占掉快门下面那块（焦段/曝光那两行本来就收起来了）。 -->
     <LinearLayout
         android:id="@+id/palettePanel"
@@ -447,23 +448,29 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|center_horizontal"
         android:background="@drawable/bg_filter_name"
-        android:orientation="vertical"
-        android:paddingStart="14dp"
-        android:paddingTop="4dp"
-        android:paddingEnd="14dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="12dp"
         android:paddingBottom="6dp"
         android:visibility="gone">
 
+        <com.foodcam.ui.TonePadView
+            android:id="@+id/tonePad"
+            android:layout_width="100dp"
+            android:layout_height="84dp" />
+
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
 
             <TextView
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:fontFamily="monospace"
                 android:text="@string/camera_palette_title"
                 android:textColor="@color/text_secondary"
@@ -472,71 +479,15 @@
             <TextView
                 android:id="@+id/paletteReset"
                 android:layout_width="wrap_content"
-                android:layout_height="24dp"
+                android:layout_height="28dp"
+                android:layout_marginTop="2dp"
                 android:clickable="true"
                 android:focusable="true"
-                android:gravity="center"
-                android:paddingStart="8dp"
+                android:gravity="center_vertical"
                 android:paddingEnd="8dp"
                 android:text="@string/camera_palette_reset"
                 android:textColor="@color/brand"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/toneLabel"
-                android:layout_width="76dp"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:textColor="@color/text_primary"
-                android:textSize="11sp" />
-
-            <SeekBar
-                android:id="@+id/toneSeek"
-                android:layout_width="0dp"
-                android:layout_height="30dp"
-                android:layout_weight="1"
-                android:max="200"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:progress="100"
-                android:progressBackgroundTint="@color/divider"
-                android:progressTint="@color/brand"
-                android:thumb="@drawable/seek_thumb" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/satLabel"
-                android:layout_width="76dp"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:textColor="@color/text_primary"
-                android:textSize="11sp" />
-
-            <SeekBar
-                android:id="@+id/satSeek"
-                android:layout_width="0dp"
-                android:layout_height="30dp"
-                android:layout_weight="1"
-                android:max="200"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:progress="100"
-                android:progressBackgroundTint="@color/divider"
-                android:progressTint="@color/brand"
-                android:thumb="@drawable/seek_thumb" />
+                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 

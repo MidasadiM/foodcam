@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 调色板入口：三条滑轨各带一枚旋钮——就是「调参数」这件事最直白的图形，
+<!-- 调色板入口：一块方形色板 + 里面那颗点偏在右下——就是「二维色板」本身，
      和滤镜那颗三圆（选滤镜）不会看混。只画描边/实心，颜色由代码 tint。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="16dp"
@@ -10,27 +10,18 @@
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="1.6"
-        android:strokeLineCap="round"
-        android:pathData="M3,7 L21,7" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.6"
-        android:strokeLineCap="round"
-        android:pathData="M3,12 L21,12" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.6"
-        android:strokeLineCap="round"
-        android:pathData="M3,17 L21,17" />
+        android:strokeLineJoin="round"
+        android:pathData="M7,4.5 H17 A2.5,2.5 0 0 1 19.5,7 V17 A2.5,2.5 0 0 1 17,19.5 H7 A2.5,2.5 0 0 1 4.5,17 V7 A2.5,2.5 0 0 1 7,4.5 Z" />
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M9,7 m-2.4,0 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0" />
+        android:pathData="M9,9 m-1,0 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0" />
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M15.5,12 m-2.4,0 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0" />
+        android:pathData="M15,9 m-1,0 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0" />
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M8,17 m-2.4,0 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0" />
+        android:pathData="M9,15 m-1,0 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M15,15 m-1.9,0 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" />
 </vector>

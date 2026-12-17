@@ -66,12 +66,10 @@
     <string name="camera_filter_swipe_hint">左右滑动切换</string>
     <string name="camera_filter_close">收起</string>
     <!-- 滤镜态顶部读数：两个数字都是带正负号的真实参数值，中间空一格全角 -->
-    <string name="camera_filter_params">对比 %1$s　饱和 %2$s</string>
+    <string name="camera_filter_params">影调 %1$s　饱和度 %2$s</string>
     <string name="camera_palette_entry">调色板</string>
     <string name="camera_palette_title">调色</string>
     <string name="camera_palette_reset">重置</string>
-    <string name="camera_palette_tone">对比 %1$s</string>
-    <string name="camera_palette_sat">饱和 %1$s</string>
     <string name="camera_not_ready">相机还在准备，等一下再拍</string>
     <string name="camera_error_title">相机没起来</string>
     <string name="camera_error_retry">点一下重试</string>
@@ -308,6 +306,9 @@
 • 调色页滤镜改成整块轮播：左右滑换下一档、露半张邻卡，点一下直接套用
 • 闪光灯挪到左上角、俯角读数与滤镜入口分居两个下角，四个角的控件收成一套
 • 彩蛋「混乱时序」：开启后每张照片的拍摄时间随机落到未来七天内</string>
+    <string name="changelog_0_3_6">• 调色板改成一块二维色板：一个方块、里面一颗能拖的点，左右调色彩、上下调影调，中心就是一点不动
+• 顶部读数跟着换成「影调 / 饱和度」，拖动、重置都实时变，拍出来和预览一致
+• 色板占的正是快门下面那块，不再并排摆两条滑条</string>
     <string name="changelog_fallback">当前版本暂无更新日志。</string>
     <string name="guide_desc_target">角度引导：当前 %1$d 度，目标 %2$d 度</string>
     <string name="guide_desc_free">角度引导：当前 %1$d 度，不限制角度</string>
