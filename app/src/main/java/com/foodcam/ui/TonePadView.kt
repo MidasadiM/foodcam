@@ -68,7 +68,8 @@ class TonePadView @JvmOverloads constructor(
     private var latticeTop = 0f
     private var latticeWidth = 0f
     private var latticeHeight = 0f
-    private var spacing = 0f
+    private var spacingX = 0f
+    private var spacingY = 0f
 
     /** 和 [setStyle] 同步记一份，尺寸变化时按同样的滤镜把它重算一遍。 */
     private var lastWarmth = 0f
@@ -134,12 +135,15 @@ class TonePadView @JvmOverloads constructor(
     }
 
     private fun layoutLattice(w: Float, h: Float) {
-        // 点阵 11 列 × 9 行（和 OPPO 那颗一样），格子正方形、整体居中
+        // 点阵 9 列 × 11 行（和 OPPO 那颗一样）。OPPO 那块板子横竖间距本来就不等
+        // （实测横 23px、竖 19px），所以这里两个方向各铺满、不去取 min 硬凑正方格，
+        // 板和点阵一起居中。
         val availableW = w - 2 * padRadius
         val availableH = h - 2 * padRadius
-        spacing = min(availableW / (COLS - 1), availableH / (ROWS - 1))
-        latticeWidth = spacing * (COLS - 1)
-        latticeHeight = spacing * (ROWS - 1)
+        spacingX = availableW / (COLS - 1)
+        spacingY = availableH / (ROWS - 1)
+        latticeWidth = spacingX * (COLS - 1)
+        latticeHeight = spacingY * (ROWS - 1)
         latticeLeft = (w - latticeWidth) / 2f
         latticeTop = (h - latticeHeight) / 2f
     }
@@ -158,8 +162,8 @@ class TonePadView @JvmOverloads constructor(
         val midRow = ROWS / 2
         for (row in 0 until ROWS) {
             for (col in 0 until COLS) {
-                val cx = latticeLeft + col * spacing
-                val cy = latticeTop + row * spacing
+                val cx = latticeLeft + col * spacingX
+                val cy = latticeTop + row * spacingY
                 val onAxis = col == midCol || row == midRow
                 fill.color = if (onAxis) axisDotColor else dotColor
                 val half = (if (onAxis) axisDotSize else dotSize) / 2f

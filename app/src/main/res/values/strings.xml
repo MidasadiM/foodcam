@@ -66,12 +66,11 @@
     <string name="camera_filter_swipe_hint">左右滑动切换</string>
     <string name="camera_filter_close">收起</string>
     <!-- 滤镜态顶部读数：两个数带正负号、00 就是滤镜本色，后面跟着强度与柔光档位 -->
-    <string name="camera_filter_params">影调 %1$s　饱和度 %2$s　强度 %3$d　柔光 %4$s</string>
+    <string name="camera_filter_params">影调 %1$s　饱和度 %2$s　柔光 %3$s</string>
     <string name="camera_palette_entry">调色板</string>
     <string name="camera_palette_title">调色</string>
     <string name="camera_palette_reset">重置</string>
     <string name="camera_palette_soft">柔光</string>
-    <string name="camera_palette_strength">风格强度</string>
     <string-array name="camera_soft_glow_levels">
         <item>无</item>
         <item>一</item>
@@ -329,6 +328,9 @@
 • 调色板不再藏在入口后面，进滤镜态就直接铺开：左「重置」、中间竖版色板（9 列 11 行）加一条强度、右「柔光」
 • 顺手改掉一个真错：横轴拖到最左不再掉成黑白——现在是在滤镜本色上加减轻重，怎么拖都还有颜色
 • 滤镜名胶囊仍在快门上方，画面外点一下退出</string>
+    <string name="changelog_0_4_0">• 去掉滤镜态那条「风格强度」：OPPO 相机这一态本来就只有影调、饱和度、柔光三样，顶部读数也跟着回到三项
+• 色板改成近乎 1:1 的方形，横竖点距各铺满（和 OPPO 实测的 23px / 19px 一样不取等距），不再是又窄又长的矩形
+• 修掉黑区串位：「重置」那颗圆钮被角度引导图压住的问题，滤镜态里引导图整块不出现，退出后照常回来</string>
     <string name="changelog_fallback">当前版本暂无更新日志。</string>
     <string name="guide_desc_target">角度引导：当前 %1$d 度，目标 %2$d 度</string>
     <string name="guide_desc_free">角度引导：当前 %1$d 度，不限制角度</string>
