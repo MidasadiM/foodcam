@@ -1171,8 +1171,8 @@ class CameraActivity : AppCompatActivity() {
         updateFilterReadout()
         // 滤镜态里调色板直接铺在黑区，不再藏在一颗入口后面
         setPaletteOpen(true)
-        layoutFilterDeck()
-        layoutFilterFrame()
+        // 画面缩进那块圆角框（帧尺寸在 layoutPreviewBox 里算），框和面板都跟着重排
+        layoutPreviewBox()
         updateFilterFrameName(animated = false)
         binding.filterFrame.visibility = View.VISIBLE
         binding.filterFrame.alpha = 0f
@@ -1198,7 +1198,8 @@ class CameraActivity : AppCompatActivity() {
         binding.exposureRow.visibility = View.VISIBLE
         binding.switchButton.visibility = View.VISIBLE
         updateGuide()
-        layoutFilterDeck()
+        // 退出这一态：画面从圆角框放大回铺满整屏，快门也回到画面外面
+        layoutPreviewBox()
         updateLevelBadge()
         binding.filterFrame.animate().cancel()
         binding.filterFrame.animate().alpha(0f).setDuration(140).withEndAction {
@@ -1429,11 +1430,11 @@ class CameraActivity : AppCompatActivity() {
         binding.filterParams.text = builder
     }
 
-    /** 框贴着取景画面：画面多大、框就多大，换比例或转屏都跟着重算。 */
+    /** 框就是画面本身：滤镜态里 [previewBox] 已经缩成那块圆角框了，不再往里收边。 */
     private fun layoutFilterFrame() {
         val box = previewBox ?: return
         if (box[2] <= 0 || box[3] <= 0) return
-        val inset = dp(10)
+        val inset = 0
 
         val borderLp = binding.filterFrameBorder.layoutParams as FrameLayout.LayoutParams
         borderLp.gravity = Gravity.TOP or Gravity.START
@@ -1798,44 +1799,21 @@ class CameraActivity : AppCompatActivity() {
         val h = binding.root.height
         if (w <= 0 || h <= 0) return
 
-        val box = if (aspect == CaptureAspect.SCREEN) {
-            // 「全屏」就是字面意思：铺满整块画布，不做比例换算、不留 deck。
-            // 以前这里也走 fit(短边/长边)，比例来自 WindowSize：竖屏时窗口正好等于屏幕，
-            // 算出来刚好铺满；横过来以后窗口实际可用的那块和「屏幕短边/长边」差一点点，
-            // fit 就把画面缩进去、居中留了两条缝（实机截图量到左右各 27px、顶边 120px）。
-            // 全屏比例本来就等于「这块画布的比例」，没有可裁的东西，直接给满矩形最稳。
-            intArrayOf(0, 0, w, h, 0)
+        // 取景画面只有两种形态，都是照着 OPPO 实机截图量的：
+        //
+        // - 常态：铺满整屏宽度，底下只留一条 deck 放快门 / 焦段 / 相册。
+        //   以前这里按「比例」把画面缩成 3:4，长屏手机上量出来只有 1019×1379，比 OPPO 小一大圈；
+        //   现在「比例」只管成片裁切，取景不再跟着缩成一个方块。
+        // - 滤镜态：画面缩进一块圆角框（996×1513 @3x = 332×504dp，左右各 14dp、顶边 85dp），
+        //   框外压黑，黑区整条让给调色板。
+        val box = if (filterFrameShown) {
+            val side = dp(14)
+            val frameW = (w - side * 2).coerceAtLeast(dp(120))
+            val frameH = (frameW * 1513f / 996f).roundToInt().coerceAtMost((h - dp(85) - dp(60)).coerceAtLeast(dp(120)))
+            intArrayOf(side, dp(85), frameW, frameH, (h - dp(85) - frameH).coerceAtLeast(0))
         } else {
-            val shortOverLong = WindowSize.shortOverLong(this, aspect)
-            val fitted = PhotoRect.fit(w.toFloat(), h.toFloat(), shortOverLong)
-            val photoH = fitted[3] - fitted[1]
-
-            // 画面下沿离屏幕底边的距离，直接是一个常数，不再去量提示语和焦段行。
-            //
-            // 这个 199dp 就是竖屏那版的实测结果：提示语胶囊底边在 206dp、焦段行顶边在
-            // 162+30=192dp，两者中点向下取整到这里，画面下沿正好卡在两条线中间。
-            //
-            // 为什么要改成常数：横屏时窗口不转、提示语变成侧躺的长条，它的 top+height
-            // 几乎等于整屏高，拿它算出来的"下方留白"是个不可能满足的值，代码会退回居中兜底，
-            // 于是同一个取景框在横屏就跳到屏幕正中（468..1908），和竖屏（339..1779）对不上。
-            // 用常数以后，画布尺寸在两个朝向下本来就是同一个，取景框位置也就完全一致：
-            // 竖屏什么样，横过来就是那张图整体转 90° 的样子。
-            val pictureBottom = (h - dp(PHOTO_BOTTOM_DP)).coerceAtMost(h).toFloat()
-            val deckWanted = (h - pictureBottom).coerceAtLeast(0f)
-
-            // 画面顶端不能顶进顶栏；顶不进去说明这段放不下，退回居中
-            val topLimit = (bars.top + dp(TOP_BAR_DP)).toFloat()
-            val deck = if (h - photoH - deckWanted >= topLimit) deckWanted else (h - photoH) / 2f
-            val r = PhotoRect.anchor(w.toFloat(), h.toFloat(), shortOverLong, deck)
-            val deckHeight = h - r[3].roundToInt()
-
-            intArrayOf(
-                r[0].roundToInt(),
-                r[1].roundToInt(),
-                (r[2] - r[0]).roundToInt(),
-                (r[3] - r[1]).roundToInt(),
-                if (deckHeight >= dp(DECK_MIN_DP)) deckHeight else 0
-            )
+            val deck = dp(PHOTO_BOTTOM_DP - bars.bottom).coerceAtLeast(0)
+            intArrayOf(0, 0, w, (h - deck).coerceAtLeast(dp(120)), deck)
         }
         if (box[2] <= 0 || box[3] <= 0) return
 
@@ -2001,7 +1979,8 @@ class CameraActivity : AppCompatActivity() {
         binding.deck.layoutParams = deckLp
         binding.deck.visibility = if (box[4] > 0) View.VISIBLE else View.GONE
 
-        // 画面换比例或转屏后，滤镜框要重新贴上去
+        // 转屏、进出滤镜态之后，框贴上去、下半区（快门/面板）也跟着重算
+        layoutFilterDeck()
         if (filterFrameShown) layoutFilterFrame()
     }
 
