@@ -52,7 +52,7 @@ object PhotoExif {
             exif.setAttribute(android.media.ExifInterface.TAG_MODEL, model())
             exif.setAttribute(
                 android.media.ExifInterface.TAG_SOFTWARE,
-                "食光 FoodCam"
+                "FoodCam"
             )
             val now = System.currentTimeMillis()
             val stamp = stampOf(now)
@@ -160,7 +160,7 @@ object PhotoExif {
         out[android.media.ExifInterface.TAG_MODEL] =
             src?.getAttribute(android.media.ExifInterface.TAG_MODEL)?.takeIf { it.isNotBlank() }
                 ?: model()
-        out[android.media.ExifInterface.TAG_SOFTWARE] = "食光 FoodCam"
+        out[android.media.ExifInterface.TAG_SOFTWARE] = "FoodCam"
 
         copy(android.media.ExifInterface.TAG_ISO_SPEED_RATINGS)
         copy(android.media.ExifInterface.TAG_ISO)

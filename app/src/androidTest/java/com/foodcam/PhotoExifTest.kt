@@ -63,7 +63,7 @@ class PhotoExifTest {
         assertEquals("E", out.getAttribute(ExifInterface.TAG_GPS_LONGITUDE_REF))
         assertEquals("200", out.getAttribute(ExifInterface.TAG_ISO))
         assertEquals("24", out.getAttribute(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM))
-        assertEquals("食光 FoodCam", out.getAttribute(ExifInterface.TAG_SOFTWARE))
+        assertEquals("FoodCam", out.getAttribute(ExifInterface.TAG_SOFTWARE))
         assertEquals(
             ExifInterface.ORIENTATION_NORMAL.toString(),
             out.getAttribute(ExifInterface.TAG_ORIENTATION)
