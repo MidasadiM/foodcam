@@ -47,11 +47,14 @@ class TonePadView @JvmOverloads constructor(
     private var axisDotColor = 0x77FFFFFF
 
     private val density = resources.displayMetrics.density
-    private val padRadius = 10f * density
-    private val dotSize = 2.2f * density
-    private val axisDotSize = 2.8f * density
+    // 尺寸照 OPPO 那张截图逐像素量：板 288px 见方（96dp @3x），点距 24px（8dp），
+    // 首末点离板边 26px（≈9dp），普通点 10px（3.3dp）、轴上点 12px（4dp），
+    // 那颗白框方块 18px（6dp）。
+    private val padRadius = 9f * density
+    private val dotSize = 3.3f * density
+    private val axisDotSize = 4f * density
     private val markerRadius = 3f * density
-    private val markerHalo = 5.5f * density
+    private val markerHalo = 5f * density
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val marker = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -100,18 +103,20 @@ class TonePadView @JvmOverloads constructor(
             else -> baseHue
         }
         // 滤镜本身越素，板子越接近灰
-        val chroma = ((saturation - 0.85f) / 0.5f).coerceIn(0f, 1f)
-
-        val deep = Color.HSVToColor(floatArrayOf(hue, chroma * 0.45f, 0.11f))
-        val shallow = Color.HSVToColor(floatArrayOf(hue, chroma * 0.80f, 0.30f))
+        val chroma = ((saturation - 0.9f) / 0.6f).coerceIn(0f, 1f)
+        // 板身颜色照 OPPO 那张量出来的值定：顶部 RGB(80,76,70) → 底部 (19,17,16)，
+        // 也就是很淡的一点色偏 + 上浅下深，别把滤镜的色相放太满，不然 标准 这一档会泛绿。
+        val plateSat = 0.10f + 0.28f * chroma
+        val deep = Color.HSVToColor(floatArrayOf(hue, plateSat, 0.075f))
+        val shallow = Color.HSVToColor(floatArrayOf(hue, plateSat, 0.315f))
         // 上浅下深：OPPO 那块板子越往下越沉，和「往下压暗部」的语义也顺
         plateShader = LinearGradient(
             0f, 0f, 0f, cardH.coerceAtLeast(1f),
             shallow, deep, Shader.TileMode.CLAMP
         )
-        plateColor = Color.HSVToColor(floatArrayOf(hue, chroma * 0.60f, 0.20f))
-        dotColor = withAlpha(Color.HSVToColor(floatArrayOf(hue, chroma * 0.55f, 0.72f)), 0x46)
-        axisDotColor = withAlpha(Color.HSVToColor(floatArrayOf(hue, chroma * 0.70f, 0.85f)), 0x8C)
+        plateColor = Color.HSVToColor(floatArrayOf(hue, plateSat, 0.18f))
+        dotColor = withAlpha(Color.HSVToColor(floatArrayOf(hue, plateSat * 0.7f, 0.42f)), 0x66)
+        axisDotColor = withAlpha(Color.HSVToColor(floatArrayOf(hue, plateSat * 0.8f, 0.52f)), 0xB0)
         invalidate()
     }
 
@@ -240,7 +245,8 @@ class TonePadView @JvmOverloads constructor(
     }
 
     private companion object {
-        const val COLS = 9
+        // OPPO 那块板子是 11 列 × 11 行（截图里逐点数出来的，不是 9×11）
+        const val COLS = 11
         const val ROWS = 11
     }
 }

@@ -1229,21 +1229,22 @@ class CameraActivity : AppCompatActivity() {
             binding.shutter.layoutParams = shutterLp
         }
 
-        // 调色面板：在黑区里竖直居中（面板本身约 98dp 高，见 activity_camera.xml）
+        // 调色面板：挂在画幅下沿下面 22dp（OPPO 那张图量出来 1836-1769=67px @3x），
+        // 不再在黑区里竖直居中——居中会让色板往下掉 160px 左右，和参考图对不上。
         run {
             val lp = binding.palettePanel.layoutParams as FrameLayout.LayoutParams
-            val panelPx = dp(90)
-            val wantBottom = if (filterFrameShown) {
-                ((bandPx - panelPx) / 2).coerceAtLeast(dp(8))
+            val wantTop = if (filterFrameShown) {
+                ((box?.let { it[1] + it[3] } ?: (rootH - dp(PHOTO_BOTTOM_DP - bars.bottom))) + dp(22))
+                    .coerceAtLeast(bars.top + dp(70))
             } else {
-                dp(10)
+                bars.top + dp(70)
             }
-            if (lp.bottomMargin != wantBottom || lp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)) {
-                lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            if (lp.topMargin != wantTop || lp.gravity != (Gravity.TOP or Gravity.CENTER_HORIZONTAL)) {
+                lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 lp.leftMargin = 0
                 lp.rightMargin = 0
-                lp.topMargin = 0
-                lp.bottomMargin = wantBottom
+                lp.bottomMargin = 0
+                lp.topMargin = wantTop
                 binding.palettePanel.layoutParams = lp
             }
         }
@@ -1319,11 +1320,9 @@ class CameraActivity : AppCompatActivity() {
         binding.tonePad.setValue(prefs.satOffset / 100f, prefs.toneOffset / 100f)
     }
 
-    /** 柔光那颗圆钮底下的小字跟着档位走：无 / 一 / 二 / 三。 */
+    /** 柔光那颗圆钮底下就是一句「柔光」，档位只出现在顶上那条读数里（和 OPPO 一致）。 */
     private fun syncSoftGlowLabel() {
-        val levels = resources.getStringArray(R.array.camera_soft_glow_levels)
-        binding.paletteSoftLabel.text =
-            getString(R.string.camera_palette_soft) + " " + levels[prefs.softGlow.coerceIn(0, 3)]
+        binding.paletteSoftLabel.text = getString(R.string.camera_palette_soft)
     }
 
     /**

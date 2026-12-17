@@ -430,22 +430,25 @@
          数值都在顶上那条读数里，面板里不再重复一遍。 -->
     <LinearLayout
         android:id="@+id/palettePanel"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom|center_horizontal"
-        android:gravity="center_vertical"
+        android:layout_gravity="top|center_horizontal"
+        android:gravity="center_horizontal"
         android:orientation="horizontal"
+        android:paddingStart="36dp"
+        android:paddingEnd="36dp"
         android:visibility="gone">
 
         <LinearLayout
             android:id="@+id/paletteReset"
             android:layout_width="44dp"
-            android:layout_height="wrap_content"
+            android:layout_height="96dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_horizontal"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:paddingTop="30dp">
 
             <ImageView
                 android:layout_width="36dp"
@@ -453,7 +456,7 @@
                 android:background="@drawable/bg_palette_circle"
                 android:contentDescription="@string/camera_palette_reset"
                 android:padding="9dp"
-                android:src="@drawable/ic_undo" />
+                android:src="@drawable/ic_rotate" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -465,28 +468,28 @@
         </LinearLayout>
 
         <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="30dp"
-            android:layout_marginEnd="30dp"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
+            android:layout_width="0dp"
+            android:layout_height="96dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="horizontal">
 
             <com.foodcam.ui.TonePadView
                 android:id="@+id/tonePad"
-                android:layout_width="68dp"
-                android:layout_height="72dp" />
+                android:layout_width="96dp"
+                android:layout_height="96dp" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/paletteSoft"
             android:layout_width="44dp"
-            android:layout_height="wrap_content"
+            android:layout_height="96dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_horizontal"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:paddingTop="30dp">
 
             <ImageView
                 android:layout_width="36dp"

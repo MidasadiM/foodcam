@@ -331,7 +331,12 @@
     <string name="changelog_0_4_0">• 去掉滤镜态那条「风格强度」：OPPO 相机这一态本来就只有影调、饱和度、柔光三样，顶部读数也跟着回到三项
 • 色板改成近乎 1:1 的方形，横竖点距各铺满（和 OPPO 实测的 23px / 19px 一样不取等距），不再是又窄又长的矩形
 • 修掉黑区串位：「重置」那颗圆钮被角度引导图压住的问题，滤镜态里引导图整块不出现，退出后照常回来</string>
-    <string name="changelog_fallback">当前版本暂无更新日志。</string>
+    <string name="changelog_0_4_1">• 调色板整块按两张截图逐像素对齐：色板 288px（96dp）见方，去数了 OPPO 的点阵——是 11 列 × 11 行、点距 24px、点 10px，不是之前猜的 9×11
+• 色板挂在画幅下沿下面 22dp（67px），和 OPPO 的 1836 对得上；之前是在黑区里竖直居中，整整低了 160px
+• 两颗圆钮回到离屏幕边 40dp，圆心和色板中线齐平；之前贴着色板、圆心还差了 27px
+• 板身配色按截图取色重做：顶部 (80,76,70) 到底部 (19,17,16) 的上浅下深，色偏收窄（之前泛绿）
+• 「柔光」下面只留「柔光」两个字，档位只在顶上读数里；重置换成回环箭头
+</string>    <string name="changelog_fallback">当前版本暂无更新日志。</string>
     <string name="guide_desc_target">角度引导：当前 %1$d 度，目标 %2$d 度</string>
     <string name="guide_desc_free">角度引导：当前 %1$d 度，不限制角度</string>
     <string name="location_rationale_title">允许写入拍摄地点？</string>
