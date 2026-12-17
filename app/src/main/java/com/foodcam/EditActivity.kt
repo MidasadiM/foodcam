@@ -13,6 +13,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -25,6 +27,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.foodcam.databinding.ActivityEditBinding
 import com.foodcam.ui.CropOverlayView
@@ -72,6 +75,15 @@ class EditActivity : AppCompatActivity() {
 
         /** 解码完成到完全显示用的淡入时长。再长会显得"加载中"。 */
         private const val FADE_IN_MS = 260L
+
+        /** 轮播卡占屏宽的比例，左右各露一条邻卡——和参考里那样一眼看得出能滑。 */
+        private const val CAROUSEL_CARD_RATIO = 0.82f
+
+        /** 卡与卡之间的缝。 */
+        private const val CAROUSEL_CARD_GAP_DP = 6f
+
+        /** 轮播底图长边：整块屏看够清楚，八档全算也不会吃掉几百兆。 */
+        private const val CAROUSEL_MAX = 900
     }
 
     private lateinit var binding: ActivityEditBinding
@@ -154,6 +166,40 @@ class EditActivity : AppCompatActivity() {
     /** 拖强度滑杆前的状态：松手时和现在不一样才记一条撤销。 */
     private var strengthEditStart: EditSnapshot? = null
 
+    // ---------- 整块滤镜轮播（点顶栏滤镜名进入） ----------
+
+    /** 铺满整屏的轮播层，挂在 Activity 的 content 里，不挤占页面自己的布局。 */
+    private lateinit var carouselRoot: FrameLayout
+    private lateinit var carouselList: RecyclerView
+    private lateinit var carouselName: TextView
+
+    private var carouselAdapter: CarouselAdapter? = null
+
+    /** 轮播里这一轮的滤镜顺序：进来的那一刻定下来，滑动过程中不重排。 */
+    private var carouselPresets: List<FoodPreset> = emptyList()
+
+    /** 轮播用的底图（原图缩到长边 900）：每张卡都从它套各自的滤镜。 */
+    private var carouselBase: Bitmap? = null
+
+    /** 每档滤镜算好的整块预览，按 preset.id 存；关掉时统一回收。 */
+    private val carouselCache = HashMap<String, Bitmap>()
+
+    /** 正在算的滤镜 id，防止来回滑时同一档排队算好几次。 */
+    private val carouselRendering = HashSet<String>()
+
+    /** 进轮播那一刻的状态：真换了滤镜才在收尾时压一条撤销。 */
+    private var carouselStart: EditSnapshot? = null
+
+    /** 轮播当前停在哪一档，用来判断名字要不要改。 */
+    private var carouselPresetId: String? = null
+
+    private var carouselOpen = false
+
+    /** 轮播卡片宽度，[layoutCarouselPadding] 量出来以后 adapter 才建卡。 */
+    private var carouselCardWidth = 0
+
+    private val carouselSnap = PagerSnapHelper()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityEditBinding.inflate(layoutInflater)
@@ -199,6 +245,25 @@ class EditActivity : AppCompatActivity() {
         submitOrdered()
         updateTip()
 
+        // 整块滤镜轮播挂在 content 上：它要盖住整页（连底部面板一起），
+        // 不能塞进这根竖排根布局里——那样只会把页面再往下撑高。
+        carouselRoot = layoutInflater.inflate(R.layout.view_filter_carousel, null) as FrameLayout
+        findViewById<FrameLayout>(android.R.id.content).addView(
+            carouselRoot,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        carouselList = carouselRoot.findViewById(R.id.carouselList)
+        carouselName = carouselRoot.findViewById(R.id.carouselName)
+        setupCarousel()
+        // 顶栏那个滤镜名就是入口：点它进整块轮播（等于系统相机里点「滤镜」）
+        binding.presetLabel.setOnClickListener {
+            Haptics.click(binding.presetLabel)
+            openFilterCarousel()
+        }
+
         binding.back.setOnClickListener {
             Haptics.tick(binding.back)
             when {
@@ -230,6 +295,7 @@ class EditActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    carouselOpen -> closeFilterCarousel(confirm = true)
                     cropMode -> exitCropMode(confirm = false)
                     adjustMode -> exitAdjustMode()
                     else -> {
@@ -416,10 +482,18 @@ class EditActivity : AppCompatActivity() {
             vm.original = null
             vm.rendered = null
         }
+        // 轮播开着就被系统收走的极端情况：算出来的整块预览一并放掉
+        carouselOpen = false
+        carouselCache.values.forEach { if (it !== original && !it.isRecycled) it.recycle() }
+        carouselCache.clear()
+        val carouselBaseNow = carouselBase
+        if (carouselBaseNow != null && carouselBaseNow !== original && !carouselBaseNow.isRecycled) {
+            carouselBaseNow.recycle()
+        }
+        carouselBase = null
         // 用 shutdown 不用 shutdownNow：保存正在压缩一张 2048 的大图，
         // 这时候中断会留下半截文件或者干脆丢照片
-        io.shutdown()
-        // 源图（拍摄/导入缓存）不在这里删：ReviewActivity 取消了编辑还要用它再保存，
+        io.shutdown()        // 源图（拍摄/导入缓存）不在这里删：ReviewActivity 取消了编辑还要用它再保存，
 // 由创建它的父页面在自己退出时统一清理（ReviewActivity.closeWithTransition）。
         // 调色页保存成功时，ReviewActivity 会收到 RESULT_OK 自己退出并清理。
         super.onDestroy()
@@ -458,6 +532,236 @@ class EditActivity : AppCompatActivity() {
         binding.tipText.text =
             getString(R.string.edit_applies_to, preset.examplesLine) +
                 "\n" + getString(preset.editTipRes)
+    }
+
+    // ---------- 整块滤镜轮播 ----------
+
+    private fun setupCarousel() {
+        carouselList.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        carouselSnap.attachToRecyclerView(carouselList)
+        carouselList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                syncCarouselCenter()
+            }
+
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) syncCarouselCenter()
+            }
+        })
+    }
+
+    /**
+     * 左右各留出「半张卡」的空白，第一张和最后一张才能像中间那样停在正中。
+     * 卡片宽度也从这里定，adapter 建卡时读 [carouselCardWidth]。
+     */
+    private fun layoutCarouselPadding() {
+        // 还没量到宽度时按屏宽算：卡片宽度必须在建卡之前定下来，
+        // 否则第一帧会拿 0 宽建卡，之后改不动
+        val w = carouselList.width.takeIf { it > 0 }
+            ?: resources.displayMetrics.widthPixels
+        if (w <= 0) return
+        val density = resources.displayMetrics.density
+        carouselCardWidth = (w * CAROUSEL_CARD_RATIO).toInt()
+        val margin = (CAROUSEL_CARD_GAP_DP * density).toInt()
+        val pad = ((w - carouselCardWidth) / 2 - margin).coerceAtLeast(0)
+        carouselList.setPadding(pad, (12 * density).toInt(), pad, (12 * density).toInt())
+    }
+
+    /** 停在哪张卡就把名字换成那一档，同时把照片换成那一档的样子。 */
+    private fun syncCarouselCenter() {
+        if (!carouselOpen) return
+        val snapped = carouselSnap.findSnapView(carouselList.layoutManager) ?: return
+        val pos = carouselList.getChildAdapterPosition(snapped)
+        val picked = carouselPresets.getOrNull(pos) ?: return
+        if (picked.id == carouselPresetId) return
+        carouselPresetId = picked.id
+        carouselName.text = picked.label
+        carouselPick(picked)
+    }
+
+    private fun onCarouselCardTap(position: Int) {
+        if (!carouselOpen) return
+        val picked = carouselPresets.getOrNull(position) ?: return
+        // 点当前这张 = 选中并收起；点旁边那张 = 先滑到它，不算确认
+        if (picked.id == preset.id && picked.id == carouselPresetId) {
+            Haptics.strong(binding.preview)
+            closeFilterCarousel(confirm = true)
+        } else {
+            Haptics.tick(carouselList)
+            carouselList.smoothScrollToPosition(position)
+        }
+    }
+
+    private fun openFilterCarousel() {
+        if (carouselOpen) return
+        // 裁剪/微调面板开着时不抢层：这两层各自有自己的一套确认动作
+        if (cropMode || adjustMode) return
+        val source = original ?: return
+        carouselOpen = true
+        carouselStart = snapshot()
+        carouselPresetId = preset.id
+        carouselBase = scaleForCarousel(source)
+        carouselCache.clear()
+        carouselRendering.clear()
+        carouselPresets = FoodPreset.ordered(prefs.favoritePresets(), prefs.recentPresets())
+        // 先定宽和两侧留白，再让 adapter 建卡
+        layoutCarouselPadding()
+        val adapter = CarouselAdapter()
+        carouselAdapter = adapter
+        carouselList.adapter = adapter
+        carouselName.text = preset.label
+        carouselRoot.alpha = 0f
+        carouselRoot.visibility = View.VISIBLE
+        carouselRoot.animate().alpha(1f).setDuration(160L).start()
+        val startIndex = carouselPresets.indexOfFirst { it.id == preset.id }.coerceAtLeast(0)
+        carouselList.post {
+            if (!carouselOpen) return@post
+            layoutCarouselPadding()
+            (carouselList.layoutManager as LinearLayoutManager)
+                .scrollToPositionWithOffset(startIndex, 0)
+            syncCarouselCenter()
+        }    }
+
+    /**
+     * [confirm]=true 表示点画面/返回确认：滤镜留下，名字和卡片边框一起收起。
+     * 中途一档档滑过去不记账，收尾时只在真换了滤镜的情况下压一条撤销。
+     */
+    private fun closeFilterCarousel(confirm: Boolean) {
+        if (!carouselOpen) return
+        carouselOpen = false
+        val start = carouselStart
+        carouselStart = null
+        carouselPresetId = null
+        if (confirm && start != null && start.presetId != preset.id) {
+            vm.undoStack.add(start)
+            vm.redoStack.clear()
+            updateUndoUi()
+            // 选过的档才进「最近用过」，一路滑过去的不算
+            prefs.pushRecentPreset(preset.id)
+            submitOrdered()
+        }
+        carouselRoot.animate().alpha(0f).setDuration(140L).withEndAction {
+            carouselRoot.visibility = View.GONE
+            // 先把卡上的图摘掉再回收，免得已回收的图还被画到
+            carouselAdapter?.releaseImages()
+            carouselList.adapter = null
+            carouselAdapter = null
+            // 卡上的图都还挂着，等这一层收掉了再回收
+            carouselCache.values.forEach { if (it !== original && !it.isRecycled) it.recycle() }
+            carouselCache.clear()
+            carouselRendering.clear()
+            val base = carouselBase
+            if (base != null && base !== original && !base.isRecycled) base.recycle()
+            carouselBase = null
+        }.start()
+        carouselList.scrollToPosition(0)
+    }
+
+    /** 轮播底图：长边缩到 900 就够一块整屏看了，八档全算也不至于撑爆内存。 */
+    private fun scaleForCarousel(source: Bitmap): Bitmap {
+        val longEdge = max(source.width, source.height)
+        if (longEdge <= CAROUSEL_MAX) return source
+        val scale = CAROUSEL_MAX.toFloat() / longEdge
+        return Bitmap.createScaledBitmap(
+            source,
+            (source.width * scale).roundToInt().coerceAtLeast(1),
+            (source.height * scale).roundToInt().coerceAtLeast(1),
+            true
+        )
+    }
+
+    private fun carouselBitmapFor(picked: FoodPreset): Bitmap? {
+        carouselCache[picked.id]?.let { return it }
+        val base = carouselBase ?: return null
+        if (!carouselRendering.add(picked.id)) return base
+        val adjust = adjustFor(picked)
+        io.execute {
+            val out = runCatching { ColorPipeline.apply(base, adjust) }.getOrNull()
+            main.post {
+                carouselRendering.remove(picked.id)
+                if (out == null) return@post
+                if (!carouselOpen) {
+                    out.recycle()
+                    return@post
+                }
+                carouselCache[picked.id] = out
+                val index = carouselPresets.indexOfFirst { it.id == picked.id }
+                // 刚 bind 过的卡才刷；排队到下一帧，别在布局中请求重绘
+                if (index >= 0) carouselList.post { carouselAdapter?.notifyItemChanged(index) }
+            }
+        }
+        return base
+    }
+
+    private inner class CarouselAdapter : RecyclerView.Adapter<CarouselAdapter.Holder>() {
+
+        inner class Holder(val frame: FrameLayout, val image: ImageView, val border: View) :
+            RecyclerView.ViewHolder(frame)
+
+        override fun getItemCount(): Int = carouselPresets.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+            val density = resources.displayMetrics.density
+            val card = FrameLayout(parent.context)
+            card.layoutParams = RecyclerView.LayoutParams(
+                carouselCardWidth,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            ).apply {
+                marginStart = (CAROUSEL_CARD_GAP_DP * density).toInt()
+                marginEnd = (CAROUSEL_CARD_GAP_DP * density).toInt()
+            }
+            val image = ImageView(parent.context)
+            image.scaleType = ImageView.ScaleType.FIT_CENTER
+            image.setBackgroundResource(R.drawable.bg_carousel_card)
+            image.clipToOutline = true
+            card.addView(
+                image,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+            // 边框只给当前这一张，和相机页取景框那圈描边同一份资源
+            val border = View(parent.context)
+            border.setBackgroundResource(R.drawable.bg_filter_frame)
+            card.addView(
+                border,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+            return Holder(card, image, border)
+        }
+
+        override fun onBindViewHolder(holder: Holder, position: Int) {
+            val picked = carouselPresets.getOrNull(position) ?: return
+            holder.image.setImageBitmap(carouselBitmapFor(picked))
+            holder.border.visibility = if (picked.id == preset.id) View.VISIBLE else View.GONE
+            holder.frame.setOnClickListener { onCarouselCardTap(holder.bindingAdapterPosition) }
+        }
+
+        /** 收起前把卡上的图摘掉，之后调用方才能安心回收那些位图。 */
+        fun releaseImages() {
+            for (i in 0 until carouselList.childCount) {
+                val item = carouselList.getChildAt(i) ?: continue
+                val holder = carouselList.getChildViewHolder(item)
+                if (holder is Holder) holder.image.setImageDrawable(null)
+            }
+        }
+    }
+
+    /** 轮播里换档：只换照片和状态，不往撤销栈里记。 */
+    private fun carouselPick(picked: FoodPreset) {
+        preset = picked
+        prefs.presetId = picked.id
+        vm.presetId = picked.id
+        binding.presetLabel.text = picked.label
+        presetAdapter.select(picked.id)
+        updateTip()
+        requestRender()
+        // 边框要跟着换到新的那张上
+        carouselList.post { carouselAdapter?.notifyDataSetChanged() }
     }
 
     /** 微调入口右侧读数：没动过显示「默认」，动过显示改了几项。 */
@@ -924,8 +1228,11 @@ class EditActivity : AppCompatActivity() {
 
     // ---------- 渲染 ----------
 
-    private fun currentAdjust(): ColorPipeline.Adjust {
-        val base = ColorPipeline.blend(preset.adjust, strength)
+    private fun currentAdjust(): ColorPipeline.Adjust = adjustFor(preset)
+
+    /** 某一档滤镜套上当前强度、再叠手动微调后的最终参数；轮播里每张卡也走这一条。 */
+    private fun adjustFor(source: FoodPreset): ColorPipeline.Adjust {
+        val base = ColorPipeline.blend(source.adjust, strength)
         return base.copy(
             warmth = (base.warmth + manual.warmth / 100f).coerceIn(-1f, 1f),
             tint = (base.tint + manual.tint / 100f).coerceIn(-1f, 1f),
