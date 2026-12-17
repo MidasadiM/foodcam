@@ -71,4 +71,25 @@ class DeviceNamesTest {
     fun noMarketPropertyReturnsNull() {
         assertNull(DeviceNames.pickMarketValue { null })
     }
+
+    @Test
+    fun stripsSatelliteVariantSuffix() {
+        assertEquals(
+            "OPPO Find X8 Ultra",
+            DeviceNames.resolveModel("PKU110", "OPPO Find X8 Ultra 卫星通信版")
+        )
+    }
+
+    @Test
+    fun keepsPlainModelWithoutSuffix() {
+        assertEquals(
+            "OPPO Find X8 Ultra",
+            DeviceNames.stripVariantSuffix("OPPO Find X8 Ultra")
+        )
+    }
+
+    @Test
+    fun suffixAloneIsKeptInsteadOfBecomingEmpty() {
+        assertEquals("卫星通信版", DeviceNames.stripVariantSuffix("卫星通信版"))
+    }
 }

@@ -23,15 +23,38 @@ object DeviceNames {
         "ro.vendor.oppo.market.name"
     )
 
+    /** 按长度降序尝试，先剥长尾巴再剥短的。 */
+    private val VARIANT_SUFFIXES = listOf("卫星通信版", "卫星通信", "卫星版")
+
     /** 供 EXIF 写入和关于页使用的当前机型名。 */
     fun currentModel(): String =
         resolveModel(Build.MODEL, readMarketName()).ifBlank { Build.UNKNOWN }
 
     /** 纯选择逻辑，方便 JVM 单测：市场名非空时优先，否则用系统 MODEL。 */
     fun resolveModel(rawModel: String?, marketName: String?): String {
-        val market = clean(marketName)
+        val market = clean(marketName)?.let(::stripVariantSuffix)
         if (market != null) return market
-        return clean(rawModel).orEmpty()
+        return clean(rawModel)?.let(::stripVariantSuffix).orEmpty()
+    }
+
+    /**
+     * 去掉只描述销售/网络版本的尾巴，只保留机型本体。
+     * 例如 OPPO 的 `ro.vendor.oplus.market.name` 在卫星通信版机器上是
+     * `OPPO Find X8 Ultra 卫星通信版`，用户只想看到 `OPPO Find X8 Ultra`。
+     */
+    internal fun stripVariantSuffix(name: String): String {
+        var result = name.trim()
+        var changed = true
+        while (changed) {
+            changed = false
+            for (suffix in VARIANT_SUFFIXES) {
+                if (result.length > suffix.length && result.endsWith(suffix)) {
+                    result = result.dropLast(suffix.length).trimEnd()
+                    changed = true
+                }
+            }
+        }
+        return result
     }
 
     internal fun pickMarketValue(reader: (String) -> String?): String? {
