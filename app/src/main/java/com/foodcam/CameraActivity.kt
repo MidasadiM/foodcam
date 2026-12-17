@@ -1085,10 +1085,13 @@ class CameraActivity : AppCompatActivity() {
         menuOpen = true
         collapseOnBack.isEnabled = true
         binding.filterEntry.isSelected = true
-        // 进选择态这两颗先收起来：画面外面已经压黑，读数留在黑里没意义；
-        // 滤镜入口本身也藏掉，退出靠点画面或返回键
+        // 进选择态这几颗先收起来：画面外面已经压黑，读数留在黑里没意义；
+        // 滤镜入口本身也藏掉，退出靠点画面或返回键。
+        // 底部那句拍摄提示（「斜45°，让红油有光泽」）也藏掉，位置让给滤镜名胶囊；
+        // 用 INVISIBLE 不用 GONE——GONE 的 View 不参与布局，胶囊就没法对齐它的中线了。
         binding.filterEntry.visibility = View.GONE
         binding.levelBadge.visibility = View.GONE
+        binding.hint.visibility = View.INVISIBLE
         layoutFilterFrame()
         updateFilterFrameName(animated = false)
         binding.filterFrame.visibility = View.VISIBLE
@@ -1105,6 +1108,8 @@ class CameraActivity : AppCompatActivity() {
         collapseOnBack.isEnabled = false
         binding.filterEntry.isSelected = false
         binding.filterEntry.visibility = View.VISIBLE
+        binding.hint.visibility = View.VISIBLE
+        binding.hint.alpha = 1f
         updateLevelBadge()
         binding.filterFrame.animate().cancel()
         binding.filterFrame.animate().alpha(0f).setDuration(140).withEndAction {
@@ -1138,11 +1143,11 @@ class CameraActivity : AppCompatActivity() {
             dp(18).toFloat()
         )
 
-        // 名字压在画面下方三分之二处，和系统相机那颗标签一个位置：不挡主体、眼睛不用离开画面。
+        // 名字胶囊放在原来底部那句提示语的位置上（提示语在选择态里被藏了，位置让给它）：
+        // 水平居中、竖向就跟 hint 的中线对齐。
         //
-        // 横屏时画布不转，这颗胶囊的物理位置也不动，所以它在画布坐标里会落到「画面左右某条边的中段」：
-        // 90° 时用户的"下方"是画布左边，270° 时是右边（和 layoutPreviewBox 里 hint 用的是同一条规则）。
-        // 位置按中心点算，胶囊自己已经绕中心转了 glyphRotation（见 setUiRotation），所以横过来看字还是正的。
+        // 横屏画布不转，hint 的物理位置也不动（只是整颗转了 90°），所以这里也不按朝向另算，
+        // 直接跟 hint 的中线走——横过来看，名字还在同一个物理点上，只是字跟着躺下。
         val name = binding.filterNameBox
         name.measure(
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
@@ -1150,24 +1155,10 @@ class CameraActivity : AppCompatActivity() {
         )
         val nameW = name.measuredWidth
         val nameH = name.measuredHeight
-        val cx: Int
-        val cy: Int
-        when (glyphRotation) {
-            90f, 180f -> {
-                cx = box[0] + box[2] - (box[2] * NAME_ALONG).toInt()
-                cy = box[1] + box[3] / 2
-            }
-
-            270f -> {
-                cx = box[0] + (box[2] * NAME_ALONG).toInt()
-                cy = box[1] + box[3] - box[3] / 2
-            }
-
-            else -> {
-                cx = box[0] + box[2] / 2
-                cy = box[1] + (box[3] * NAME_ALONG).toInt()
-            }
-        }
+        val hint = binding.hint
+        val cx = box[0] + box[2] / 2
+        // hint 是 INVISIBLE 而不是 GONE，布局位置一直在；万一还没量出来，退回画面下沿往里 24dp
+        val cy = if (hint.height > 0) (hint.top + hint.bottom) / 2 else box[1] + box[3] - dp(24)
         val nameLp = name.layoutParams as FrameLayout.LayoutParams
         nameLp.gravity = Gravity.TOP or Gravity.START
         nameLp.leftMargin = cx - nameW / 2
