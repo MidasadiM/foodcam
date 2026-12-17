@@ -280,6 +280,12 @@
 • 滤镜支持长按收藏与最近使用排序
 • 相册多选新增批量分享
 • 照片命名改为 FoodCam_日期_时间，同秒冲突自动追加序号</string>
+    <string name="changelog_0_2_4">• 新增安装包指纹校验：同一版本号若被撤包或覆盖更新，也会提示重新下载
+• 关于页可查看当前安装包 SHA-256 指纹
+• 取景三分构图线默认关闭，点右上角「构图」时显示，也可在设置里常开
+• 恢复「鲜辣」「酥脆」「奶香」三档滤镜的拍摄引导图
+• 照片命名改为 FoodCam_日期_时间，同秒冲突自动追加序号
+• 滤镜支持长按收藏与最近使用排序，相册多选支持批量分享</string>
     <string name="changelog_fallback">当前版本暂无更新日志。</string>
     <string name="guide_desc_target">角度引导：当前 %1$d 度，目标 %2$d 度</string>
     <string name="guide_desc_free">角度引导：当前 %1$d 度，不限制角度</string>
