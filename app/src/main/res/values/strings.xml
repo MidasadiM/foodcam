@@ -267,4 +267,42 @@
     <string name="location_skip">暂不开启</string>
     <string name="location_denied_hint">未开启定位，成片不会写入地点</string>
     <string name="location_missing_this_shot">未获取到定位，本张没有写入地点</string>
+    <!-- 手动微调 -->
+    <string name="edit_adjust">微调</string>
+    <string name="edit_adjust_default">默认</string>
+    <string name="edit_adjust_count">已调 %1$d 项</string>
+    <string name="adjust_title">微调</string>
+    <string name="adjust_hint">拖动后实时预览，0 表示不改变；负值反向调节</string>
+    <string name="adjust_warmth">色温</string>
+    <string name="adjust_tint">色调</string>
+    <string name="adjust_contrast">对比</string>
+    <string name="adjust_saturation">饱和</string>
+    <string name="adjust_highlights">高光</string>
+    <string name="adjust_shadows">阴影</string>
+    <string name="adjust_vignette">暗角</string>
+    <string name="adjust_reset">重置</string>
+    <string name="adjust_done">完成</string>
+
+    <!-- 隐私 -->
+    <string name="settings_strip_exif">保存时移除隐私信息</string>
+    <string name="settings_strip_exif_sub">保存的照片不写入地点、机型和拍摄参数</string>
+
+    <!-- 成片信息 -->
+    <string name="viewer_info">成片信息</string>
+    <string name="info_title">成片信息</string>
+    <string name="info_close">关闭</string>
+    <string name="info_none">未记录</string>
+    <string name="info_time">拍摄时间</string>
+    <string name="info_device">机型</string>
+    <string name="info_size">尺寸</string>
+    <string name="info_file">文件大小</string>
+    <string name="info_param">拍摄参数</string>
+    <string name="info_location">地点</string>
+    <string name="info_software">软件</string>
+    <string name="info_privacy_on">保存时移除隐私信息：已开启</string>
+    <string name="info_privacy_off">保存时移除隐私信息：已关闭（可在设置中修改）</string>
+    <string name="info_exposure">%1$s 秒</string>
+    <string name="info_aperture">f/%1$s</string>
+    <string name="info_focal">%1$s mm</string>
+    <string name="info_focal35">%1$s mm（35mm 等效）</string>
 </resources>

@@ -128,8 +128,8 @@ object PhotoExif {
     /** 调完色写进临时 jpg 文件后再补 EXIF。用文件路径写：android.media.ExifInterface 对
      * FileDescriptor 调 saveAttributes() 在部分机型上会把 APP1 段写坏，导致相册/看图页解码失败，
      * 所以旧的 copyInto(FileDescriptor) 路径已经彻底删除，禁止再加回来。 */
-    fun copyToFile(destPath: String, sourcePath: String?, location: Location?) {
-        val values = readSource(sourcePath, location)
+    fun copyToFile(destPath: String, sourcePath: String?, location: Location?, stripPrivate: Boolean = false) {
+        val values = readSource(sourcePath, location, stripPrivate)
         if (values.isEmpty()) return
         runCatching {
             val exif = android.media.ExifInterface(destPath)
@@ -139,12 +139,23 @@ object PhotoExif {
     }
 
     /** 源文件的 EXIF，加上兜底值；这里是"能写什么"的唯一来源。 */
-    private fun readSource(path: String?, location: Location?): Map<String, String> {
+    private fun readSource(path: String?, location: Location?, stripPrivate: Boolean): Map<String, String> {
         val out = linkedMapOf<String, String>()
         val src = if (path != null) {
             runCatching { android.media.ExifInterface(path) }.getOrNull()
         } else {
             null
+        }
+
+        val srcStamp = src?.getAttribute(android.media.ExifInterface.TAG_DATETIME_ORIGINAL)
+            ?.takeIf { it.isNotBlank() } ?: stampOf(System.currentTimeMillis())
+        if (stripPrivate) {
+            // 只留方向和拍摄时间；地点、机型、镜头/曝光参数全部不写。
+            out[android.media.ExifInterface.TAG_ORIENTATION] =
+                android.media.ExifInterface.ORIENTATION_NORMAL.toString()
+            out[android.media.ExifInterface.TAG_DATETIME] = srcStamp
+            out[android.media.ExifInterface.TAG_DATETIME_ORIGINAL] = srcStamp
+            return out
         }
 
         fun copy(tag: String) {

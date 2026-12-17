@@ -154,4 +154,22 @@
         <item name="android:src">@drawable/ic_chevron_right</item>
     </style>
 
+    <!-- 微调弹窗：每行 44dp，滑杆与面板同色 -->
+    <style name="AdjustRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+
+    <style name="AdjustSeek">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:progressBackgroundTint">@color/divider</item>
+        <item name="android:progressTint">@color/brand</item>
+        <item name="android:thumb">@drawable/seek_thumb</item>
+    </style>
 </resources>

@@ -95,6 +95,28 @@
             </LinearLayout>
         </LinearLayout>
 
+        <LinearLayout
+            style="@style/AboutRow"
+            android:layout_marginTop="8dp"
+            android:background="@color/surface_raised"
+            android:orientation="horizontal">
+
+            <LinearLayout style="@style/AboutRowText">
+                <TextView
+                    style="@style/AboutRowTitle"
+                    android:text="@string/settings_strip_exif" />
+
+                <TextView
+                    style="@style/AboutRowSub"
+                    android:text="@string/settings_strip_exif_sub" />
+            </LinearLayout>
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/stripExifSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp" />
+        </LinearLayout>
         <!-- 更新 -->
         <TextView
             style="@style/Etch"

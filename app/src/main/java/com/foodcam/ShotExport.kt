@@ -72,7 +72,8 @@ object ShotExport {
         preset: FoodPreset,
         strength: Float,
         sharpenPercent: Int,
-        displayName: String
+        displayName: String,
+        stripPrivate: Boolean = false
     ): Uri? {
         val full = load(context, path, aspect, SAVE_MAX) ?: return null
         val adjust = ColorPipeline.blend(preset.adjust, strength)
@@ -80,7 +81,7 @@ object ShotExport {
         val out = ColorPipeline.apply(full, adjust)
         full.recycle()
         // sourcePath 交给它去把原图的 EXIF（机型 / ISO / 快门 / 光圈 / 位置）抄回来
-        val uri = ImageStore.saveJpeg(context, out, displayName, path)
+        val uri = ImageStore.saveJpeg(context, out, displayName, path, stripPrivate)
         out.recycle()
         return uri
     }

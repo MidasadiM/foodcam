@@ -69,6 +69,11 @@ class Prefs(context: Context) {
         get() = sp.getLong(KEY_LAST_CHECK, 0L)
         set(value) = sp.edit().putLong(KEY_LAST_CHECK, value).apply()
 
+    /** 保存时是否去掉地点、机型和拍摄参数等隐私 EXIF。 */
+    var stripPrivateExif: Boolean
+        get() = sp.getBoolean(KEY_STRIP_PRIVATE, false)
+        set(value) = sp.edit().putBoolean(KEY_STRIP_PRIVATE, value).apply()
+
     /** 定位权限说明弹窗是否已经问过一次（拒绝后不再每次进拍摄页都弹）。 */
     var locationAsked: Boolean
         get() = sp.getBoolean(KEY_LOCATION_ASKED, false)
@@ -87,6 +92,7 @@ class Prefs(context: Context) {
         const val KEY_LAST_COUNT = "last_count"
         const val KEY_LAST_CHECK = "last_check"
         const val KEY_LOCATION_ASKED = "location_asked"
+        const val KEY_STRIP_PRIVATE = "strip_private_exif"
     }
 }
 

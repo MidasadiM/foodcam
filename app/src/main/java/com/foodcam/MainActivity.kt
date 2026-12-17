@@ -427,7 +427,7 @@ class MainActivity : AppCompatActivity() {
             }
             val out = ColorPipeline.apply(source, adjust)
             source.recycle()
-            val ok = ImageStore.overwrite(applicationContext, uri, out, tmp.absolutePath)
+            val ok = ImageStore.overwrite(applicationContext, uri, out, tmp.absolutePath, Prefs(applicationContext).stripPrivateExif)
             out.recycle()
             return ok
         } finally {

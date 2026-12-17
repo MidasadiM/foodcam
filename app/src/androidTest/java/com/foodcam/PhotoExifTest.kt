@@ -72,4 +72,37 @@ class PhotoExifTest {
         source.delete()
         dest.delete()
     }
+
+    @Test
+    fun copyToFile_stripPrivateRemovesGpsAndCameraFields() {
+        val dir = File(System.getProperty("java.io.tmpdir") ?: "/data/local/tmp", "fc_exif_test")
+        dir.mkdirs()
+        val source = File(dir, "source_strip.jpg")
+        val dest = File(dir, "dest_strip.jpg")
+        writeJpeg(source, Color.RED)
+        writeJpeg(dest, Color.BLUE)
+
+        val loc = Location("test").apply {
+            latitude = 22.5431
+            longitude = 114.0579
+            time = 1_797_392_139_448L
+        }
+        val meta = PhotoExif.Meta(200, 10_000_000L, 1.8f, 5.4f, 24)
+        PhotoExif.tagCapture(source.absolutePath, meta, loc)
+        PhotoExif.copyToFile(dest.absolutePath, source.absolutePath, loc, stripPrivate = true)
+
+        val out = ExifInterface(dest.absolutePath)
+        assertEquals(null, out.getAttribute(ExifInterface.TAG_GPS_LATITUDE))
+        assertEquals(null, out.getAttribute(ExifInterface.TAG_MODEL))
+        assertEquals(null, out.getAttribute(ExifInterface.TAG_ISO))
+        assertEquals(null, out.getAttribute(ExifInterface.TAG_SOFTWARE))
+        assertEquals(
+            ExifInterface.ORIENTATION_NORMAL.toString(),
+            out.getAttribute(ExifInterface.TAG_ORIENTATION)
+        )
+        assertNotNull(out.getAttribute(ExifInterface.TAG_DATETIME))
+
+        source.delete()
+        dest.delete()
+    }
 }

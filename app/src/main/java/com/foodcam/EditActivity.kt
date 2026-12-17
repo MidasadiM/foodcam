@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.ImageView
 import android.widget.SeekBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
@@ -95,6 +96,8 @@ class EditActivity : AppCompatActivity() {
     private var preset: FoodPreset = FoodPreset.ALL.first()
     private var strength: Float = 0.7f
     private var sharpenPercent: Int = 0
+    private var manual = ManualAdjust()
+    private var adjustDialog: AlertDialog? = null
 
     /** 拍摄时选的成片比例；null 表示不裁（相册导入的图走这条）。 */
     private var aspect: CaptureAspect? = null
@@ -170,6 +173,8 @@ class EditActivity : AppCompatActivity() {
         )
         strength = if (vm.strength >= 0f) vm.strength else prefs.strength / 100f
         sharpenPercent = vm.sharpenPercent ?: prefs.sharpenPercent
+        manual = vm.manual ?: ManualAdjust()
+        vm.manual = manual
         // 拍摄页带了比例就按它裁；相册导入没带，保持原图
         aspect = intent.getStringExtra(EXTRA_ASPECT)?.let { CaptureAspect.byId(it) }
         vm.presetId = preset.id
@@ -233,6 +238,7 @@ class EditActivity : AppCompatActivity() {
         binding.strengthValue.text = getString(R.string.edit_strength_value, (strength * 100).toInt())
         binding.sharpenSeek.progress = sharpenPercent
         updateSharpenUi()
+        updateAdjustUi()
 
         binding.cropButton.setOnClickListener {
             Haptics.tick(binding.cropButton)
@@ -243,6 +249,15 @@ class EditActivity : AppCompatActivity() {
             Haptics.tick(binding.cropButton)
             enterCropMode()
         }
+        binding.adjustButton.setOnClickListener {
+            Haptics.tick(binding.adjustButton)
+            showAdjustDialog()
+        }
+        binding.adjustValue.setOnClickListener {
+            Haptics.tick(binding.adjustButton)
+            showAdjustDialog()
+        }
+        Press.attach(binding.adjustButton, binding.adjustValue)
         binding.rotateButton.setOnClickListener {
             Haptics.click(binding.rotateButton)
             if (cropMode) return@setOnClickListener
@@ -457,6 +472,120 @@ class EditActivity : AppCompatActivity() {
         }
     }
 
+    /** 微调入口右侧读数：没动过显示「默认」，动过显示改了几项。 */
+    private fun updateAdjustUi() {
+        val n = manual.changedCount
+        binding.adjustValue.text = if (n == 0) {
+            getString(R.string.edit_adjust_default)
+        } else {
+            getString(R.string.edit_adjust_count, n)
+        }
+    }
+
+    private fun adjustValueText(v: Int): String = if (v > 0) "+$v" else v.toString()
+
+    private fun showAdjustDialog() {
+        if (cropMode || adjustDialog?.isShowing == true) return
+        val view = layoutInflater.inflate(R.layout.dialog_adjust, null)
+        val start = snapshot()
+        val dialog = AlertDialog.Builder(this).setView(view).create()
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+
+        val rows = listOf(
+            Triple(view.findViewById<SeekBar>(R.id.adjustWarmth), view.findViewById<TextView>(R.id.adjustWarmthValue), 0),
+            Triple(view.findViewById<SeekBar>(R.id.adjustTint), view.findViewById<TextView>(R.id.adjustTintValue), 1),
+            Triple(view.findViewById<SeekBar>(R.id.adjustContrast), view.findViewById<TextView>(R.id.adjustContrastValue), 2),
+            Triple(view.findViewById<SeekBar>(R.id.adjustSaturation), view.findViewById<TextView>(R.id.adjustSaturationValue), 3),
+            Triple(view.findViewById<SeekBar>(R.id.adjustHighlights), view.findViewById<TextView>(R.id.adjustHighlightsValue), 4),
+            Triple(view.findViewById<SeekBar>(R.id.adjustShadows), view.findViewById<TextView>(R.id.adjustShadowsValue), 5),
+            Triple(view.findViewById<SeekBar>(R.id.adjustVignette), view.findViewById<TextView>(R.id.adjustVignetteValue), 6)
+        )
+
+        fun valueOf(index: Int): Int = when (index) {
+            0 -> manual.warmth
+            1 -> manual.tint
+            2 -> manual.contrast
+            3 -> manual.saturation
+            4 -> manual.highlights
+            5 -> manual.shadows
+            else -> manual.vignette
+        }
+
+        fun setValue(index: Int, v: Int) {
+            manual = when (index) {
+                0 -> manual.copy(warmth = v)
+                1 -> manual.copy(tint = v)
+                2 -> manual.copy(contrast = v)
+                3 -> manual.copy(saturation = v)
+                4 -> manual.copy(highlights = v)
+                5 -> manual.copy(shadows = v)
+                else -> manual.copy(vignette = v)
+            }
+            vm.manual = manual
+            updateAdjustUi()
+        }
+
+        for ((seek, valueView, index) in rows) {
+            seek.setMin(-100)
+            seek.setMax(100)
+            seek.setProgress(valueOf(index))
+            valueView.setText(adjustValueText(valueOf(index)))
+            seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    setValue(index, progress)
+                    valueView.setText(adjustValueText(progress))
+                    requestRender()
+                }
+
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                    Haptics.tick(seekBar)
+                }
+
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    Haptics.tick(seekBar)
+                }
+            })
+        }
+
+        fun syncRows() {
+            for ((seek, valueView, index) in rows) {
+                val v = valueOf(index)
+                if (seek.getProgress() != v) seek.setProgress(v)
+                valueView.setText(adjustValueText(v))
+            }
+        }
+
+        view.findViewById<View>(R.id.adjustReset).setOnClickListener {
+            Haptics.tick(it)
+            manual = ManualAdjust()
+            vm.manual = manual
+            syncRows()
+            updateAdjustUi()
+            requestRender()
+        }
+        view.findViewById<View>(R.id.adjustDone).setOnClickListener {
+            Haptics.click(it)
+            dialog.dismiss()
+        }
+        dialog.setOnDismissListener {
+            if (snapshot() != start) {
+                vm.undoStack.add(start)
+                vm.redoStack.clear()
+                updateUndoUi()
+            }
+            adjustDialog = null
+        }
+        adjustDialog = dialog
+        dialog.show()
+        val dm = resources.displayMetrics
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        dialog.window?.setLayout(
+            (dm.widthPixels * if (landscape) 0.58f else 0.9f).toInt(),
+            (dm.heightPixels * if (landscape) 0.9f else 0.72f).toInt()
+        )
+    }
+
     // ---------- 裁剪模式 ----------
 
     private fun bindCropBar() {
@@ -640,7 +769,7 @@ class EditActivity : AppCompatActivity() {
     // ---------- 撤销 / 重做 ----------
 
     private fun snapshot(): EditSnapshot =
-        EditSnapshot(preset.id, strength, sharpenPercent, rotateSteps, cropRect)
+        EditSnapshot(preset.id, strength, sharpenPercent, rotateSteps, cropRect, manual)
 
     /** 改动之前先把当前状态压进撤销栈；任何新动作都会清空重做栈。 */
     private fun pushHistory() {
@@ -667,9 +796,11 @@ class EditActivity : AppCompatActivity() {
         sharpenPercent = s.sharpenPercent
         rotateSteps = s.rotateSteps
         cropRect = s.cropRect
+        manual = s.manual
         vm.presetId = preset.id
         vm.strength = strength
         vm.sharpenPercent = sharpenPercent
+        vm.manual = manual
         vm.rotateSteps = rotateSteps
         vm.cropRect = cropRect
         if (cropMode) {
@@ -690,6 +821,7 @@ class EditActivity : AppCompatActivity() {
         presetAdapter.select(preset.id)
         updateTip()
         updateSharpenUi()
+        updateAdjustUi()
         updateCropUi()
         val pct = (strength * 100).roundToInt()
         binding.strengthSeek.progress = pct
@@ -713,6 +845,13 @@ class EditActivity : AppCompatActivity() {
     private fun currentAdjust(): ColorPipeline.Adjust {
         val base = ColorPipeline.blend(preset.adjust, strength)
         return base.copy(
+            warmth = (base.warmth + manual.warmth / 100f).coerceIn(-1f, 1f),
+            tint = (base.tint + manual.tint / 100f).coerceIn(-1f, 1f),
+            contrast = (base.contrast + manual.contrast / 200f).coerceIn(0.5f, 1.5f),
+            saturation = (base.saturation + manual.saturation / 100f).coerceIn(0f, 2f),
+            highlights = (base.highlights + manual.highlights / 100f).coerceIn(-1f, 1f),
+            shadows = (base.shadows + manual.shadows / 100f).coerceIn(-1f, 1f),
+            vignette = (base.vignette + manual.vignette / 100f).coerceIn(0f, 1f),
             sharpen = ColorPipeline.SHARPEN_MAX * sharpenPercent / 100f
         )
     }
@@ -905,6 +1044,7 @@ class EditActivity : AppCompatActivity() {
         // 存盘要用的是"按下保存这一刻"的裁切/旋转；跑在后台那几百毫秒里用户再转一下不该影响这张
         val rotate = rotateSteps
         val crop = cropRect
+        val stripPrivate = prefs.stripPrivateExif
 
         io.execute {
             val full = decode(path, SAVE_MAX, rotate, crop)
@@ -917,14 +1057,15 @@ class EditActivity : AppCompatActivity() {
             full.recycle()
             // 导入来的照片覆盖它自己那条，不产生第二张；其它来源（拍摄、再调色）照旧新建
             val target = replaceUri
-            val uri = if (target != null && ImageStore.overwrite(applicationContext, target, out, path)) {
+            val uri = if (target != null && ImageStore.overwrite(applicationContext, target, out, path, stripPrivate)) {
                 target
             } else {
                 ImageStore.saveJpeg(
                     applicationContext,
                     out,
                     "shiguang_${System.currentTimeMillis()}.jpg",
-                    path
+                    path,
+                    stripPrivate
                 )
             }
             out.recycle()

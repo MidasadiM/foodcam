@@ -82,14 +82,14 @@ object ImageStore {
      *
      * 用 "wt" 截断打开：默认 "w" 在某些实现上是接着写，图会变成"新图 + 旧图尾巴"。
      */
-    fun overwrite(context: Context, uri: Uri, bitmap: Bitmap, sourcePath: String? = null): Boolean {
+    fun overwrite(context: Context, uri: Uri, bitmap: Bitmap, sourcePath: String? = null, stripPrivate: Boolean = false): Boolean {
         val resolver = context.contentResolver
         val tmp = File(context.cacheDir, "save_${System.currentTimeMillis()}.jpg")
         return try {
             FileOutputStream(tmp).use { out ->
                 if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)) return false
             }
-            PhotoExif.copyToFile(tmp.absolutePath, sourcePath, PhotoExif.lastLocation())
+            PhotoExif.copyToFile(tmp.absolutePath, sourcePath, PhotoExif.lastLocation(), stripPrivate)
             val out = resolver.openOutputStream(uri, "wt") ?: return false
             out.use { target ->
                 tmp.inputStream().use { it.copyTo(target) }
@@ -113,7 +113,8 @@ object ImageStore {
         context: Context,
         bitmap: Bitmap,
         displayName: String,
-        sourcePath: String? = null
+        sourcePath: String? = null,
+        stripPrivate: Boolean = false
     ): Uri? {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
@@ -134,7 +135,7 @@ object ImageStore {
                     return null
                 }
             }
-            PhotoExif.copyToFile(tmp.absolutePath, sourcePath, PhotoExif.lastLocation())
+            PhotoExif.copyToFile(tmp.absolutePath, sourcePath, PhotoExif.lastLocation(), stripPrivate)
             val stream = resolver.openOutputStream(uri)
             if (stream == null) {
                 resolver.delete(uri, null, null)

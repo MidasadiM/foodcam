@@ -157,7 +157,8 @@ class ReviewActivity : AppCompatActivity() {
                 preset,
                 prefs.strength / 100f,
                 prefs.sharpenPercent,
-                "shiguang_${System.currentTimeMillis()}.jpg"
+                "shiguang_${System.currentTimeMillis()}.jpg",
+                prefs.stripPrivateExif
             )
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread

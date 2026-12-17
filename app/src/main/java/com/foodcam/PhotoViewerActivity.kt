@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.content.Intent
+import android.media.ExifInterface
+import android.provider.MediaStore
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -133,6 +135,10 @@ class PhotoViewerActivity : AppCompatActivity() {
             Haptics.click(binding.reedit)
             reedit()
         }
+        binding.info.setOnClickListener {
+            Haptics.tick(binding.info)
+            showInfo()
+        }
         binding.delete.setOnClickListener {
             Haptics.tick(binding.delete)
             confirmDelete()
@@ -145,7 +151,7 @@ class PhotoViewerActivity : AppCompatActivity() {
         // 返回手势跟手：这一页是"看一张图"，退回去没有哪颗按钮可以缩回去，
         // 所以只做跟手缩放，松手直接 finish
         Transitions.installBackGesture(this)
-        Press.attach(binding.back, binding.reedit, binding.delete, binding.share)
+        Press.attach(binding.back, binding.reedit, binding.delete, binding.share, binding.info)
         binding.photoBox.setOnTouchListener { _, event ->
             scaleDetector.onTouchEvent(event)
             gestureDetector.onTouchEvent(event)
@@ -245,6 +251,105 @@ class PhotoViewerActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** 读取当前照片的 EXIF，弹窗展示拍摄时间、机型、参数、地点与文件信息。 */
+    private fun showInfo() {
+        if (binding.info.isEnabled == false) return
+        binding.info.isEnabled = false
+        io.execute {
+            val text = buildInfoText()
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                binding.info.isEnabled = true
+                AlertDialog.Builder(this)
+                    .setTitle(getString(R.string.info_title))
+                    .setMessage(text)
+                    .setPositiveButton(getString(R.string.info_close), null)
+                    .show()
+            }
+        }
+    }
+
+    private fun buildInfoText(): String {
+        val none = getString(R.string.info_none)
+        val exif = runCatching {
+            contentResolver.openInputStream(uri)?.use { ExifInterface(it) }
+        }.getOrNull()
+
+        fun exifText(tag: String): String =
+            exif?.getAttribute(tag)?.takeIf { it.isNotBlank() } ?: none
+
+        val date = (exif?.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+            ?.takeIf { it.isNotBlank() }
+            ?: exif?.getAttribute(ExifInterface.TAG_DATETIME))
+            ?.replaceFirst(Regex("^(\\d{4}):(\\d{2}):(\\d{2})"), "$1-$2-$3")
+            ?: none
+        val make = exif?.getAttribute(ExifInterface.TAG_MAKE)?.trim().orEmpty()
+        val model = exif?.getAttribute(ExifInterface.TAG_MODEL)?.trim().orEmpty()
+        val device = listOf(make, model).filter { it.isNotBlank() }.joinToString(" ").ifBlank { none }
+        val software = exifText(ExifInterface.TAG_SOFTWARE)
+
+        val iso = exif?.getAttribute(ExifInterface.TAG_ISO)?.takeIf { it.isNotBlank() }
+            ?: exif?.getAttribute(ExifInterface.TAG_ISO_SPEED_RATINGS)?.takeIf { it.isNotBlank() }
+        val exposure = exif?.getAttribute(ExifInterface.TAG_EXPOSURE_TIME)?.takeIf { it.isNotBlank() }
+        val aperture = exif?.getAttribute(ExifInterface.TAG_F_NUMBER)?.takeIf { it.isNotBlank() }
+            ?: exif?.getAttribute(ExifInterface.TAG_APERTURE)?.takeIf { it.isNotBlank() }
+        val focal35 = exif?.getAttribute(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM)?.takeIf { it.isNotBlank() }
+        val focal = exif?.getAttribute(ExifInterface.TAG_FOCAL_LENGTH)?.takeIf { it.isNotBlank() }
+        val params = buildList {
+            if (iso != null) add("ISO $iso")
+            if (exposure != null) add(getString(R.string.info_exposure, exposure))
+            if (aperture != null) add(getString(R.string.info_aperture, aperture))
+            when {
+                focal35 != null -> add(getString(R.string.info_focal35, focal35))
+                focal != null -> add(getString(R.string.info_focal, focal))
+            }
+        }.joinToString(" · ").ifBlank { none }
+
+        val ll = FloatArray(2)
+        val hasGps = exif != null && runCatching { exif.getLatLong(ll) }.getOrDefault(false)
+        val location = if (hasGps) {
+            String.format(java.util.Locale.US, "%.5f, %.5f", ll[0], ll[1])
+        } else {
+            none
+        }
+
+        var width = 0
+        var height = 0
+        var size = 0L
+        runCatching {
+            contentResolver.query(
+                uri,
+                arrayOf(MediaStore.Images.Media.WIDTH, MediaStore.Images.Media.HEIGHT, MediaStore.Images.Media.SIZE),
+                null, null, null
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    width = c.getInt(0)
+                    height = c.getInt(1)
+                    size = c.getLong(2)
+                }
+            }
+        }
+        if (width <= 0 || height <= 0) {
+            bitmap?.let { width = it.width; height = it.height }
+        }
+        val sizeText = if (size > 0) android.text.format.Formatter.formatShortFileSize(this, size) else none
+        val privacy = getString(
+            if (Prefs(this).stripPrivateExif) R.string.info_privacy_on else R.string.info_privacy_off
+        )
+
+        return listOf(
+            "${getString(R.string.info_time)}：$date",
+            "${getString(R.string.info_device)}：$device",
+            "${getString(R.string.info_param)}：$params",
+            "${getString(R.string.info_location)}：$location",
+            "${getString(R.string.info_size)}：$width × $height",
+            "${getString(R.string.info_file)}：$sizeText",
+            "${getString(R.string.info_software)}：$software",
+            "",
+            privacy
+        ).joinToString("\n")
     }
 
     private fun confirmDelete() {

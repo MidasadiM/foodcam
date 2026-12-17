@@ -25,13 +25,28 @@ data class CropRect(val left: Float, val top: Float, val right: Float, val botto
     }
 }
 
-/** 一次可撤销的编辑状态：滤镜 + 强度 + 锐化 + 旋转 + 裁剪框。 */
+/** 滤镜之外的手动微调，全部是 -100..100 的整数，0 表示不动。 */
+data class ManualAdjust(
+    val warmth: Int = 0,
+    val tint: Int = 0,
+    val contrast: Int = 0,
+    val saturation: Int = 0,
+    val highlights: Int = 0,
+    val shadows: Int = 0,
+    val vignette: Int = 0
+) {
+    val changedCount: Int
+        get() = listOf(warmth, tint, contrast, saturation, highlights, shadows, vignette).count { it != 0 }
+}
+
+/** 一次可撤销的编辑状态：滤镜 + 强度 + 锐化 + 手动微调 + 旋转 + 裁剪框。 */
 data class EditSnapshot(
     val presetId: String,
     val strength: Float,
     val sharpenPercent: Int,
     val rotateSteps: Int,
-    val cropRect: CropRect?
+    val cropRect: CropRect?,
+    val manual: ManualAdjust = ManualAdjust()
 )
 
 class EditViewModel : ViewModel() {
@@ -43,6 +58,7 @@ class EditViewModel : ViewModel() {
     var presetId: String? = null
     var strength: Float = -1f
     var sharpenPercent: Int? = null
+    var manual: ManualAdjust? = null
 
     /** 用户手动旋转了几个 90°（0–3）。转屏重建后要保留，不然转个屏照片就转回去了。 */
     var rotateSteps: Int = 0

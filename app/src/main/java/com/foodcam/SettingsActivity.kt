@@ -50,6 +50,12 @@ class SettingsActivity : AppCompatActivity() {
             }
         })
 
+        binding.stripExifSwitch.isChecked = prefs.stripPrivateExif
+        binding.stripExifSwitch.setOnCheckedChangeListener { _, checked ->
+            Haptics.click(binding.stripExifSwitch)
+            prefs.stripPrivateExif = checked
+        }
+
         binding.autoUpdateSwitch.isChecked = prefs.autoCheckUpdate
         binding.autoUpdateSwitch.setOnCheckedChangeListener { _, checked ->
             Haptics.click(binding.autoUpdateSwitch)
