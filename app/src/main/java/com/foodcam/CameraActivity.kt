@@ -110,6 +110,15 @@ class CameraActivity : AppCompatActivity() {
     private val zoomSteps = listOf(1f, 2f, 3f)
     private val zoomChips = mutableListOf<RotatingLabel>()
 
+    /** 轮盘上的档位：OPPO 那套 0.6 / 1 / 2 / 2.7 / 6 / 10 / 20，设备到不了的档不画。 */
+    private val wheelNodes = listOf(0.6f, 1f, 2f, 2.7f, 6f, 10f, 20f)
+
+    /** 手指正按在轮盘上：这期间别拿相机回报的倍率去改轮盘，会和手指打架。 */
+    private var wheelTouching = false
+
+    /** 拖动时攒下的目标倍率，一帧只往相机发一次，不是每个 MOVE 都发。 */
+    private var pendingWheelZoom = 1f
+
     /** 后摄的物理镜头，按 35mm 等效焦距排好。切镜头要靠它。
      *  CameraX 的 zoomRatio 在多数国产机上只是裁切，不会真的换镜头。 */
     private data class PhysicalLens(val info: CameraInfo, val equiv: Float)
@@ -477,6 +486,7 @@ class CameraActivity : AppCompatActivity() {
         updateEntryState()
         applyAspect()
         setupZoomGesture()
+        setupZoomWheel()
 
         sensorManager = getSystemService(SensorManager::class.java)
         rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
@@ -688,6 +698,22 @@ class CameraActivity : AppCompatActivity() {
 
         binding.hint.layoutParams = hintLp
         binding.zoomRow.layoutParams = stepsLp
+        // 焦段轮盘压在画面下沿上：底边贴着画面底边，圆心正好落在画面外那条黑区的上沿
+        run {
+            val lp = binding.zoomWheel.layoutParams as FrameLayout.LayoutParams
+            val wantBottom = dp(PHOTO_BOTTOM_DP - bars.bottom)
+            if (lp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) ||
+                lp.leftMargin != 0 || lp.rightMargin != 0 ||
+                lp.bottomMargin != wantBottom
+            ) {
+                lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                lp.leftMargin = 0
+                lp.rightMargin = 0
+                lp.topMargin = 0
+                lp.bottomMargin = wantBottom
+                binding.zoomWheel.layoutParams = lp
+            }
+        }
         binding.exposureRow.layoutParams = expLp
         binding.shutter.layoutParams = shutterLp
         binding.zoomBadge.layoutParams = zoomLp
@@ -842,7 +868,9 @@ class CameraActivity : AppCompatActivity() {
             binding.switchButton,
             // 滤镜态的读数与调色板（含面板里那两条滑条）：整块跟着转，位置不动
             binding.filterParams,
-            binding.palettePanel
+            binding.palettePanel,
+            // 焦段轮盘整块跟着转：横屏时它还是「压在画面下沿的半圆」，只是跟着界面躺下
+            binding.zoomWheel
         )
         for (view in targets) view.rotation = degrees
         // 焦段那三个是正圆：外壳一律不转（转了也只是白转，还可能把字带歪），
@@ -1163,6 +1191,7 @@ class CameraActivity : AppCompatActivity() {
         // 顶栏那排 chip 换成一条参数读数。
         binding.topBar.visibility = View.GONE
         binding.zoomRow.visibility = View.GONE
+        binding.zoomWheel.visibility = View.GONE
         binding.exposureRow.visibility = View.GONE
         binding.switchButton.visibility = View.GONE
         binding.guide.visibility = View.GONE
@@ -1194,7 +1223,9 @@ class CameraActivity : AppCompatActivity() {
         setPaletteOpen(false)
         binding.filterParams.visibility = View.GONE
         binding.topBar.visibility = View.VISIBLE
-        binding.zoomRow.visibility = View.VISIBLE
+        // 焦段胶囊那排已经不显示了，露出来的该是轮盘
+        binding.zoomRow.visibility = View.GONE
+        binding.zoomWheel.visibility = View.VISIBLE
         binding.exposureRow.visibility = View.VISIBLE
         binding.switchButton.visibility = View.VISIBLE
         updateGuide()
@@ -2288,6 +2319,76 @@ class CameraActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 焦段轮盘：拖动是连续变焦（0.1x 步进、松手不吸附），点节点才跳档。
+     *
+     * 拖动过程中的目标倍率先攒在 [pendingWheelZoom]，每帧只往相机下一次指令；
+     * 松手后等相机把倍率真吃进去（150ms）再放开 [wheelTouching]，
+     * 否则回调里的旧倍率会把轮盘拽回去，看起来像抖一下。
+     */
+    private fun setupZoomWheel() {
+        binding.zoomWheel.onZoomStep = { value, settled ->
+            pendingWheelZoom = value
+            requestedStep = 0f
+            if (settled) {
+                main.removeCallbacks(applyWheelZoom)
+                main.post(applyWheelZoom)
+                main.postDelayed({
+                    wheelTouching = false
+                    updateZoomChips()
+                }, 150)
+            } else {
+                wheelTouching = true
+                main.removeCallbacks(applyWheelZoom)
+                main.postDelayed(applyWheelZoom, 16)
+            }
+        }
+        binding.zoomWheel.onNodeTap = { setZoomStep(it) }
+    }
+
+    /** 把轮盘上的倍率换算成当前这颗镜头的 zoomRatio 下发。 */
+    private val applyWheelZoom = Runnable {
+        val cam = camera ?: return@Runnable
+        val state = cam.cameraInfo.zoomState.value ?: return@Runnable
+        val perRatio = currentLensEquiv / baseEquiv
+        val target = pendingWheelZoom / perRatio
+        cam.cameraControl.setZoomRatio(target.coerceIn(state.minZoomRatio, state.maxZoomRatio))
+    }
+
+    /** 把相机的真实倍率/可到范围/物理镜头焦距同步给轮盘。 */
+    private fun syncZoomWheel() {
+        val cam = camera ?: return
+        val state = cam.cameraInfo.zoomState.value ?: return
+        if (wheelTouching) return
+        val perRatio = currentLensEquiv / baseEquiv
+        val lo = state.minZoomRatio * perRatio
+        val hi = state.maxZoomRatio * perRatio
+        val wheel = binding.zoomWheel
+        wheel.mmPerZoom = baseEquiv
+        wheel.minZoom = lo
+        wheel.maxZoom = hi
+        wheel.nodes = wheelNodes.filter { it >= lo * 0.98f && it <= hi * 1.02f }
+        wheel.nodeMm = wheelNodeMm(wheel.nodes)
+        // 刚点过档位就先用那一档：setZoomRatio 是异步的，等它回报会把轮盘拽回旧值
+        wheel.zoom = if (requestedStep > 0f) requestedStep else effectiveZoom()
+    }
+
+    /**
+     * 哪一档正好落在某颗物理镜头的焦距上，就在它标签下面写 mm。
+     *
+     * 参考图里 0.6 / 1 / 6 下面有 15 / 23 / 135mm，2 和 10、20 没有——mm 是镜头属性，
+     * 不是每个档位都有的东西。所以这里按本机枚举到的镜头去对，对不上就不写。
+     */
+    private fun wheelNodeMm(nodes: List<Float>): Map<Float, Int> {
+        val out = LinkedHashMap<Float, Int>()
+        for (n in nodes) {
+            val target = baseEquiv * n
+            val lens = lenses.minByOrNull { abs(it.equiv - target) } ?: continue
+            if (abs(lens.equiv - target) <= lens.equiv * 0.08f) out[n] = lens.equiv.roundToInt()
+        }
+        return out
+    }
+
     /** 点哪儿对哪儿，同时测光也跟着走，不然对焦准了亮度还是错的。 */
     private fun focusAt(x: Float, y: Float) {        val cam = camera ?: return
         // 点一下＝重新对焦，所以之前锁住的对焦/曝光要先解除
@@ -2709,7 +2810,7 @@ class CameraActivity : AppCompatActivity() {
 
     /** 点档位：切到能覆盖这个焦距的镜头，剩下的用数字变焦补。 */
     private fun setZoomStep(step: Float) {
-        Haptics.click(binding.zoomRow)
+        Haptics.click(binding.zoomWheel)
         val cam = camera ?: return
         val state = cam.cameraInfo.zoomState.value ?: return
 
@@ -2763,6 +2864,7 @@ class CameraActivity : AppCompatActivity() {
                 )
             )
         }
+        syncZoomWheel()
     }
 
     // ---------- 相机 ----------
