@@ -100,13 +100,16 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putInt(KEY_SAT_OFFSET, value.coerceIn(-100, 100)).apply()
 
     /**
-     * 柔光档位：0 关、1/2/3 由弱到强，跟 OPPO 调色盘那颗「柔光」同一套口径。
+     * 柔光光量：0～100，和 OPPO 那条柔光档位条同一套口径（连续值，指哪打哪）。
      *
-     * 只把高光往外洇开一层，暗部和中灰基本不动，所以它和影调/饱和度、强度滑杆都是各调各的。
+     * 真正落到画面的是三档（无/弱/中/强），由 [ColorPipeline.softGlowLevel] 把 0～100 折算过去；
+     * 条上那根橙线和白字跟着原始值走，读数里只出档位名。
+     *
+     * 只把高光往外洇开一层，暗部和中灰基本不动，所以它和影调/饱和度都是各调各的。
      */
     var softGlow: Int
-        get() = sp.getInt(KEY_SOFT_GLOW, 0).coerceIn(0, 3)
-        set(value) = sp.edit().putInt(KEY_SOFT_GLOW, value.coerceIn(0, 3)).apply()
+        get() = sp.getInt(KEY_SOFT_GLOW, 0).coerceIn(0, 100)
+        set(value) = sp.edit().putInt(KEY_SOFT_GLOW, value.coerceIn(0, 100)).apply()
 
     /**
      * 把调色板那两轴手调的偏移叠进滤镜参数。
@@ -120,7 +123,7 @@ class Prefs(context: Context) {
     fun tuned(adjust: ColorPipeline.Adjust): ColorPipeline.Adjust = adjust.copy(
         shadows = ColorPipeline.tuneShadows(adjust.shadows, toneOffset),
         saturation = ColorPipeline.tuneSaturation(adjust.saturation, satOffset),
-        softGlow = softGlow
+        softGlow = ColorPipeline.softGlowLevel(softGlow)
     )
 
     /** 彩蛋「混乱时序」：开启后每张照片的拍摄时间会被随机丢到未来七天内。默认关闭。 */

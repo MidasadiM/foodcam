@@ -510,6 +510,17 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- 柔光档位条：点「柔光」那颗圆钮后，整块调色板换成这一条（OPPO 就是这么切的）。
+         一整块深色圆角横卡，里面 10 根刻度 + 无/弱/中/强 四个字 + 一根橙线跟着手走。
+         尺寸全按参考图 @3x 量的：左右 12dp、高 104dp、圆角 30dp。 -->
+    <com.foodcam.ui.SoftGlowBar
+        android:id="@+id/softSheet"
+        android:layout_width="match_parent"
+        android:layout_height="104dp"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/preparing"

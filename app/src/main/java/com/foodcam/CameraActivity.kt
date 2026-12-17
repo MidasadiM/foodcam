@@ -208,6 +208,9 @@ class CameraActivity : AppCompatActivity() {
     /** 上一次给预览套新参数的时刻：拖滑条时按 ~30fps 节流，见 [sliderListener]。 */
     private var lastPaletteApply = 0L
 
+    /** 黑区当前铺的是柔光档位条（true）还是调色板（false）。 */
+    private var softSheetOpen = false
+
     /** 这次进入滤镜态时的顺序（收藏在前、最近用过的靠前），左右滑动按它走。 */
     private var filterSwipeList: List<FoodPreset> = emptyList()
 
@@ -376,6 +379,12 @@ class CameraActivity : AppCompatActivity() {
 
             override fun onSingleTapUp(e: MotionEvent): Boolean {
                 if (!filterFrameShown) return false
+                // 柔光档位条开着时，点画面只把它收起来（先退回调色板），不退出滤镜态
+                if (softSheetOpen) {
+                    Haptics.tick(binding.softSheet)
+                    setSoftSheetOpen(false)
+                    return true
+                }
                 Haptics.tick(binding.filterFrame)
                 hideFilterFrame()
                 return true
@@ -986,6 +995,11 @@ class CameraActivity : AppCompatActivity() {
 
     /** 收掉当前开着的菜单（滤镜 / 设置 / 闪光灯共用这一个入口）。 */
     private fun dismissMenu() {
+        // 柔光档位条开着时，返回先把它收起来换回调色板，再退才退出滤镜态
+        if (filterFrameShown && softSheetOpen) {
+            setSoftSheetOpen(false)
+            return
+        }
         // 滤镜态不是弹窗层，也要走这里一起收，不然点开画幅菜单时框会留在画面上
         if (filterFrameShown) {
             hideFilterFrame()
@@ -1235,14 +1249,16 @@ class CameraActivity : AppCompatActivity() {
 
         // 调色面板：挂在画幅下沿下面 22dp（OPPO 那张图量出来 1836-1769=67px @3x），
         // 不再在黑区里竖直居中——居中会让色板往下掉 160px 左右，和参考图对不上。
+        // 柔光档位条展开时占同一块地方，所以两条共用同一个顶边。
+        val panelTop = if (filterFrameShown) {
+            ((box?.let { it[1] + it[3] } ?: (rootH - dp(PHOTO_BOTTOM_DP - bars.bottom))) + dp(22))
+                .coerceAtLeast(bars.top + dp(70))
+        } else {
+            bars.top + dp(70)
+        }
         run {
             val lp = binding.palettePanel.layoutParams as FrameLayout.LayoutParams
-            val wantTop = if (filterFrameShown) {
-                ((box?.let { it[1] + it[3] } ?: (rootH - dp(PHOTO_BOTTOM_DP - bars.bottom))) + dp(22))
-                    .coerceAtLeast(bars.top + dp(70))
-            } else {
-                bars.top + dp(70)
-            }
+            val wantTop = panelTop
             if (lp.topMargin != wantTop || lp.gravity != (Gravity.TOP or Gravity.CENTER_HORIZONTAL)) {
                 lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 lp.leftMargin = 0
@@ -1250,6 +1266,18 @@ class CameraActivity : AppCompatActivity() {
                 lp.bottomMargin = 0
                 lp.topMargin = wantTop
                 binding.palettePanel.layoutParams = lp
+            }
+        }
+        run {
+            val lp = binding.softSheet.layoutParams as FrameLayout.LayoutParams
+            val wantTop = panelTop
+            if (lp.topMargin != wantTop || lp.gravity != (Gravity.TOP or Gravity.CENTER_HORIZONTAL)) {
+                lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                lp.leftMargin = 0
+                lp.rightMargin = 0
+                lp.bottomMargin = 0
+                lp.topMargin = wantTop
+                binding.softSheet.layoutParams = lp
             }
         }
 
@@ -1290,19 +1318,34 @@ class CameraActivity : AppCompatActivity() {
             applyPreviewEffect()
             Haptics.tick(binding.palettePanel)
         }
-        // 柔光：点一下往下一档，无 → 一 → 二 → 三 → 无
+        // 柔光：点开下面那条独立的档位条（OPPO 是把整块调色板换成那一条），不再循环加档
         binding.paletteSoft.setOnClickListener {
             Haptics.click(binding.paletteSoft)
-            prefs.softGlow = (prefs.softGlow + 1) % 4
-            syncSoftGlowLabel()
+            setSoftSheetOpen(true)
+        }
+        // 档位条：橙线跟着手走、白字跟着橙线走，画面实时跟着变（同样按 ~30fps 节流）
+        binding.softSheet.onChanged = { v ->
+            prefs.softGlow = v
+            updateFilterReadout()
+            val now = SystemClock.uptimeMillis()
+            if (now - lastPaletteApply >= 33) {
+                lastPaletteApply = now
+                applyPreviewEffect()
+            }
+        }
+        binding.softSheet.onSettled = { v ->
+            prefs.softGlow = v
+            lastPaletteApply = SystemClock.uptimeMillis()
             updateFilterReadout()
             applyPreviewEffect()
+            Haptics.tick(binding.softSheet)
         }
         binding.paletteReset.setOnClickListener {
             Haptics.click(binding.paletteReset)
             prefs.toneOffset = 0
             prefs.satOffset = 0
             prefs.softGlow = 0
+            binding.softSheet.value = 0
             syncPad()
             syncSoftGlowLabel()
             updateFilterReadout()
@@ -1310,11 +1353,26 @@ class CameraActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 柔光那条档位条：展开时把调色板整块换掉（位置、宽度都占同一块黑区），
+     * 收起时换回调色板。OPPO 那张截图里没有关闭按钮，所以关闭靠点画面或返回。
+     */
+    private fun setSoftSheetOpen(open: Boolean) {
+        softSheetOpen = open
+        if (open) binding.softSheet.value = prefs.softGlow
+        binding.softSheet.visibility = if (open) View.VISIBLE else View.GONE
+        binding.palettePanel.visibility = if (open) View.GONE else View.VISIBLE
+        layoutFilterDeck()
+    }
+
     /** 滤镜态里面板始终铺着；退出这一态就连同整块收掉。 */
     private fun setPaletteOpen(open: Boolean) {
         if (open) {
             syncPad()
             syncSoftGlowLabel()
+        } else {
+            softSheetOpen = false
+            binding.softSheet.visibility = View.GONE
         }
         binding.palettePanel.visibility = if (open) View.VISIBLE else View.GONE
     }
@@ -1367,7 +1425,7 @@ class CameraActivity : AppCompatActivity() {
         seg("　　", labelColor)
         seg(getString(R.string.camera_palette_soft), labelColor)
         seg(" ", labelColor)
-        seg(levels[prefs.softGlow.coerceIn(0, 3)], valueColor)
+        seg(levels[ColorPipeline.softGlowLevel(prefs.softGlow)], valueColor)
         binding.filterParams.text = builder
     }
 
