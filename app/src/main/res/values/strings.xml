@@ -287,6 +287,10 @@
 • 照片命名改为 FoodCam_日期_时间，同秒冲突自动追加序号
 • 滤镜支持长按收藏与最近使用排序，相册多选支持批量分享
 • 照片 EXIF 机型改写发售名（如 OPPO Find X8 Ultra），不再写入 PEAM00 这类入网型号</string>
+    <string name="changelog_0_2_5">• 国内网络下载更新包太慢时，自动改用镜像加速（直连失败依次换源，速度不变差）
+• 下载和查更新都用同一套校验，镜像的包 SHA-256 不符会被丢弃
+• 照片 EXIF 机型统一写 ASCII：中文市场名按官方拉丁名写入，一加 13 不再显示成「?? 13」
+• 机型名自动去掉「卫星通信版」这类销售版本后缀，只保留机型本体</string>
     <string name="changelog_fallback">当前版本暂无更新日志。</string>
     <string name="guide_desc_target">角度引导：当前 %1$d 度，目标 %2$d 度</string>
     <string name="guide_desc_free">角度引导：当前 %1$d 度，不限制角度</string>
