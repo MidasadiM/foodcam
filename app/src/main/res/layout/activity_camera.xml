@@ -111,23 +111,27 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <com.foodcam.ui.RotatingLabel
-            android:id="@+id/filterEntry"
+        <!-- 闪光灯：左上角一枚胶囊，和「比例」「构图」同一套 chip（36dp 高、chip_bg）。
+             原来左下角那颗是 28dp 正圆，挪到这排里就跟旁边两颗不是一套了，所以一起改掉。 -->
+        <ImageView
+            android:id="@+id/flashButton"
             android:layout_width="wrap_content"
             android:layout_height="36dp"
             android:background="@drawable/chip_bg"
-            android:gravity="center"
-            android:minWidth="0dp"
+            android:clickable="true"
+            android:contentDescription="@string/camera_flash"
+            android:focusable="true"
             android:paddingStart="14dp"
+            android:paddingTop="8dp"
             android:paddingEnd="14dp"
-            android:letterSpacing="0.02"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp" />
+            android:paddingBottom="8dp"
+            android:src="@drawable/ic_flash" />
 
         <Space
             android:layout_width="0dp"
             android:layout_height="1dp"
             android:layout_weight="1" />
+
 
         <!-- 俯角读数已经搬到取景框右下角（见 layoutPreviewBox） -->
 
@@ -192,14 +196,14 @@
         android:textSize="12sp"
         android:visibility="gone" />
 
-    <!-- 俯角读数：和左下角闪光灯同一条水平线（同底边），钉在屏幕右侧，
+    <!-- 俯角读数：钉在左下角（原来闪光灯那个角落），和右下角滤镜胶囊同一条中线，
          换比例/转横屏都不动（位置在 layoutPreviewBox 里按常数摆），
          到建议角度变橙，并加"正好" -->
     <com.foodcam.ui.RotatingLabel
         android:id="@+id/levelBadge"
         android:layout_width="wrap_content"
         android:layout_height="28dp"
-        android:layout_gravity="top|end"
+        android:layout_gravity="bottom|start"
         android:background="@drawable/bg_level_badge"
         android:gravity="center"
         android:minWidth="0dp"
@@ -214,18 +218,24 @@
         android:textSize="11sp"
         android:visibility="gone" />
 
-    <!-- 闪光灯：左下角一枚圆圈套闪电，点一下选 关闭 / 自动 / 常亮 -->
+    <!-- 滤镜入口：右下角（原来俯角读数那个角落），一颗图标胶囊。
+         不再写滤镜名——名字只在选择态里压画面下方显示，选完就收；
+         位置由 layoutPreviewBox 钉死，和左下角俯角读数同一条中线。 -->
     <ImageView
-        android:id="@+id/flashButton"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
-        android:layout_gravity="top|start"
-        android:background="@drawable/bg_round_chip"
+        android:id="@+id/filterEntry"
+        android:layout_width="wrap_content"
+        android:layout_height="36dp"
+        android:layout_gravity="bottom|end"
+        android:background="@drawable/chip_bg"
         android:clickable="true"
-        android:contentDescription="@string/camera_flash"
+        android:contentDescription="@string/camera_filter_title"
         android:focusable="true"
-        android:padding="8dp"
-        android:src="@drawable/ic_flash" />
+        android:paddingStart="14dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="9dp"
+        android:src="@drawable/ic_filter"
+        app:tint="@color/text_primary" />
 
     <!-- 前后摄切换：右下角快门右侧，位置由 layoutPreviewBox 钉死，横屏只整体旋转 -->
     <ImageView

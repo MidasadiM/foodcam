@@ -713,18 +713,8 @@ class CameraActivity : AppCompatActivity() {
             (if (landscape) Gravity.CENTER_VERTICAL else Gravity.TOP)
         binding.aspectEntry.layoutParams = aspectLp
 
-        // 1. 滤镜入口：和「4:3」「构图」那两颗一模一样——36dp 高、13sp、单行、同样的内边距，
-        //    横屏也不再单独加高拆两行（那样转过来会变成一条细长竖胶囊，跟旁边两颗不是一套）。
-        //    朝向变化只靠 setUiRotation 整颗转，形状一个像素都不改。
-        val entryLp = binding.filterEntry.layoutParams as LinearLayout.LayoutParams
-        entryLp.height = dp(36)
-        binding.filterEntry.layoutParams = entryLp
-        binding.filterEntry.minWidth = 0
-        binding.filterEntry.setPadding(dp(14), 0, dp(14), 0)
-        binding.filterEntry.textSize = 13f
-        binding.filterEntry.maxLines = 1
-        binding.filterEntry.setLineSpacing(0f, 1f)
-        applyChipLabel()
+        // 1. 滤镜入口：已经挪到右下角、改成一颗只有图示的 chip（见 activity_camera.xml），
+        //    不会再随朝向改形状/字号，这里不再动它的尺寸，只在 layoutPreviewBox 里钉位置。
 
         // 2. 引导图 + 提示词：竖屏各回原位（37/36、居中 206）；横屏组成一块「快门正下方」的说明块
         //
@@ -842,9 +832,9 @@ class CameraActivity : AppCompatActivity() {
         applyChipLabel()
     }
 
-    /** 只刷新入口胶囊上的字：只显示滤镜名，不带「滤镜 ·」前缀。 */
+    /** 入口胶囊只剩一枚滤镜图示，名字不再显示在按钮上，只留给读屏和长按无障碍。 */
     private fun applyChipLabel() {
-        binding.filterEntry.text = preset.label
+        binding.filterEntry.contentDescription = getString(R.string.camera_filter_entry, preset.label)
     }
 
     private fun selectPreset(picked: FoodPreset, keepOpen: Boolean = false) {
@@ -888,7 +878,9 @@ class CameraActivity : AppCompatActivity() {
      * 暗角 GPU 做不出来，另盖一层 VignetteOverlay，两个加起来才是成片的样子。
      */
     private fun applyPreviewEffect() {
-        val strength = prefs.strength / 100f
+        // 选滤镜的时候临时按 100% 上色：档与档之间差别在满强度下才看得清。
+        // 点画面确认（收起选择态）就回到用户自己设的强度，成片也一直用那个值。
+        val strength = if (filterFrameShown) 1f else prefs.strength / 100f
         val adjust = ColorPipeline.blend(preset.adjust, strength)
         // 暗角只有真套了调色才有意义：29–30 的预览是原始画面，
         // 再叠一层暗角只会让取景器比成片暗一圈
@@ -1091,6 +1083,8 @@ class CameraActivity : AppCompatActivity() {
         binding.filterFrame.visibility = View.VISIBLE
         binding.filterFrame.alpha = 0f
         binding.filterFrame.animate().alpha(1f).setDuration(160).start()
+        // 进选择态先把强度拉满，档与档的差别才直观
+        applyPreviewEffect()
     }
 
     private fun hideFilterFrame() {
@@ -1103,6 +1097,8 @@ class CameraActivity : AppCompatActivity() {
         binding.filterFrame.animate().alpha(0f).setDuration(140).withEndAction {
             if (!filterFrameShown) binding.filterFrame.visibility = View.GONE
         }.start()
+        // 退出选择态：上色从 100% 回到用户自己设的强度
+        applyPreviewEffect()
     }
 
     /** 框贴着取景画面：画面多大、框就多大，换比例或转屏都跟着重算。 */
@@ -1519,55 +1515,55 @@ class CameraActivity : AppCompatActivity() {
         }
         if (box[2] <= 0 || box[3] <= 0) return
 
-        // 俯角读数：跟左下角闪光灯同一条水平线、同一个底边，钉在屏幕右侧。
-        // 不再按取景框摆——换比例（画面下沿会变）或转横屏时它都不动，
-        // 因为它和闪光灯用的是同一个常数底边（PHOTO_BOTTOM_DP + 12），
-        // 两者高度都是 28dp，底边一致就等于水平中心线一致。
+        // 俯角读数：左下角（原来闪光灯那个角落），离屏幕左边 12dp、离画面下沿 12dp。
+        // 换比例（画面下沿会变）或转横屏时它都不动：底边用的是常数 PHOTO_BOTTOM_DP + 12，
+        // 右下角那颗滤镜胶囊跟它按同一条中线摆，两颗看起来就是一组仪表。
         run {
             val badgeLp = binding.levelBadge.layoutParams as FrameLayout.LayoutParams
-            val wantRight = dp(12)
+            val wantLeft = dp(12)
             val wantBottom = dp(PHOTO_BOTTOM_DP) + dp(12)
-            if (badgeLp.gravity != (Gravity.BOTTOM or Gravity.END) ||
-                badgeLp.rightMargin != wantRight ||
+            if (badgeLp.gravity != (Gravity.BOTTOM or Gravity.START) ||
+                badgeLp.leftMargin != wantLeft ||
                 badgeLp.bottomMargin != wantBottom ||
-                badgeLp.leftMargin != 0 || badgeLp.topMargin != 0
+                badgeLp.rightMargin != 0 || badgeLp.topMargin != 0
             ) {
-                badgeLp.gravity = Gravity.BOTTOM or Gravity.END
-                badgeLp.leftMargin = 0
+                badgeLp.gravity = Gravity.BOTTOM or Gravity.START
+                badgeLp.leftMargin = wantLeft
                 badgeLp.topMargin = 0
-                badgeLp.rightMargin = wantRight
+                badgeLp.rightMargin = 0
                 badgeLp.bottomMargin = wantBottom
                 binding.levelBadge.layoutParams = badgeLp
             }
         }
 
-        // 闪光灯按钮：钉死在屏幕上的一处，不跟取景框、不跟朝向走。
-        // 离屏幕左边 12dp、离画面下沿 12dp（画面下沿是常数 PHOTO_BOTTOM_DP），
-        // 换比例、转横屏都还是这同一处像素；横屏只把它整体顺时针转 90°（见 setUiRotation），
-        // 圆心不变，所以位置一点不动，只有闪电变成竖的。
+        // 滤镜入口：右下角，和左下角的俯角读数共用一条中线（读数 28dp、这颗 36dp，
+        // 所以它的底边要再往下让 4dp，中线才对得上）。闪光灯已经搬到左上角那排 chip 里，
+        // 不在这里摆了。
         run {
-            val size = binding.levelBadge.height.takeIf { it > 0 } ?: dp(28)
-            val pad = ((size - dp(18)) / 2).coerceAtLeast(0)
-            if (binding.flashButton.paddingLeft != pad) {
-                binding.flashButton.setPadding(pad, pad, pad, pad)
-            }
-            val lp = binding.flashButton.layoutParams as FrameLayout.LayoutParams
-            val wantLeft = dp(12)
-            val wantBottom = dp(PHOTO_BOTTOM_DP) + dp(12)
-            if (lp.gravity != (Gravity.BOTTOM or Gravity.START) ||
-                lp.width != size || lp.height != size ||
-                lp.leftMargin != wantLeft || lp.bottomMargin != wantBottom
+            val chipH = binding.filterEntry.height.takeIf { it > 0 } ?: dp(36)
+            val lineH = dp(28)
+            val lp = binding.filterEntry.layoutParams as FrameLayout.LayoutParams
+            val wantRight = dp(12)
+            val wantBottom = dp(PHOTO_BOTTOM_DP) + dp(12) - (chipH - lineH) / 2
+            if (lp.gravity != (Gravity.BOTTOM or Gravity.END) ||
+                lp.width != ViewGroup.LayoutParams.WRAP_CONTENT ||
+                lp.height != dp(36) ||
+                lp.rightMargin != wantRight || lp.bottomMargin != wantBottom
             ) {
-                lp.gravity = Gravity.BOTTOM or Gravity.START
-                lp.width = size
-                lp.height = size
-                lp.leftMargin = wantLeft
-                lp.rightMargin = 0
+                lp.gravity = Gravity.BOTTOM or Gravity.END
+                lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
+                lp.height = dp(36)
+                lp.leftMargin = 0
                 lp.topMargin = 0
+                lp.rightMargin = wantRight
                 lp.bottomMargin = wantBottom
-                binding.flashButton.layoutParams = lp
+                binding.filterEntry.layoutParams = lp
             }
         }
+
+        // 闪光灯已经搬到左上角顶栏那排 chip 里（和比例、构图同一行），
+        // 由那一排自己的布局和 setUiRotation 负责，这里不再钉位置。
+
 
         // 前后摄切换：右下角（快门右侧、底部控件区里，和快门同一条水平中线）。
         // 和闪光灯/角度读数一样是固定屏幕坐标，横屏只整体旋转 90°、圆心不动，
@@ -1703,8 +1699,8 @@ class CameraActivity : AppCompatActivity() {
             row.setOnClickListener { pickFlash(mode) }
         }
 
-        // 按钮贴着取景框底边，菜单往上弹（showMenu 的 above）
-        showMenu(binding.flashButton, menu, dp(160), above = true)
+        // 闪光灯已经在左上角那颗 chip 上，菜单改成往下弹
+        showMenu(binding.flashButton, menu, dp(160), above = false)
     }
 
     private fun pickFlash(mode: Int) {
