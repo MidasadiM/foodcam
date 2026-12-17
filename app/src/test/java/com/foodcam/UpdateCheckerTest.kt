@@ -91,4 +91,28 @@ class UpdateCheckerTest {
             )
         )
     }
+
+    @Test
+    fun apkSourcesTryDirectGithubFirst() {
+        val release = UpdateChecker.Release(
+            tag = "v0.2.4",
+            version = "0.2.4",
+            notes = "",
+            apkUrl = "https://github.com/MidasadiM/foodcam/releases/latest/download/app-debug.apk",
+            apkSize = 1L,
+            sha256 = "abc"
+        )
+        val urls = UpdateChecker.apkUrls(release)
+        assertTrue(urls.first() == release.apkUrl)
+        assertTrue(urls.size > 1)
+        // 中转站只是把原地址拼在自己域名后，路径必须一模一样，否则拿不到同一个资产
+        urls.drop(1).forEach { assertTrue(it.endsWith(release.apkUrl)) }
+    }
+
+    @Test
+    fun apiSourcesTryDirectGithubFirstThenMirrors() {
+        val bases = UpdateChecker.apiBaseUrls()
+        assertTrue(bases.first().isEmpty())
+        assertTrue(bases.drop(1).all { it.startsWith("https://") && it.endsWith("/") })
+    }
 }

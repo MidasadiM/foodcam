@@ -28,6 +28,18 @@ object UpdateChecker {
     private const val RELEASE_LATEST_PAGE = "https://github.com/$REPO/releases/latest"
     private const val APK_LATEST_URL = "https://github.com/$REPO/releases/latest/download/app-debug.apk"
 
+    /**
+     * 国内直连 github.com 的 release 资产经常极慢或直接超时，api.github.com 反而还能通。
+     * 这些中转站只是把 `https://github.com/...` 原样拼在自己域名后面，内容仍按 SHA-256 校验，
+     * 校验不过就换下一个源，所以中转站本身改了包也装不上。
+     *
+     * 顺序：先直连，再按这里的顺序回退。
+     */
+    private val MIRRORS = listOf(
+        "https://gh-proxy.com/",
+        "https://ghfast.top/"
+    )
+
     data class Release(
         /** 形如 v0.1.25 */
         val tag: String,
@@ -41,18 +53,30 @@ object UpdateChecker {
     )
 
     /**
-     * 查最新正式版。GitHub API 被限流或被拦截时，退到 releases/latest 的 302 跳转里读 tag；
+     * 查最新正式版。GitHub API 被限流或被拦截时，依次换中转站重试 API；
+     * 都拿不到再退到 releases/latest 的 302 跳转里读 tag，
      * 跳转路径拿不到说明和 SHA，就只按固定 APK 地址下载，签名仍由系统安装器校验。
      */
     fun latest(): Release {
-        return runCatching { latestFromApi() }
-            .getOrElse { apiError ->
-                runCatching { latestFromReleasePage() }.getOrElse { throw apiError }
-            }
+        var apiError: Throwable? = null
+        for (base in apiBaseUrls()) {
+            val attempt = runCatching { latestFromApi(base + API_LATEST) }
+            attempt.getOrNull()?.let { return it }
+            if (apiError == null) apiError = attempt.exceptionOrNull()
+        }
+        return runCatching { latestFromReleasePage() }
+            .getOrElse { throw apiError ?: it }
     }
 
-    private fun latestFromApi(): Release {
-        val body = httpGet(API_LATEST)
+    /** API 源：直连优先，然后各中转站。 */
+    internal fun apiBaseUrls(): List<String> = listOf("") + MIRRORS
+
+    /** 安装包源：直连优先，然后各中转站。 */
+    internal fun apkUrls(release: Release): List<String> =
+        (listOf(release.apkUrl) + MIRRORS.map { it + release.apkUrl }).distinct()
+
+    private fun latestFromApi(url: String): Release {
+        val body = httpGet(url)
         val json = JSONObject(body)
         val tag = json.optString("tag_name").ifEmpty { throw IllegalStateException("没有 tag") }
         val assets = json.optJSONArray("assets")
@@ -144,17 +168,39 @@ object UpdateChecker {
     }.getOrNull()
 
     /**
-     * 下载到 [dest]，边下边回报百分比。
-     * 返回 true 表示下完且（有 digest 时）校验通过；校验不过会把文件删掉。
+     * 依次尝试直连和各中转站，下到 [dest]，边下边回报百分比。
+     * 返回 true 表示下完且（有 digest 时）校验通过；全部源都失败时删掉半成品并抛最后一个网络错误。
      */
     fun download(release: Release, dest: File, onProgress: (Int) -> Unit): Boolean {
         dest.parentFile?.mkdirs()
-        val tmp = File(dest.parentFile, dest.name + ".part")
-        if (tmp.exists()) tmp.delete()
+        var lastError: Throwable? = null
+        for (url in apkUrls(release)) {
+            val tmp = File(dest.parentFile, dest.name + ".part")
+            if (tmp.exists()) tmp.delete()
+            val ok = runCatching { downloadOnce(url, release, tmp, onProgress) }
+                .onFailure { lastError = it }
+                .getOrDefault(false)
+            if (!ok) {
+                tmp.delete()
+                continue
+            }
+            if (dest.exists()) dest.delete()
+            if (tmp.renameTo(dest)) return true
+            tmp.delete()
+        }
+        lastError?.let { throw it }
+        return false
+    }
 
-        val conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 60_000
+    private fun downloadOnce(
+        url: String,
+        release: Release,
+        tmp: File,
+        onProgress: (Int) -> Unit
+    ): Boolean {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8_000
+            readTimeout = 20_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "foodcam-update")
             setRequestProperty("Accept", "application/octet-stream")
@@ -183,16 +229,11 @@ object UpdateChecker {
                     }
                 }
             }
-            if (release.apkSize > 0 && tmp.length() != release.apkSize) {
-                tmp.delete()
-                return false
-            }
+            if (release.apkSize > 0 && tmp.length() != release.apkSize) return false
             if (release.sha256 != null && !release.sha256.equals(sha256(tmp), ignoreCase = true)) {
-                tmp.delete()
                 return false
             }
-            if (dest.exists()) dest.delete()
-            return tmp.renameTo(dest)
+            return true
         } finally {
             conn.disconnect()
         }
