@@ -11,8 +11,10 @@
 ## 版本号怎么走
 
 - `versionName` 是给人看的序号，只在真发版时推进；`versionCode` 每次构建加 1，永远单调递增（否则覆盖安装会失败）。
+- 开发期间 `versionName` 就是「下一个要发的号」，一直冻着，构建多少次都不动它。要发的时候才把它变成新的号并写对应的 `changelog_x_y_z`。
 - 例：内部连续改了十几个 commit，versionCode 从 31 走到 45，versionName 一直是 `0.1.24`；验收通过后发布 `v0.1.24`，下一个版本才变成 `0.1.25`。
 - 拼错了、发早了的 release 直接删掉（release + tag 一起删），不要留一堆半成品在 Releases 页上。
+- **反面例子（2026-12-18）**：滤镜态调色板那一串迭代里，构建一次就顺手把 versionName 从 0.3.5 一路推到 0.4.2，一次 release 都没发。用户明确指出这会让 Releases 页出现「0.3.4 → 0.4.0」跨十几个号的假象。已回退：versionName 固定在 `0.4.0`，把 0.4.1 / 0.4.2 的条目并进 `changelog_0_4_0`，versionCode 继续单调递增（当时到 82）。以后构建**不要碰 versionName**。
 
 ## 已删除的历史 release
 
