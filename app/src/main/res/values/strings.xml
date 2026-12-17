@@ -156,7 +156,8 @@
     <string name="camera_flash_state">闪光灯：%1$s</string>
     <string name="camera_switch">切换前后摄像头</string>
     <string name="camera_front_on">已切到前置</string>
-    <string name="camera_burst_progress">连拍 %1$d/%2$d</string>
+    
+    <string name="camera_burst_count">连拍 %1$d 张</string>
     <string name="camera_burst_saved">连拍 %1$d 张已存入相册</string>
     <string name="camera_flash_title">闪光灯</string>
     <string name="flash_off">关闭</string>
@@ -351,3 +352,5 @@
     <string name="selection_share">分享</string>
     <string name="share_multi_chooser">分享 %1$d 张照片</string>
 </resources>
+
+

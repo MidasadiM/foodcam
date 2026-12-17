@@ -119,11 +119,14 @@ class CameraActivity : AppCompatActivity() {
     /** 当前朝向：后摄 / 前置（CameraCharacteristics.LENS_FACING_*）。 */
     private var lensFacing = CameraCharacteristics.LENS_FACING_BACK
 
-    /** 连拍：一次长按连拍几张、已经拍到第几张、是否正在连拍。 */
-    private val burstCount = 5
-    private var burstRemaining = 0
+    /**
+     * 连拍：无限连拍——按住快门就一直拍，松手才停。
+     * [bursting] 是「这轮连拍还在跑」，[burstHeld] 是「手指还按着」；
+     * 松手时正在拍的那一张还会落盘，落完看 [burstHeld] 决定收工还是接着拍。
+     */
     private var burstDone = 0
     private var bursting = false
+    private var burstHeld = false
 
     /** 连拍落盘用独立线程：不能占着拍照主线程等压缩。 */
     private val burstIo = Executors.newSingleThreadExecutor()
@@ -418,7 +421,10 @@ class CameraActivity : AppCompatActivity() {
         }
         Press.attach(binding.cameraRetry)
         // 快门只缩内盘，外环不动：整颗键一起缩会像在抖，系统相机也是只压里面那个圆
-        Press.attachInner(binding.shutter, binding.shutterInner, SHUTTER_PRESS_SCALE)
+        Press.attachInner(binding.shutter, binding.shutterInner, SHUTTER_PRESS_SCALE) {
+            // 松手 = 这一轮连拍该收了；正在拍的那一张存完就停（见 burstStep 的 onImageSaved）
+            burstHeld = false
+        }
         binding.exposureSeek.setOnSeekBarChangeListener(exposureListener)
         binding.composeButton.setOnClickListener { cycleCompose() }
         binding.aspectEntry.setOnClickListener { showCaptureMenu() }
@@ -2764,7 +2770,7 @@ class CameraActivity : AppCompatActivity() {
 
     // ---------- 连拍 ----------
 
-    /** 长按快门：连拍 [burstCount] 张，逐张存进相册，不跳复盘页、不中断取景。 */
+    /** 长按快门：一直拍，逐张存进相册，不跳复盘页、不中断取景，松手才停。 */
     private fun startBurst() {
         if (bursting) return
         if (imageCapture == null) {
@@ -2772,9 +2778,9 @@ class CameraActivity : AppCompatActivity() {
             return
         }
         bursting = true
-        burstRemaining = burstCount
+        burstHeld = true
         burstDone = 0
-        binding.burstBadge.text = getString(R.string.camera_burst_progress, 0, burstCount)
+        binding.burstBadge.text = getString(R.string.camera_burst_count, 0)
         binding.burstBadge.visibility = View.VISIBLE
         Haptics.click(binding.burstBadge)
         burstStep()
@@ -2783,7 +2789,7 @@ class CameraActivity : AppCompatActivity() {
     private fun burstStep() {
         if (!bursting) return
         val capture = imageCapture
-        if (capture == null || burstRemaining <= 0) {
+        if (capture == null) {
             finishBurst()
             return
         }
@@ -2810,10 +2816,9 @@ class CameraActivity : AppCompatActivity() {
                     }
                     tagExif(file, shotAt)
                     burstDone++
-                    burstRemaining--
-                    // 读完一张就把读数往上加一格，同时给一下实震：长按期间是「啾、啾、啾」地跟着涨
+                    // 读完一张就把读数往上加一格，同时给一下实震：按住期间是「啾、啾、啾」地跟着涨
                     binding.burstBadge.text =
-                        getString(R.string.camera_burst_progress, burstDone, burstCount)
+                        getString(R.string.camera_burst_count, burstDone)
                     Haptics.strong(binding.burstBadge)
                     val index = burstDone
                     val pathNow = file.absolutePath
@@ -2835,7 +2840,8 @@ class CameraActivity : AppCompatActivity() {
                         }
                         TempFiles.delete(file)
                     }
-                    if (burstRemaining > 0) {
+                    // 手指还按着就接着拍下一张；松了就收工（这一张已经存好）
+                    if (burstHeld && bursting) {
                         burstStep()
                     } else {
                         finishBurst()
@@ -2854,7 +2860,7 @@ class CameraActivity : AppCompatActivity() {
     private fun finishBurst() {
         if (!bursting) return
         bursting = false
-        burstRemaining = 0
+        burstHeld = false
         binding.burstBadge.visibility = View.GONE
         if (burstDone > 0) toast(getString(R.string.camera_burst_saved, burstDone))
     }

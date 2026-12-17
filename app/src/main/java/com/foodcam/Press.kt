@@ -41,12 +41,16 @@ object Press {
     /**
      * 摸的是 [host]，缩的是它里面的 [inner]。
      * 快门的子 View 不吃触摸事件（不可点击），事件都落在外层那颗 FrameLayout 上。
+     *
+     * [onRelease]：松手/被取消时回调一次。快门要靠它判断无限连拍什么时候停——
+     * 一颗 View 只能挂一个 OnTouchListener，所以监听必须从这儿接出来，
+     * 不能在外面再 setOnTouchListener（会把按压动效顶掉）。
      */
-    fun attachInner(host: View, inner: View, pressedScale: Float) {
-        attach(host, inner, pressedScale)
+    fun attachInner(host: View, inner: View, pressedScale: Float, onRelease: (() -> Unit)? = null) {
+        attach(host, inner, pressedScale, onRelease)
     }
 
-    private fun attach(host: View, target: View, pressedScale: Float) {
+    private fun attach(host: View, target: View, pressedScale: Float, onRelease: (() -> Unit)? = null) {
         host.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -67,6 +71,7 @@ object Press {
                         .setDuration(UP_MS)
                         .setInterpolator(OvershootInterpolator(1.2f))
                         .start()
+                    onRelease?.invoke()
                 }
             }
             false
