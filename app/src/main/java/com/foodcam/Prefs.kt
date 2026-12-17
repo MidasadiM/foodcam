@@ -112,13 +112,14 @@ class Prefs(context: Context) {
      * 把调色板那两轴手调的偏移叠进滤镜参数。
      *
      * 预览、复盘页、成片三处都走这一个函数，参数才可能完全一致：
-     * - 影调：±100 对应阴影 ±[TONE_SHADOW_RANGE]，正数提暗部、负数压暗部；
-     * - 饱和：按比例缩放（-100 全去色、+100 翻倍），不是加减一个常数；
+     * - 影调：±100 对应阴影 ±[ColorPipeline.TONE_AXIS_RANGE]，正数提暗部、负数压暗部；
+     * - 饱和：在滤镜本色上加减（±[ColorPipeline.SAT_AXIS_RANGE]），不是乘一个系数——
+     *   乘系数会拖到最左就变成黑白，那是错的，OPPO/苹果的色板都不会掉成灰阶；
      * - 柔光：档位原样带过去，不受强度滑杆影响。
      */
     fun tuned(adjust: ColorPipeline.Adjust): ColorPipeline.Adjust = adjust.copy(
-        shadows = (adjust.shadows + toneOffset / 100f * TONE_SHADOW_RANGE).coerceIn(-1f, 1f),
-        saturation = (adjust.saturation * (1f + satOffset / 100f)).coerceIn(0f, 2.5f),
+        shadows = ColorPipeline.tuneShadows(adjust.shadows, toneOffset),
+        saturation = ColorPipeline.tuneSaturation(adjust.saturation, satOffset),
         softGlow = softGlow
     )
 
@@ -156,8 +157,6 @@ class Prefs(context: Context) {
     }
 
     private companion object {
-        /** 影调轴满格（±100）对应阴影曲线的振幅：+1 提亮暗部到 0.5 的量，-1 压暗。 */
-        const val TONE_SHADOW_RANGE = 0.5f
         const val KEY_STRENGTH = "strength"
         const val KEY_PRESET = "preset"
         const val KEY_ASPECT = "aspect"

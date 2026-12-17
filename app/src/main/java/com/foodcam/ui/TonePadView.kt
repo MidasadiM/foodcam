@@ -50,8 +50,8 @@ class TonePadView @JvmOverloads constructor(
     private val padRadius = 10f * density
     private val dotSize = 2.2f * density
     private val axisDotSize = 2.8f * density
-    private val markerRadius = 3.6f * density
-    private val markerHalo = 6f * density
+    private val markerRadius = 3f * density
+    private val markerHalo = 5.5f * density
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val marker = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -236,7 +236,7 @@ class TonePadView @JvmOverloads constructor(
     }
 
     private companion object {
-        const val COLS = 11
-        const val ROWS = 9
+        const val COLS = 9
+        const val ROWS = 11
     }
 }

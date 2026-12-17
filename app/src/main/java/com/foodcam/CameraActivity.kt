@@ -194,9 +194,6 @@ class CameraActivity : AppCompatActivity() {
     /** 滤镜选择态：画面被一圈框圈住、名字压在下方正中，左右滑动换滤镜，点画面确认收起。 */
     private var filterFrameShown = false
 
-    /** 调色面板展开着没有。只在滤镜态里存在，退出选择态一并收起。 */
-    private var paletteOpen = false
-
     /**
      * 调色面板里那条「风格强度」的当前值，null = 这次进滤镜态还没动过。
      *
@@ -833,7 +830,6 @@ class CameraActivity : AppCompatActivity() {
             binding.switchButton,
             // 滤镜态的读数与调色板（含面板里那两条滑条）：整块跟着转，位置不动
             binding.filterParams,
-            binding.paletteButton,
             binding.palettePanel
         )
         for (view in targets) view.rotation = degrees
@@ -1148,8 +1144,9 @@ class CameraActivity : AppCompatActivity() {
         binding.filterEntry.visibility = View.GONE
         binding.levelBadge.visibility = View.GONE
         binding.hint.visibility = View.INVISIBLE
-        // 下半区改成「快门贴框 + 底下调色板」：焦段条、曝光条、前后摄、角度引导图
-        // 下面那一排全都让位（退出时逐个还原），顶栏那排 chip 换成一条参数读数。
+        // 下半区整块换成调色板：快门钻进画幅里，黑区让给色板、强度条和两头两颗圆钮；
+        // 焦段条、曝光条、前后摄、角度引导图那一排全都让位（退出时逐个还原），
+        // 顶栏那排 chip 换成一条参数读数。
         binding.topBar.visibility = View.GONE
         binding.zoomRow.visibility = View.GONE
         binding.exposureRow.visibility = View.GONE
@@ -1160,8 +1157,8 @@ class CameraActivity : AppCompatActivity() {
         paletteStrength = null
         syncPadStyle()
         updateFilterReadout()
-        setPaletteOpen(false)
-        binding.paletteButton.visibility = View.VISIBLE
+        // 滤镜态里调色板直接铺在黑区，不再藏在一颗入口后面
+        setPaletteOpen(true)
         layoutFilterDeck()
         layoutFilterFrame()
         updateFilterFrameName(animated = false)
@@ -1181,10 +1178,9 @@ class CameraActivity : AppCompatActivity() {
         binding.filterEntry.visibility = View.VISIBLE
         binding.hint.visibility = View.VISIBLE
         binding.hint.alpha = 1f
-        // 调色板那一套只在选择态里存在：面板和入口都收掉，快门放回原位
+        // 调色板那一套只在选择态里存在：面板收掉、快门放回原位
         paletteStrength = null
         setPaletteOpen(false)
-        binding.paletteButton.visibility = View.GONE
         binding.filterParams.visibility = View.GONE
         binding.topBar.visibility = View.VISIBLE
         binding.zoomRow.visibility = View.VISIBLE
@@ -1204,18 +1200,30 @@ class CameraActivity : AppCompatActivity() {
     // ---------- 调色板（滤镜态专属）----------
 
     /**
-     * 滤镜态下半区的位置：快门贴着取景框下沿（框底再往下 12dp），
-     * 调色板入口挂在快门正下方，调色面板展开时占的就是那片地方。
+     * 滤镜态下半区的位置，照 OPPO 那张调色盘：
      *
-     * 正常态只把快门放回原位（底边 36dp），另外两样本来就 GONE。
-     * 每帧都按 [bars] 和屏幕重算，转屏、换系统栏都不用手工同步。
+     * - 快门挪进画幅里，压在画面下沿往上 16dp 的位置（不再是画面外面那颗）；
+     * - 画面外那条黑区整条让给调色板：色板 + 强度条 + 两头两颗圆钮，竖直居中摆；
+     * - 正常态把快门放回原位（底边 36dp），面板本来就 GONE。
+     *
+     * 每帧都按 [previewBox] 和屏幕重算，转屏、换系统栏、换画幅都不用手工同步。
      */
     private fun layoutFilterDeck() {
-        val shutterLp = binding.shutter.layoutParams as FrameLayout.LayoutParams
-        val wantShutterBottom = bars.bottom + if (filterFrameShown) {
-            dp(PHOTO_BOTTOM_DP) - dp(12) - dp(78)
+        val rootH = binding.root.height
+        val box = previewBox
+        // 画幅下沿到屏幕底边的那条黑区有多高：滤镜态整块调色板就摆在这条里
+        val bandPx = if (box != null && box[3] > 0 && rootH > 0) {
+            (rootH - (box[1] + box[3])).coerceAtLeast(0)
         } else {
-            dp(36)
+            dp(PHOTO_BOTTOM_DP - bars.bottom)
+        }
+
+        val shutterLp = binding.shutter.layoutParams as FrameLayout.LayoutParams
+        val wantShutterBottom = if (filterFrameShown) {
+            // 快门贴在画面里：下沿离画幅下沿 16dp，整颗压在画面最下面那截上
+            (bandPx + dp(16)).coerceAtLeast(bars.bottom + dp(16))
+        } else {
+            bars.bottom + dp(36)
         }
         if (shutterLp.bottomMargin != wantShutterBottom ||
             shutterLp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
@@ -1228,24 +1236,15 @@ class CameraActivity : AppCompatActivity() {
             binding.shutter.layoutParams = shutterLp
         }
 
-        // 调色板入口：快门下再退 12dp，40dp 一颗
-        run {
-            val lp = binding.paletteButton.layoutParams as FrameLayout.LayoutParams
-            val wantBottom = wantShutterBottom - dp(12) - dp(40)
-            if (lp.bottomMargin != wantBottom || lp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)) {
-                lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                lp.leftMargin = 0
-                lp.rightMargin = 0
-                lp.topMargin = 0
-                lp.bottomMargin = wantBottom
-                binding.paletteButton.layoutParams = lp
-            }
-        }
-
-        // 调色面板：贴底 10dp，正好填满快门下面那块
+        // 调色面板：在黑区里竖直居中（面板本身约 98dp 高，见 activity_camera.xml）
         run {
             val lp = binding.palettePanel.layoutParams as FrameLayout.LayoutParams
-            val wantBottom = bars.bottom + dp(10)
+            val panelPx = dp(98)
+            val wantBottom = if (filterFrameShown) {
+                ((bandPx - panelPx) / 2).coerceAtLeast(dp(8))
+            } else {
+                dp(10)
+            }
             if (lp.bottomMargin != wantBottom || lp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)) {
                 lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                 lp.leftMargin = 0
@@ -1277,10 +1276,6 @@ class CameraActivity : AppCompatActivity() {
      * 拖动时实时改预览（按 ~30fps 节流，每次都重编一遍 AGSL），松手补最后一帧。
      */
     private fun setupPalette() {
-        binding.paletteButton.setOnClickListener {
-            Haptics.click(binding.paletteButton)
-            setPaletteOpen(!paletteOpen)
-        }
         binding.tonePad.onChanged = { x, y ->
             prefs.satOffset = (x * 100f).roundToInt()
             prefs.toneOffset = (y * 100f).roundToInt()
@@ -1337,17 +1332,14 @@ class CameraActivity : AppCompatActivity() {
         }
     }
 
+    /** 滤镜态里面板始终铺着；退出这一态就连同整块收掉。 */
     private fun setPaletteOpen(open: Boolean) {
-        paletteOpen = open
         if (open) {
             syncPad()
             syncSoftGlowLabel()
             binding.paletteStrength.setValue(paletteStrength ?: 100)
         }
         binding.palettePanel.visibility = if (open) View.VISIBLE else View.GONE
-        // 面板开着的时候入口让位，两样都占快门下面那块，叠着会打架
-        binding.paletteButton.visibility =
-            if (open || !filterFrameShown) View.GONE else View.VISIBLE
     }
 
     /** 把存下来的偏移回填到色板上：右 = 加饱和，上 = 提影调。 */

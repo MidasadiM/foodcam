@@ -98,6 +98,36 @@ object ColorPipeline {
     /** 柔光在 CPU 上做模糊时的缩图目标短边：480px 足够，再大只是变慢。 */
     private const val SOFT_GLOW_BASE = 480f
 
+    /**
+     * 色板饱和度轴（横轴）的幅度：±100 对应在滤镜本色上 ±0.32。
+     *
+     * 不能写成「-100 = 乘 0」：那样手一拖到最左边就整张变黑白了，
+     * OPPO 和 iPhone 的色板都不是这么走的——它们调的是当前风格浓一点/淡一点，
+     * 再往左也只是把颜色收一收，绝不会掉成灰阶（用到过灰阶的只有黑白风格本身）。
+     */
+    const val SAT_AXIS_RANGE = 0.32f
+
+    /** 饱和度轴收到底也不许低于这个值：任何滤镜手拖到最左都还是有颜色。 */
+    const val SAT_FLOOR = 0.35f
+
+    /** 色板影调轴（纵轴）的幅度：±100 对应阴影 ±0.5。 */
+    const val TONE_AXIS_RANGE = 0.5f
+
+    /**
+     * 横轴：在滤镜本色的饱和度上加减，见 [SAT_AXIS_RANGE] / [SAT_FLOOR]。
+     * offset 取 -100..100，0 就是滤镜原样。
+     */
+    fun tuneSaturation(base: Float, offset: Int): Float =
+        (base + offset.coerceIn(-100, 100) / 100f * SAT_AXIS_RANGE)
+            .coerceIn(SAT_FLOOR, 2.2f)
+
+    /**
+     * 纵轴：往上提暗部（阴影加）、往下压暗部，方向补到 [-1,1]。
+     * offset 取 -100..100，0 就是滤镜原样。
+     */
+    fun tuneShadows(base: Float, offset: Int): Float =
+        (base + offset.coerceIn(-100, 100) / 100f * TONE_AXIS_RANGE).coerceIn(-1f, 1f)
+
     /** warmth/tint: -1..1；saturation/contrast: 1.0 = 不变；vignette: 0..1；highlights/shadows: -1..1；sharpen: 0..0.3；softGlow: 0..3 */
     data class Adjust(
         val warmth: Float,

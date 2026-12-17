@@ -175,4 +175,37 @@ class ColorPipelineTest {
             assertTrue("${preset.id} 把纯白压到了 $white", white > 0.90f)
         }
     }
+
+    /**
+     * 色板横轴拖到最左都还得有颜色：OPPO / iPhone 的色板只是「淡一点」，
+     * 0.3.8 那版写成乘 0，拖到底直接变黑白，这是被用户当场指出来的错。
+     */
+    @Test
+    fun satAxisNeverReachesGrey() {
+        // 本色 1.0 拖到最左只是淡一点（0.68），离灰还很远
+        assertEquals(0.68f, ColorPipeline.tuneSaturation(1f, -100), 1e-6f)
+        // 本来就很素（0.3）的滤镜，收到底被地板挡住，仍然有颜色
+        assertEquals(ColorPipeline.SAT_FLOOR, ColorPipeline.tuneSaturation(0.3f, -100), 1e-6f)
+        assertTrue("地板不该低到看不出颜色", ColorPipeline.SAT_FLOOR >= 0.3f)
+        for (preset in FoodPreset.ALL) {
+            val low = ColorPipeline.tuneSaturation(preset.adjust.saturation, -100)
+            assertTrue("${preset.id} 色板拉到底变灰了：$low", low >= ColorPipeline.SAT_FLOOR)
+            val high = ColorPipeline.tuneSaturation(preset.adjust.saturation, 100)
+            assertTrue("${preset.id} 色板拉到顶溢出：$high", high <= 2.2f)
+        }
+        // 0 = 滤镜本色，一点都不动
+        assertEquals(1.1f, ColorPipeline.tuneSaturation(1.1f, 0), 1e-6f)
+    }
+
+    /** 影调轴同理：0 不动，±100 落在可实现的阴影区间里，不会越界。 */
+    @Test
+    fun toneAxisStaysInRange() {
+        assertEquals(0.2f, ColorPipeline.tuneShadows(0.2f, 0), 1e-6f)
+        assertEquals(0.7f, ColorPipeline.tuneShadows(0.2f, 100), 1e-6f)
+        for (preset in FoodPreset.ALL) {
+            val up = ColorPipeline.tuneShadows(preset.adjust.shadows, 100)
+            val down = ColorPipeline.tuneShadows(preset.adjust.shadows, -100)
+            assertTrue("${preset.id} 影调越界：$up / $down", up in -1f..1f && down in -1f..1f)
+        }
+    }
 }
