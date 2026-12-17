@@ -266,4 +266,5 @@
     <string name="location_allow">允许定位</string>
     <string name="location_skip">暂不开启</string>
     <string name="location_denied_hint">未开启定位，成片不会写入地点</string>
+    <string name="location_missing_this_shot">未获取到定位，本张没有写入地点</string>
 </resources>

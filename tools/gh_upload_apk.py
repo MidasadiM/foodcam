@@ -59,14 +59,24 @@ def main():
             return json.loads(body) if body else None
 
     def next_tag():
-        """沿着已有的 v0.1.N 往上加。"""
+        """按三段式 SemVer 取已有 release 与本地 versionName 的最大值，最后一位 +1。"""
         releases = call("https://api.github.com/repos/%s/releases?per_page=100" % REPO)
-        best = -1
+        versions = []
         for r in releases:
-            m = re.match(r"^v0\.1\.(\d+)$", r["tag_name"])
+            m = re.match(r"^v(\d+)\.(\d+)\.(\d+)$", r["tag_name"])
             if m:
-                best = max(best, int(m.group(1)))
-        return "v0.1.%d" % (best + 1)
+                versions.append(tuple(int(x) for x in m.groups()))
+        try:
+            gradle = open(os.path.join(ROOT, "app", "build.gradle.kts"), encoding="utf-8").read()
+            m = re.search(r'versionName\s*=\s*"(\d+)\.(\d+)\.(\d+)"', gradle)
+            if m:
+                versions.append(tuple(int(x) for x in m.groups()))
+        except Exception:
+            pass
+        if not versions:
+            return "v0.1.0"
+        major, minor, patch = max(versions)
+        return "v%d.%d.%d" % (major, minor, patch + 1)
 
     tag = sys.argv[1] if len(sys.argv) > 1 else next_tag()
 
