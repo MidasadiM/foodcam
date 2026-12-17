@@ -69,6 +69,12 @@ class EditViewModel : ViewModel() {
     /** 当前是否停在裁剪模式（转屏重建后保持裁剪界面）。 */
     var cropMode: Boolean = false
 
+    /** 当前是否停在微调面板（转屏重建后保持微调面板）。 */
+    var adjustMode: Boolean = false
+
+    /** 进入微调面板那一刻的快照；退出时和当前比较，有变化才记一条撤销。 */
+    var adjustStart: EditSnapshot? = null
+
     /** 保存中。转屏重建后新页面要知道这件事，不然「保存」能再按一次。 */
     var saving: Boolean = false
 

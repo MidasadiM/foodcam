@@ -19,7 +19,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -97,7 +96,8 @@ class EditActivity : AppCompatActivity() {
     private var strength: Float = 0.7f
     private var sharpenPercent: Int = 0
     private var manual = ManualAdjust()
-    private var adjustDialog: AlertDialog? = null
+    /** 微调面板是否正替换着下方的常规面板。 */
+    private var adjustMode = false
 
     /** 拍摄时选的成片比例；null 表示不裁（相册导入的图走这条）。 */
     private var aspect: CaptureAspect? = null
@@ -115,7 +115,6 @@ class EditActivity : AppCompatActivity() {
     private var cropSessionStart: EditSnapshot? = null
 
     private var lastSharpenTick = Int.MIN_VALUE
-    private var sharpenEditStart: EditSnapshot? = null
 
     /** 导入进来的那张在相册里的条目；非空就表示存盘要覆盖它，而不是新建。 */
     private var replaceUri: Uri? = null
@@ -175,6 +174,7 @@ class EditActivity : AppCompatActivity() {
         sharpenPercent = vm.sharpenPercent ?: prefs.sharpenPercent
         manual = vm.manual ?: ManualAdjust()
         vm.manual = manual
+        adjustMode = vm.adjustMode
         // 拍摄页带了比例就按它裁；相册导入没带，保持原图
         aspect = intent.getStringExtra(EXTRA_ASPECT)?.let { CaptureAspect.byId(it) }
         vm.presetId = preset.id
@@ -201,7 +201,11 @@ class EditActivity : AppCompatActivity() {
 
         binding.back.setOnClickListener {
             Haptics.tick(binding.back)
-            if (cropMode) exitCropMode(confirm = false) else closeWithTransition()
+            when {
+                cropMode -> exitCropMode(confirm = false)
+                adjustMode -> exitAdjustMode()
+                else -> closeWithTransition()
+            }
         }
         binding.cancel.setOnClickListener {
             Haptics.tick(binding.cancel)
@@ -225,19 +229,19 @@ class EditActivity : AppCompatActivity() {
         // 裁剪模式下系统返回先退出裁剪，而不是整页关掉
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (cropMode) {
-                    exitCropMode(confirm = false)
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+                when {
+                    cropMode -> exitCropMode(confirm = false)
+                    adjustMode -> exitAdjustMode()
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
                 }
             }
         })
 
         binding.strengthSeek.progress = (strength * 100).toInt()
         binding.strengthValue.text = getString(R.string.edit_strength_value, (strength * 100).toInt())
-        binding.sharpenSeek.progress = sharpenPercent
-        updateSharpenUi()
         updateAdjustUi()
 
         binding.cropButton.setOnClickListener {
@@ -251,13 +255,14 @@ class EditActivity : AppCompatActivity() {
         }
         binding.adjustButton.setOnClickListener {
             Haptics.tick(binding.adjustButton)
-            showAdjustDialog()
+            enterAdjustMode()
         }
         binding.adjustValue.setOnClickListener {
             Haptics.tick(binding.adjustButton)
-            showAdjustDialog()
+            enterAdjustMode()
         }
         Press.attach(binding.adjustButton, binding.adjustValue)
+        bindAdjustPanel()
         binding.rotateButton.setOnClickListener {
             Haptics.click(binding.rotateButton)
             if (cropMode) return@setOnClickListener
@@ -289,6 +294,12 @@ class EditActivity : AppCompatActivity() {
                 vm.strength = strength
                 binding.strengthValue.text =
                     getString(R.string.edit_strength_value, progress)
+                // 微调面板里的强度滑杆也同步，两边始终是同一个值
+                if (binding.adjustStrength.progress != progress) {
+                    binding.adjustStrength.progress = progress
+                }
+                binding.adjustStrengthValue.text =
+                    getString(R.string.edit_strength_value, progress)
                 // 卡片跟着滑杆走：显示的就是这一档在当前强度下的样子
                 requestThumbs()
                 requestRender()
@@ -310,34 +321,6 @@ class EditActivity : AppCompatActivity() {
         })
 
         bindHoldToCompare()
-
-        binding.sharpenSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (!fromUser) return
-                if (abs(progress - lastSharpenTick) >= 5) {
-                    lastSharpenTick = progress
-                    Haptics.tick(seekBar)
-                }
-                sharpenPercent = progress
-                vm.sharpenPercent = sharpenPercent
-                binding.sharpenValue.text = getString(R.string.edit_sharpen_value, progress)
-                requestRender()
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {
-                sharpenEditStart = snapshot()
-            }
-
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                val start = sharpenEditStart ?: return
-                sharpenEditStart = null
-                if (start != snapshot()) {
-                    vm.undoStack.add(start)
-                    vm.redoStack.clear()
-                    updateUndoUi()
-                }
-            }
-        })
 
         val path = intent.getStringExtra(EXTRA_PATH)
         if (path.isNullOrBlank()) {
@@ -464,17 +447,9 @@ class EditActivity : AppCompatActivity() {
                 "\n" + getString(preset.editTipRes)
     }
 
-    /** 锐化滑杆读数与滑块位置。 */
-    private fun updateSharpenUi() {
-        binding.sharpenValue.text = getString(R.string.edit_sharpen_value, sharpenPercent)
-        if (binding.sharpenSeek.progress != sharpenPercent) {
-            binding.sharpenSeek.progress = sharpenPercent
-        }
-    }
-
     /** 微调入口右侧读数：没动过显示「默认」，动过显示改了几项。 */
     private fun updateAdjustUi() {
-        val n = manual.changedCount
+        val n = manual.changedCount + if (sharpenPercent != 0) 1 else 0
         binding.adjustValue.text = if (n == 0) {
             getString(R.string.edit_adjust_default)
         } else {
@@ -484,56 +459,50 @@ class EditActivity : AppCompatActivity() {
 
     private fun adjustValueText(v: Int): String = if (v > 0) "+$v" else v.toString()
 
-    private fun showAdjustDialog() {
-        if (cropMode || adjustDialog?.isShowing == true) return
-        val view = layoutInflater.inflate(R.layout.dialog_adjust, null)
-        val start = snapshot()
-        val dialog = AlertDialog.Builder(this).setView(view).create()
-        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+    private fun adjustValueOf(index: Int): Int = when (index) {
+        0 -> manual.warmth
+        1 -> manual.tint
+        2 -> manual.contrast
+        3 -> manual.saturation
+        4 -> manual.highlights
+        5 -> manual.shadows
+        else -> manual.vignette
+    }
 
+    private fun setAdjustValue(index: Int, v: Int) {
+        manual = when (index) {
+            0 -> manual.copy(warmth = v)
+            1 -> manual.copy(tint = v)
+            2 -> manual.copy(contrast = v)
+            3 -> manual.copy(saturation = v)
+            4 -> manual.copy(highlights = v)
+            5 -> manual.copy(shadows = v)
+            else -> manual.copy(vignette = v)
+        }
+        vm.manual = manual
+        updateAdjustUi()
+    }
+
+    /** 微调面板里的七条滑杆：和常规面板同构，直接嵌在下方/右侧，不遮照片。 */
+    private fun bindAdjustPanel() {
         val rows = listOf(
-            Triple(view.findViewById<SeekBar>(R.id.adjustWarmth), view.findViewById<TextView>(R.id.adjustWarmthValue), 0),
-            Triple(view.findViewById<SeekBar>(R.id.adjustTint), view.findViewById<TextView>(R.id.adjustTintValue), 1),
-            Triple(view.findViewById<SeekBar>(R.id.adjustContrast), view.findViewById<TextView>(R.id.adjustContrastValue), 2),
-            Triple(view.findViewById<SeekBar>(R.id.adjustSaturation), view.findViewById<TextView>(R.id.adjustSaturationValue), 3),
-            Triple(view.findViewById<SeekBar>(R.id.adjustHighlights), view.findViewById<TextView>(R.id.adjustHighlightsValue), 4),
-            Triple(view.findViewById<SeekBar>(R.id.adjustShadows), view.findViewById<TextView>(R.id.adjustShadowsValue), 5),
-            Triple(view.findViewById<SeekBar>(R.id.adjustVignette), view.findViewById<TextView>(R.id.adjustVignetteValue), 6)
+            Triple(binding.adjustWarmth, binding.adjustWarmthValue, 0),
+            Triple(binding.adjustTint, binding.adjustTintValue, 1),
+            Triple(binding.adjustContrast, binding.adjustContrastValue, 2),
+            Triple(binding.adjustSaturation, binding.adjustSaturationValue, 3),
+            Triple(binding.adjustHighlights, binding.adjustHighlightsValue, 4),
+            Triple(binding.adjustShadows, binding.adjustShadowsValue, 5),
+            Triple(binding.adjustVignette, binding.adjustVignetteValue, 6)
         )
-
-        fun valueOf(index: Int): Int = when (index) {
-            0 -> manual.warmth
-            1 -> manual.tint
-            2 -> manual.contrast
-            3 -> manual.saturation
-            4 -> manual.highlights
-            5 -> manual.shadows
-            else -> manual.vignette
-        }
-
-        fun setValue(index: Int, v: Int) {
-            manual = when (index) {
-                0 -> manual.copy(warmth = v)
-                1 -> manual.copy(tint = v)
-                2 -> manual.copy(contrast = v)
-                3 -> manual.copy(saturation = v)
-                4 -> manual.copy(highlights = v)
-                5 -> manual.copy(shadows = v)
-                else -> manual.copy(vignette = v)
-            }
-            vm.manual = manual
-            updateAdjustUi()
-        }
-
         for ((seek, valueView, index) in rows) {
             seek.setMin(-100)
             seek.setMax(100)
-            seek.setProgress(valueOf(index))
-            valueView.setText(adjustValueText(valueOf(index)))
+            seek.setProgress(adjustValueOf(index))
+            valueView.setText(adjustValueText(adjustValueOf(index)))
             seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (!fromUser) return
-                    setValue(index, progress)
+                    setAdjustValue(index, progress)
                     valueView.setText(adjustValueText(progress))
                     requestRender()
                 }
@@ -547,43 +516,143 @@ class EditActivity : AppCompatActivity() {
                 }
             })
         }
-
-        fun syncRows() {
-            for ((seek, valueView, index) in rows) {
-                val v = valueOf(index)
-                if (seek.getProgress() != v) seek.setProgress(v)
-                valueView.setText(adjustValueText(v))
+        binding.adjustStrength.max = 100
+        binding.adjustStrength.progress = (strength * 100).roundToInt()
+        binding.adjustStrengthValue.text =
+            getString(R.string.edit_strength_value, (strength * 100).roundToInt())
+        binding.adjustStrength.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                if (abs(progress - lastStrengthTick) >= 5) {
+                    lastStrengthTick = progress
+                    Haptics.tick(seekBar)
+                }
+                strength = progress / 100f
+                vm.strength = strength
+                binding.adjustStrengthValue.text =
+                    getString(R.string.edit_strength_value, progress)
+                if (binding.strengthSeek.progress != progress) {
+                    binding.strengthSeek.progress = progress
+                }
+                binding.strengthValue.text = getString(R.string.edit_strength_value, progress)
+                requestThumbs()
+                requestRender()
             }
-        }
 
-        view.findViewById<View>(R.id.adjustReset).setOnClickListener {
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                Haptics.tick(seekBar)
+            }
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                Haptics.tick(seekBar)
+            }
+        })
+        binding.adjustSharpen.min = 0
+        binding.adjustSharpen.max = 100
+        binding.adjustSharpen.progress = sharpenPercent
+        binding.adjustSharpenValue.text = getString(R.string.edit_sharpen_value, sharpenPercent)
+        binding.adjustSharpen.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                if (abs(progress - lastSharpenTick) >= 5) {
+                    lastSharpenTick = progress
+                    Haptics.tick(seekBar)
+                }
+                sharpenPercent = progress
+                vm.sharpenPercent = sharpenPercent
+                binding.adjustSharpenValue.text = getString(R.string.edit_sharpen_value, progress)
+                updateAdjustUi()
+                requestRender()
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                Haptics.tick(seekBar)
+            }
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                Haptics.tick(seekBar)
+            }
+        })
+        binding.adjustReset.setOnClickListener {
             Haptics.tick(it)
             manual = ManualAdjust()
             vm.manual = manual
-            syncRows()
+            sharpenPercent = 0
+            vm.sharpenPercent = 0
+            syncAdjustRows()
             updateAdjustUi()
             requestRender()
         }
-        view.findViewById<View>(R.id.adjustDone).setOnClickListener {
+        binding.adjustDone.setOnClickListener {
             Haptics.click(it)
-            dialog.dismiss()
+            exitAdjustMode()
         }
-        dialog.setOnDismissListener {
-            if (snapshot() != start) {
-                vm.undoStack.add(start)
-                vm.redoStack.clear()
-                updateUndoUi()
-            }
-            adjustDialog = null
-        }
-        adjustDialog = dialog
-        dialog.show()
-        val dm = resources.displayMetrics
-        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        dialog.window?.setLayout(
-            (dm.widthPixels * if (landscape) 0.58f else 0.9f).toInt(),
-            (dm.heightPixels * if (landscape) 0.9f else 0.72f).toInt()
+        Press.attach(binding.adjustReset, binding.adjustDone)
+        syncAdjustRows()
+        if (adjustMode) applyAdjustVisibility()
+    }
+
+    private fun syncAdjustRows() {
+        val rows = listOf(
+            Triple(binding.adjustWarmth, binding.adjustWarmthValue, 0),
+            Triple(binding.adjustTint, binding.adjustTintValue, 1),
+            Triple(binding.adjustContrast, binding.adjustContrastValue, 2),
+            Triple(binding.adjustSaturation, binding.adjustSaturationValue, 3),
+            Triple(binding.adjustHighlights, binding.adjustHighlightsValue, 4),
+            Triple(binding.adjustShadows, binding.adjustShadowsValue, 5),
+            Triple(binding.adjustVignette, binding.adjustVignetteValue, 6)
         )
+        for ((seek, valueView, index) in rows) {
+            val v = adjustValueOf(index)
+            if (seek.progress != v) seek.progress = v
+            valueView.setText(adjustValueText(v))
+        }
+        if (binding.adjustSharpen.progress != sharpenPercent) {
+            binding.adjustSharpen.progress = sharpenPercent
+        }
+        binding.adjustSharpenValue.text = getString(R.string.edit_sharpen_value, sharpenPercent)
+        val pct = (strength * 100).roundToInt()
+        if (binding.adjustStrength.progress != pct) binding.adjustStrength.progress = pct
+        binding.adjustStrengthValue.text = getString(R.string.edit_strength_value, pct)
+    }
+
+    private fun applyAdjustVisibility() {
+        binding.panel.visibility = View.GONE
+        binding.adjustPanel.visibility = View.VISIBLE
+        binding.panelDivider.visibility = View.VISIBLE
+        binding.rotateButton.visibility = View.GONE
+        binding.adjustScroll.post { binding.adjustScroll.scrollTo(0, 0) }
+    }
+
+    /** 点「微调」：下方（横屏是右侧）整个面板换成微调面板，照片区保持完整可见。 */
+    private fun enterAdjustMode() {
+        if (cropMode || adjustMode) return
+        adjustMode = true
+        vm.adjustMode = true
+        vm.adjustStart = snapshot()
+        applyAdjustVisibility()
+        syncAdjustRows()
+        updateAdjustUi()
+    }
+
+    /** 微调面板里的「完成」或返回：回到常规面板，有改动才记一条撤销。 */
+    private fun exitAdjustMode() {
+        if (!adjustMode) return
+        val start = vm.adjustStart
+        adjustMode = false
+        vm.adjustMode = false
+        vm.adjustStart = null
+        syncAdjustRows()
+        binding.adjustPanel.visibility = View.GONE
+        binding.panel.visibility = View.VISIBLE
+        binding.panelDivider.visibility = View.VISIBLE
+        binding.rotateButton.visibility = View.VISIBLE
+        if (start != null && snapshot() != start) {
+            vm.undoStack.add(start)
+            vm.redoStack.clear()
+            updateUndoUi()
+        }
+        updateAdjustUi()
     }
 
     // ---------- 裁剪模式 ----------
@@ -820,8 +889,8 @@ class EditActivity : AppCompatActivity() {
         }
         presetAdapter.select(preset.id)
         updateTip()
-        updateSharpenUi()
         updateAdjustUi()
+        syncAdjustRows()
         updateCropUi()
         val pct = (strength * 100).roundToInt()
         binding.strengthSeek.progress = pct
