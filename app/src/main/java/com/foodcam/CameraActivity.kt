@@ -1453,12 +1453,11 @@ class CameraActivity : AppCompatActivity() {
             dp(18).toFloat()
         )
 
-        // 名字胶囊放在原来底部那句提示语的位置上（提示语在选择态里被藏了，位置让给它）：
-        // 水平居中，竖向贴框底内侧停住。
+        // 名字胶囊压在快门正上方，不能贴框底。
         //
-        // 不能直接跟 hint 的中线走：hint 底边离屏幕底 206dp，而框底下沿在 209dp 处，
-        // 拿中线对上去，胶囊下沿会压到框线上（v0.3.3 就是这样重叠的）。
-        // 所以改成「从框底下沿往画面里退 12dp」倒推，横竖屏都用同一个物理退让量。
+        // 滤镜态里快门是钻进画幅的（框底往上 16dp、78dp 高），贴着框底摆的话
+        // 胶囊正好落在快门和它那圈辉光底下，层级上又被快门盖住——切滤镜时就看不到名字了。
+        // OPPO 那边名字也在快门上方，中间还隔着一排页面点；我们没有页面点，就直接退 12dp。
         val name = binding.filterNameBox
         name.measure(
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
@@ -1467,7 +1466,8 @@ class CameraActivity : AppCompatActivity() {
         val nameW = name.measuredWidth
         val nameH = name.measuredHeight
         val cx = box[0] + box[2] / 2
-        val nameBottom = box[1] + box[3] - inset - dp(12)
+        val shutterTop = box[1] + box[3] - inset - dp(16) - dp(78)
+        val nameBottom = shutterTop - dp(12)
         val cy = nameBottom - nameH / 2
         val nameLp = name.layoutParams as FrameLayout.LayoutParams
         nameLp.gravity = Gravity.TOP or Gravity.START
