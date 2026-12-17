@@ -43,4 +43,52 @@ class UpdateCheckerTest {
         assertTrue(UpdateChecker.isNewer("0.1.26", "0.1.9"))
         assertFalse(UpdateChecker.isNewer("0.1.9", "0.1.26"))
     }
+
+    @Test
+    fun sameVersionButDifferentArtifactDigestRequiresReinstall() {
+        assertTrue(
+            UpdateChecker.shouldReinstallArtifact(
+                releaseVersion = "0.2.3",
+                currentVersion = "0.2.3",
+                remoteSha256 = "abc",
+                localSha256 = "def"
+            )
+        )
+    }
+
+    @Test
+    fun sameVersionAndSameArtifactDigestDoesNotRequireReinstall() {
+        assertFalse(
+            UpdateChecker.shouldReinstallArtifact(
+                releaseVersion = "0.2.3",
+                currentVersion = "0.2.3",
+                remoteSha256 = "ABC",
+                localSha256 = "abc"
+            )
+        )
+    }
+
+    @Test
+    fun newerVersionIsHandledByNormalUpdateFlowNotSameVersionReinstall() {
+        assertFalse(
+            UpdateChecker.shouldReinstallArtifact(
+                releaseVersion = "0.2.4",
+                currentVersion = "0.2.3",
+                remoteSha256 = "abc",
+                localSha256 = "def"
+            )
+        )
+    }
+
+    @Test
+    fun missingDigestCannotProveOverwrittenRelease() {
+        assertFalse(
+            UpdateChecker.shouldReinstallArtifact(
+                releaseVersion = "0.2.3",
+                currentVersion = "0.2.3",
+                remoteSha256 = null,
+                localSha256 = "def"
+            )
+        )
+    }
 }

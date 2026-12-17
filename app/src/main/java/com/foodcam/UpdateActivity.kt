@@ -42,6 +42,12 @@ class UpdateActivity : AppCompatActivity() {
     /** [readyApk] 对应的那一版。查到的新版本换了，旧包就作废，不能拿它去装别的版本。 */
     private var readyTag: String? = null
 
+    /** [readyApk] 下载时校验通过的 GitHub digest；同 tag 覆盖发版时用来作废旧缓存。 */
+    private var readySha: String? = null
+
+    /** 当前版本号相同，但本机 APK 与 Release 资产指纹不一致，需要引导重装。 */
+    private var artifactMismatch = false
+
     /** 刚跳去系统设置开权限，等着回来自动把安装接上。 */
     private var awaitingPermission = false
 
@@ -83,6 +89,7 @@ class UpdateActivity : AppCompatActivity() {
         savedInstanceState?.let { state ->
             val path = state.getString(STATE_APK)
             state.getString(STATE_TAG)?.let { readyTag = it }
+            state.getString(STATE_SHA)?.let { readySha = it }
             if (path != null) {
                 val file = File(path)
                 if (file.isFile && file.length() > 0) readyApk = file else readyTag = null
@@ -95,6 +102,7 @@ class UpdateActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         readyApk?.let { outState.putString(STATE_APK, it.absolutePath) }
         readyTag?.let { outState.putString(STATE_TAG, it) }
+        readySha?.let { outState.putString(STATE_SHA, it) }
     }
 
     /**
@@ -113,6 +121,7 @@ class UpdateActivity : AppCompatActivity() {
             // cache 被系统清了或者包没了：退回"重新下载"，至少状态是诚实的
             readyApk = null
             readyTag = null
+            readySha = null
             updateDownloadButton()
             return
         }
@@ -135,6 +144,7 @@ class UpdateActivity : AppCompatActivity() {
         showStatus(getString(R.string.update_checking), R.color.text_secondary)
 
         io.execute {
+            val localSha256 = UpdateChecker.installedSha256(applicationContext)
             val result = runCatching { UpdateChecker.latest() }
             main.post {
                 if (isFinishing || isDestroyed) return@post
@@ -143,10 +153,19 @@ class UpdateActivity : AppCompatActivity() {
                 binding.checkButton.alpha = 1f
                 result
                     .onSuccess { release ->
-                        if (UpdateChecker.isNewer(release.version, BuildConfig.VERSION_NAME)) {
+                        val newer = UpdateChecker.isNewer(release.version, BuildConfig.VERSION_NAME)
+                        artifactMismatch = !newer && UpdateChecker.shouldReinstallArtifact(
+                            release.version,
+                            BuildConfig.VERSION_NAME,
+                            release.sha256,
+                            localSha256
+                        )
+                        if (newer) {
                             pending = release
-                            // 手上那只包如果是别的版本下的，作废：不能拿旧包去装新版本
-                            if (readyTag != null && readyTag != release.tag) dropReadyApk()
+                            // 手上那只包如果是别的版本/旧指纹下的，作废：不能拿旧包去装覆盖后的 Release
+                            if (readyTag != release.tag || !digestMatches(readySha, release.sha256)) {
+                                dropReadyApk()
+                            }
                             showStatus(
                                 getString(R.string.update_found, release.tag),
                                 R.color.brand
@@ -154,8 +173,18 @@ class UpdateActivity : AppCompatActivity() {
                             showNotes(release.notes.ifBlank { localChangelog() })
                             binding.downloadButton.visibility = View.VISIBLE
                             updateDownloadButton()
+                        } else if (artifactMismatch) {
+                            pending = release
+                            if (readyTag != release.tag || !digestMatches(readySha, release.sha256)) {
+                                dropReadyApk()
+                            }
+                            showStatus(getString(R.string.update_artifact_mismatch), R.color.warn)
+                            showNotes(release.notes.ifBlank { localChangelog() })
+                            binding.downloadButton.visibility = View.VISIBLE
+                            updateDownloadButton()
                         } else {
                             pending = null
+                            artifactMismatch = false
                             dropReadyApk()
                             updateDownloadButton()
                             showNotes(release.notes.ifBlank { localChangelog() })
@@ -167,6 +196,7 @@ class UpdateActivity : AppCompatActivity() {
                     }
                     .onFailure { t ->
                         pending = null
+                        artifactMismatch = false
                         showNotes(localChangelog())
                         showStatus(
                             getString(R.string.update_failed, friendlyError(t)),
@@ -183,7 +213,7 @@ class UpdateActivity : AppCompatActivity() {
 
         // 包已经下好、也校验过了（多半是刚才去开了一下安装权限）：直接递安装器，别重下
         readyApk?.takeIf { it.isFile && it.length() > 0 }?.let {
-            if (readyTag == null || readyTag == release.tag) {
+            if (readyTag == release.tag && digestMatches(readySha, release.sha256)) {
                 install(it)
                 return
             }
@@ -228,6 +258,7 @@ class UpdateActivity : AppCompatActivity() {
                     // 记下来：装不下去（没权限）时这只包还能再用，不用重下
                     readyApk = dest
                     readyTag = release.tag
+                    readySha = release.sha256
                     updateDownloadButton()
                     install(dest)
                 } else {
@@ -281,8 +312,18 @@ class UpdateActivity : AppCompatActivity() {
     private fun updateDownloadButton() {
         val ready = readyApk?.let { it.isFile && it.length() > 0 } == true
         binding.downloadButton.setText(
-            if (ready) R.string.update_install else R.string.update_download
+            when {
+                ready -> R.string.update_install
+                artifactMismatch -> R.string.update_reinstall
+                else -> R.string.update_download
+            }
         )
+    }
+
+    /** GitHub 没给 digest 时无法按指纹判缓存；两者都有时必须完全一致。 */
+    private fun digestMatches(cachedSha: String?, remoteSha: String?): Boolean {
+        if (cachedSha.isNullOrBlank() || remoteSha.isNullOrBlank()) return true
+        return cachedSha.equals(remoteSha, ignoreCase = true)
     }
 
     /** 手上那只包不能用了（换版本、文件没了）：删掉、状态一起清。 */
@@ -290,6 +331,7 @@ class UpdateActivity : AppCompatActivity() {
         readyApk?.let { runCatching { it.delete() } }
         readyApk = null
         readyTag = null
+        readySha = null
     }
 
     private fun install(apk: File) {
@@ -357,5 +399,6 @@ class UpdateActivity : AppCompatActivity() {
     private companion object {
         const val STATE_APK = "foodcam:update:apk"
         const val STATE_TAG = "foodcam:update:tag"
+        const val STATE_SHA = "foodcam:update:sha"
     }
 }

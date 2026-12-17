@@ -37,10 +37,19 @@ class AboutActivity : AppCompatActivity() {
         binding.abiChip.text = Build.SUPPORTED_ABIS.joinToString(" · ")
 
         binding.buildVersion.text =
-            "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.BUILD_UUID.take(8)}"
-        binding.buildUuid.text = BuildConfig.BUILD_UUID
+            "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+        binding.buildUuid.text = getString(R.string.about_fingerprint_calculating)
         binding.buildTime.text = BuildConfig.BUILD_TIME
         binding.buildPackage.text = packageName
+
+        Thread {
+            val fingerprint = UpdateChecker.installedSha256(applicationContext)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                binding.buildUuid.text =
+                    fingerprint ?: getString(R.string.about_fingerprint_unavailable)
+            }
+        }.start()
 
         // 更新日志按当前版本号拼资源名：changelog_0_2_1；新版本只需加一条字符串
         val changelogRes = resources.getIdentifier(

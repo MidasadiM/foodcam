@@ -173,7 +173,7 @@
     <string name="about_update_sub">检查新版本 · 正式版</string>
     <string name="about_section_build">构建信息</string>
     <string name="about_build_version">版本</string>
-    <string name="about_build_uuid">构建 UUID</string>
+    <string name="about_build_uuid">安装包 SHA-256</string>
     <string name="about_build_time">编译时间</string>
     <string name="about_build_package">包名</string>
     <string name="about_section_project">项目</string>
@@ -190,6 +190,8 @@
     <string name="about_footer">食光 · MIT · Kotlin</string>
     <string name="about_copyright">© 2026 FoodCam</string>
     <string name="about_no_browser">没有能打开链接的应用</string>
+    <string name="about_fingerprint_calculating">正在计算当前安装包指纹…</string>
+    <string name="about_fingerprint_unavailable">无法读取当前安装包指纹</string>
 
     <!-- 第三方组件清单（弹窗正文） -->
     <string name="about_third_party_body">AndroidX Core / AppCompat / RecyclerView / Activity\nApache License 2.0\n\nKotlin 标准库\nApache License 2.0\n\nAndroid CameraX\nApache License 2.0\n\n本应用自身代码\nMIT License</string>
@@ -205,6 +207,8 @@
     <string name="update_up_to_date">已是最新版本（%1$s）</string>
     <string name="update_failed">检查失败：%1$s</string>
     <string name="update_found">发现新版本 %1$s</string>
+    <string name="update_artifact_mismatch">检测到当前安装包与发布页安装包不一致，可能是发布包被撤回或覆盖更新。建议重新下载安装。</string>
+    <string name="update_reinstall">重新下载安装</string>
     <string name="update_download">下载并安装</string>
     <string name="update_install">安装</string>
     <string name="update_permission_ok">安装权限已开，继续安装…</string>
@@ -240,6 +244,8 @@
     <string name="update_auto">自动检查更新</string>
     <string name="update_auto_sub">启动时检查正式版并提醒；关闭后仍可随时手动检查</string>
     <string name="update_auto_found">有新版本 %1$s</string>
+    <string name="update_auto_reinstall_title">%1$s 安装包需要重新下载</string>
+    <string name="update_auto_reinstall_message">检测到当前安装包与发布页安装包不一致，可能是撤包或覆盖更新。</string>
     <string name="update_auto_go">去更新</string>
     <string name="update_auto_later">以后再说</string>
     <string name="update_notes_label">更新说明</string>

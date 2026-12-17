@@ -235,12 +235,29 @@ class MainActivity : AppCompatActivity() {
         // 走 upkeep 而不是 io：这是网络请求，和相册查询共用线程会把首页拖慢
         upkeep.execute {
             val release = runCatching { UpdateChecker.latest() }.getOrNull() ?: return@execute
-            if (!UpdateChecker.isNewer(release.version, BuildConfig.VERSION_NAME)) return@execute
+            val newer = UpdateChecker.isNewer(release.version, BuildConfig.VERSION_NAME)
+            val mismatch = !newer && UpdateChecker.shouldReinstallArtifact(
+                release.version,
+                BuildConfig.VERSION_NAME,
+                release.sha256,
+                UpdateChecker.installedSha256(applicationContext)
+            )
+            if (!newer && !mismatch) return@execute
             main.post {
                 if (isFinishing || isDestroyed) return@post
+                val title = if (newer) {
+                    getString(R.string.update_auto_found, release.tag)
+                } else {
+                    getString(R.string.update_auto_reinstall_title, release.tag)
+                }
+                val message = if (newer) {
+                    release.notes.ifBlank { null }
+                } else {
+                    getString(R.string.update_auto_reinstall_message)
+                }
                 AlertDialog.Builder(this)
-                    .setTitle(getString(R.string.update_auto_found, release.tag))
-                    .setMessage(release.notes.ifBlank { null })
+                    .setTitle(title)
+                    .setMessage(message)
                     .setPositiveButton(R.string.update_auto_go) { _, _ ->
                         startActivity(Intent(this, UpdateActivity::class.java))
                     }

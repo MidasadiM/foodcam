@@ -1,5 +1,6 @@
 package com.foodcam
 
+import android.content.Context
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -118,6 +119,29 @@ object UpdateChecker {
         }
         return false
     }
+
+    /**
+     * 同一个版本号也可能因为撤包/覆盖上传而对应另一只 APK。
+     * GitHub asset digest 与本机已安装 APK 的 SHA-256 不一致时，需要提示重装。
+     */
+    fun shouldReinstallArtifact(
+        releaseVersion: String,
+        currentVersion: String,
+        remoteSha256: String?,
+        localSha256: String?
+    ): Boolean {
+        if (releaseVersion != currentVersion) return false
+        val remote = remoteSha256?.trim()?.lowercase().orEmpty()
+        val local = localSha256?.trim()?.lowercase().orEmpty()
+        if (remote.isBlank() || local.isBlank()) return false
+        return remote != local
+    }
+
+    /** 读取系统实际安装的 base.apk 并计算 SHA-256；读不到时返回 null，不能影响正常更新检查。 */
+    fun installedSha256(context: Context): String? = runCatching {
+        val sourceDir = context.applicationInfo.sourceDir ?: return@runCatching null
+        sha256(File(sourceDir))
+    }.getOrNull()
 
     /**
      * 下载到 [dest]，边下边回报百分比。
