@@ -1144,10 +1144,11 @@ class CameraActivity : AppCompatActivity() {
         )
 
         // 名字胶囊放在原来底部那句提示语的位置上（提示语在选择态里被藏了，位置让给它）：
-        // 水平居中、竖向就跟 hint 的中线对齐。
+        // 水平居中，竖向贴框底内侧停住。
         //
-        // 横屏画布不转，hint 的物理位置也不动（只是整颗转了 90°），所以这里也不按朝向另算，
-        // 直接跟 hint 的中线走——横过来看，名字还在同一个物理点上，只是字跟着躺下。
+        // 不能直接跟 hint 的中线走：hint 底边离屏幕底 206dp，而框底下沿在 209dp 处，
+        // 拿中线对上去，胶囊下沿会压到框线上（v0.3.3 就是这样重叠的）。
+        // 所以改成「从框底下沿往画面里退 12dp」倒推，横竖屏都用同一个物理退让量。
         val name = binding.filterNameBox
         name.measure(
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
@@ -1155,10 +1156,9 @@ class CameraActivity : AppCompatActivity() {
         )
         val nameW = name.measuredWidth
         val nameH = name.measuredHeight
-        val hint = binding.hint
         val cx = box[0] + box[2] / 2
-        // hint 是 INVISIBLE 而不是 GONE，布局位置一直在；万一还没量出来，退回画面下沿往里 24dp
-        val cy = if (hint.height > 0) (hint.top + hint.bottom) / 2 else box[1] + box[3] - dp(24)
+        val nameBottom = box[1] + box[3] - inset - dp(12)
+        val cy = nameBottom - nameH / 2
         val nameLp = name.layoutParams as FrameLayout.LayoutParams
         nameLp.gravity = Gravity.TOP or Gravity.START
         nameLp.leftMargin = cx - nameW / 2
