@@ -15,7 +15,8 @@ import android.util.Log
  * 整个丢掉，所以以前相册里显示「无相机信息」「暂无地点信息」。
  *
  * 这里不猜数：ISO、快门、光圈、焦距都是拍这一张时 Camera2 真正回报的 `CaptureResult`，
- * 机型就是这台机器的 `Build.MODEL`。拿不到的字段就不写，宁缺毋滥。
+ * 机型优先取厂商系统属性里的发售名（OPPO/一加/小米的 `Build.MODEL` 可能是入网型号），
+ * 读不到再回退 `Build.MODEL`。拿不到的字段就不写，宁缺毋滥。
  */
 object PhotoExif {
 
@@ -30,7 +31,7 @@ object PhotoExif {
 
     fun manufacturer(): String = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
 
-    fun model(): String = Build.MODEL
+    fun model(): String = DeviceNames.currentModel()
 
     /** 曝光时间写成 "1/90" 这种相册认的分数；>= 1 秒就写小数秒。 */
     private fun exposureText(nanos: Long): String {
