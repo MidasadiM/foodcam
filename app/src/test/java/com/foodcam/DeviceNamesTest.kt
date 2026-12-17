@@ -92,4 +92,23 @@ class DeviceNamesTest {
     fun suffixAloneIsKeptInsteadOfBecomingEmpty() {
         assertEquals("卫星通信版", DeviceNames.stripVariantSuffix("卫星通信版"))
     }
+
+    @Test
+    fun chineseBrandBecomesLatinName() {
+        // 一加国行市场名是「一加 13」，直接写进 EXIF 会变成「?? 13」
+        assertEquals("OnePlus 13", DeviceNames.asciiModel("一加 13"))
+        assertEquals("OnePlus 13", DeviceNames.asciiModel("一加13"))
+        assertEquals("Xiaomi 15 Pro", DeviceNames.asciiModel("小米15 Pro"))
+        assertEquals("HUAWEI Mate 60 Pro", DeviceNames.asciiModel("华为 Mate 60 Pro"))
+    }
+
+    @Test
+    fun chineseColorWordingIsDropped() {
+        assertEquals("OnePlus 13", DeviceNames.asciiModel("一加 13 绿野仙踪"))
+    }
+
+    @Test
+    fun latinModelStaysUntouched() {
+        assertEquals("OPPO Find X8 Ultra", DeviceNames.asciiModel("OPPO Find X8 Ultra"))
+    }
 }
