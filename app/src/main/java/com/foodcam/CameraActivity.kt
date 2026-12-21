@@ -142,8 +142,10 @@ class CameraActivity : AppCompatActivity() {
     /** 上次给过触感的 0.1x 刻度序号，用来判断「又滑过了一格」。 */
     private var lastWheelTick = 0
 
-    /** 轮盘的半径（dp）：手指横移多少 = 盘转多少，两边用同一个半径才对得上。 */
-    private val wheelRadiusDp = 200
+    /** 轮盘的半径（dp）：手指横移多少 = 盘转多少，两边用同一个半径才对得上。
+     *  200 时 1cm 只涨 0.4×（vc96 实测 1.000→1.419/101px），手感"拖不动"；
+     *  120 下同样 1cm 到约 2.3×，2cm 到约 5.2×。 */
+    private val wheelRadiusDp = 120
 
     /** 后摄的物理镜头，按 35mm 等效焦距排好。切镜头要靠它。
      *  CameraX 的 zoomRatio 在多数国产机上只是裁切，不会真的换镜头。 */
@@ -265,6 +267,9 @@ class CameraActivity : AppCompatActivity() {
 
 
     private companion object {
+        /** 焦段拖动排查用的日志标签：adb logcat -s FoodCamZoom:D */
+        const val TAG_ZOOM = "FoodCamZoom"
+
         /** 画面下沿离屏幕底边的距离：提示语底边 206dp 与焦段行顶边 192dp 的中点，≈199dp。 */
         const val PHOTO_BOTTOM_DP = 199
 
@@ -2484,12 +2489,21 @@ class CameraActivity : AppCompatActivity() {
                     }?.also {
                         it.animate().scaleX(0.88f).scaleY(0.88f).setDuration(80).start()
                     }
+                    android.util.Log.d(
+                        TAG_ZOOM,
+                        "DOWN v=${v.javaClass.simpleName} x=${ev.x.toInt()} y=${ev.y.toInt()} " +
+                            "chip=${pressedChip?.text}"
+                    )
                     true
                 }
 
                 MotionEvent.ACTION_MOVE -> {
                     val dx = ev.rawX - zoomDownX
                     val dy = ev.rawY - zoomDownY
+                    if (!zoomDragging) {
+                        // 起手前这段是最关键的：MOVE 到底有没有送进来、dx 够不够 slop
+                        android.util.Log.d(TAG_ZOOM, "MOVE dx=${dx.toInt()} dy=${dy.toInt()} slop=$slop")
+                    }
                     if (!zoomDragging && abs(dx) > slop && abs(dx) > abs(dy)) {
                         startWheelDrag()
                     }
@@ -2512,7 +2526,13 @@ class CameraActivity : AppCompatActivity() {
                 MotionEvent.ACTION_UP -> {
                     val chip = pressedChip
                     chip?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(260)?.start()
+                    android.util.Log.d(TAG_ZOOM, "UP dragging=$zoomDragging chip=${chip?.text}")
                     if (zoomDragging) {
+                        android.util.Log.d(
+                            TAG_ZOOM,
+                            "UP commit wheel.zoom=${"%.3f".format(binding.zoomWheel.zoom)} " +
+                                "min=${"%.2f".format(binding.zoomWheel.minZoom)} max=${"%.2f".format(binding.zoomWheel.maxZoom)}"
+                        )
                         pushWheelZoom(binding.zoomWheel.zoom, true)
                     } else {
                         // 没拖，就是点了一下：走原来那颗胶囊自己的跳档
@@ -2542,9 +2562,17 @@ class CameraActivity : AppCompatActivity() {
 
     /** 进入变焦环模式：记下起手倍率、把盘亮出来、震一下告诉用户已经接上了。 */
     private fun startWheelDrag() {
-        if (zoomDragging || !isWheelAvailable()) return
+        if (zoomDragging || !isWheelAvailable()) {
+            android.util.Log.d(
+                TAG_ZOOM,
+                "SKIP start dragging=$zoomDragging avail=${isWheelAvailable()} " +
+                    "filterFrame=$filterFrameShown rowVis=${binding.zoomRow.visibility}"
+            )
+            return
+        }
         zoomDragging = true
         zoomDragStart = effectiveZoom()
+        android.util.Log.d(TAG_ZOOM, "START wheel from=$zoomDragStart")
         showZoomWheel()
         Haptics.strong(binding.zoomWheel)
     }
@@ -2567,7 +2595,15 @@ class CameraActivity : AppCompatActivity() {
         val state = cam.cameraInfo.zoomState.value ?: return@Runnable
         val perRatio = currentLensEquiv / baseEquiv
         val target = pendingWheelZoom / perRatio
-        cam.cameraControl.setZoomRatio(target.coerceIn(state.minZoomRatio, state.maxZoomRatio))
+        val clamped = target.coerceIn(state.minZoomRatio, state.maxZoomRatio)
+        android.util.Log.d(
+            TAG_ZOOM,
+            "apply eff=${"%.3f".format(pendingWheelZoom)} perRatio=${"%.3f".format(perRatio)} " +
+                "target=${"%.3f".format(target)} -> ${"%.3f".format(clamped)} " +
+                "range=${"%.2f".format(state.minZoomRatio)}..${"%.2f".format(state.maxZoomRatio)} " +
+                "lens=${currentLensEquiv}/${baseEquiv}"
+        )
+        cam.cameraControl.setZoomRatio(clamped)
     }
 
     /** 把相机的真实倍率/可到范围/物理镜头焦距同步给轮盘。 */
@@ -2586,6 +2622,13 @@ class CameraActivity : AppCompatActivity() {
         wheel.nodeMm = wheelNodeMm(wheel.nodes)
         // 刚点过档位就先用那一档：setZoomRatio 是异步的，等它回报会把轮盘拽回旧值
         wheel.zoom = if (requestedStep > 0f) requestedStep else effectiveZoom()
+        android.util.Log.d(
+            TAG_ZOOM,
+            "sync eff=${"%.3f".format(effectiveZoom())} set=${"%.3f".format(wheel.zoom)} " +
+                "lo=${"%.2f".format(lo)} hi=${"%.2f".format(hi)} " +
+                "perRatio=${"%.3f".format(perRatio)} lens=${currentLensEquiv}/${baseEquiv} " +
+                "req=${requestedStep}"
+        )
     }
 
     /**
@@ -2998,7 +3041,10 @@ class CameraActivity : AppCompatActivity() {
                 rotation = 0f
                 tag = step
                 setOnClickListener { setZoomStep(step) }
-                Press.attach(this, 0.88f)
+                // Press.attach 会往胶囊上装它自己的 OnTouchListener，一颗 View 只能有一个，
+                // 那样 zoomTouch 就挂不上去、胶囊又会把 DOWN 自己吃掉。按压反馈统一由
+                // zoomTouch 在 DOWN/UP 里做（0.88 + 260ms 回弹），这里不再挂 Press。
+                zoomTouch?.let { setOnTouchListener(it) }
             }
             val lp = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
                 marginStart = dp(8)
@@ -3009,6 +3055,12 @@ class CameraActivity : AppCompatActivity() {
         }
 
         updateZoomChips()
+        // 拖不动时靠这几行日志定位：每一颗胶囊都该挂上 zoomTouch
+        android.util.Log.d(
+            TAG_ZOOM,
+            "chips built: n=${zoomChips.size} touchAttached=${zoomTouch != null} " +
+                "rowSize=${binding.zoomRow.width}x${binding.zoomRow.height}"
+        )
     }
 
     /** 点档位：切到能覆盖这个焦距的镜头，剩下的用数字变焦补。 */

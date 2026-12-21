@@ -21,3 +21,6 @@ __pycache__/
 
 build.log
 .tmp-*/
+
+# 临时抓包/日志
+.tmp-*
