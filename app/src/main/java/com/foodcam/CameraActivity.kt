@@ -270,6 +270,12 @@ class CameraActivity : AppCompatActivity() {
         /** 焦段拖动排查用的日志标签：adb logcat -s FoodCamZoom:D */
         const val TAG_ZOOM = "FoodCamZoom"
 
+        /**
+         * 松手后轮盘在屏上驻留的时长：这段时间手指可以点弧上的倍率圆点直接跳档
+         * （OPPO 的 "tap the dots for direct access"）。超时无人点就自己收起。
+         */
+        const val WHEEL_DWELL_MS = 2000L
+
         /** 画面下沿离屏幕底边的距离：提示语底边 206dp 与焦段行顶边 192dp 的中点，≈199dp。 */
         const val PHOTO_BOTTOM_DP = 199
 
@@ -2414,6 +2420,23 @@ class CameraActivity : AppCompatActivity() {
     private fun setupZoomWheel() {
         // 手指从胶囊挪到轮盘上也能接着拖（轮盘只在拖动期间可见）
         binding.zoomWheel.onZoomStep = { value, settled -> pushWheelZoom(value, settled) }
+        // 点弧上的倍率圆点 → 直接跳到那一档。GSMArena 对 Find X2 Pro 的描述：
+        // "tap the dots for direct access"，圆点本身就是曝光档位之外的直达入口。
+        binding.zoomWheel.onNodeTap = { node ->
+            android.util.Log.d(TAG_ZOOM, "nodeTap -> $node")
+            binding.zoomWheel.zoom = node
+            pendingWheelZoom = node
+            // 相机吃到之前先用目标档点亮胶囊，别等回调（否则点完像没反应）
+            requestedStep = node
+            wheelTouching = false
+            Haptics.tick(binding.zoomWheel)
+            if (!applyQueued) {
+                applyQueued = true
+                main.post(applyWheelZoom)
+            }
+            updateZoomChips()
+            hideZoomWheel()
+        }
         setupChipZoomDrag()
     }
 
@@ -2421,7 +2444,9 @@ class CameraActivity : AppCompatActivity() {
     private fun pushWheelZoom(value: Float, settled: Boolean) {
         pendingWheelZoom = value
         requestedStep = 0f
-        wheelTouching = !settled
+        // 松手后轮盘还要在屏上驻留一会儿供点选，这段时间同样算"手在盘上"，
+        // 否则相机回调会把刚定下的倍率拽回旧值。真正的释放放到驻留结束时。
+        wheelTouching = true
 
         // 每滑过 0.1x 一格轻震一下，手指才知道盘在跟着走
         val step = (value * 10f).toInt()
@@ -2440,11 +2465,14 @@ class CameraActivity : AppCompatActivity() {
         }
 
         if (settled) {
+            // 松手后轮盘不立刻收：留一个窗口让手指能在弧上点圆点直接跳档
+            // （点中节点会走 onNodeTap 立即隐藏，不点就等到超时自己收）。
+            // 这期间 wheelTouching 仍为 true，相机回调不会把盘拽回旧值。
             main.postDelayed({
                 wheelTouching = false
                 updateZoomChips()
                 hideZoomWheel()
-            }, 120)
+            }, WHEEL_DWELL_MS)
         }
     }
 
