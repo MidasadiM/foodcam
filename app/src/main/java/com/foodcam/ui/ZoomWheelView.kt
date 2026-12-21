@@ -284,7 +284,8 @@ class ZoomWheelView @JvmOverloads constructor(
                     if (now != null && prev != null) {
                         val delta = now - prev
                         if (abs(delta) > 0.01f) {
-                            val next = (zoom * exp(delta / 27.6f))
+                            // 和胶囊那条拖动保持同一方向：手指往左 → 盘逆时针跟手 → 倍率变大
+                            val next = (zoom * exp(-delta / 27.6f))
                                 .coerceIn(minZoom, maxZoom)
                             zoom = next
                             onZoomStep?.invoke(next, false)

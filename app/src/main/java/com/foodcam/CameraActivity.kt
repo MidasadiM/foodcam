@@ -2446,7 +2446,10 @@ class CameraActivity : AppCompatActivity() {
                     }
                     if (zoomDragging) {
                         val span = dp(wheelRadiusDp).toFloat()
-                        val next = (zoomDragStart * exp(dx / span * (57.2958f / 27.6f)))
+                        // 方向：手指往左滑 → 盘逆时针 → 跟手。
+                        // 盘上 0.6 在左、20 在右；焦距变大时 θ(v)=K·ln(v/zoom) 变小、刻度整体左移
+                        // 就是逆时针，所以「左滑 = 变大」才对得上手感，dx 要取负。
+                        val next = (zoomDragStart * exp(-dx / span * (57.2958f / 27.6f)))
                             .coerceIn(
                                 binding.zoomWheel.minZoom.coerceAtLeast(0.1f),
                                 binding.zoomWheel.maxZoom.coerceAtLeast(0.1f)
