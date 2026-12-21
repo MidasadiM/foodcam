@@ -128,6 +128,15 @@ class CameraActivity : AppCompatActivity() {
     private var zoomDragStart = 1f
     private var zoomDragging = false
     private var pressedChip: RotatingLabel? = null
+
+    /**
+     * 焦段这一排的触摸处理。
+     *
+     * 同一份要同时挂在 zoomRow 和每一颗胶囊上：胶囊自己是可点的子 View，按住时
+     * DOWN 会被它消费掉，父容器的 OnTouchListener 根本收不到——只挂在行上的话，
+     * 手指按在 1×/2×/3× 上滑是完全没反应的（只有胶囊之间的缝能滑）。
+     */
+    private var zoomTouch: View.OnTouchListener? = null
     /** 已经往主线程排了一次 zoom 下发，没执行完之前不再重复排。 */
     private var applyQueued = false
     /** 上次给过触感的 0.1x 刻度序号，用来判断「又滑过了一格」。 */
@@ -1839,21 +1848,56 @@ class CameraActivity : AppCompatActivity() {
         val h = binding.root.height
         if (w <= 0 || h <= 0) return
 
-        // 取景画面只有两种形态，都是照着 OPPO 实机截图量的：
+        // 取景画面三态，都是照着 OPPO 实机截图量的：
         //
-        // - 常态：铺满整屏宽度，底下只留一条 deck 放快门 / 焦段 / 相册。
-        //   以前这里按「比例」把画面缩成 3:4，长屏手机上量出来只有 1019×1379，比 OPPO 小一大圈；
-        //   现在「比例」只管成片裁切，取景不再跟着缩成一个方块。
         // - 滤镜态：画面缩进一块圆角框（996×1513 @3x = 332×504dp，左右各 14dp、顶边 85dp），
         //   框外压黑，黑区整条让给调色板。
+        // - 全屏比例：就是字面意思，铺满整块画布，不做比例换算、不留 deck。
+        //   以前这里也走 fit(短边/长边)，比例来自 WindowSize：竖屏时窗口正好等于屏幕，
+        //   算出来刚好铺满；横过来以后窗口实际可用的那块和「屏幕短边/长边」差一点点，
+        //   fit 就把画面缩进去、居中留了两条缝（实机截图量到左右各 27px、顶边 120px）。
+        //   全屏比例本来就等于「这块画布的比例」，没有可裁的东西，直接给满矩形最稳。
+        // - 4:3 / 16:9：按比例算框，画面不再是满屏，上下（或左右）留黑。
+        //   vc85 一度改成「常态满屏、比例只管成片裁切」，结果点比例按钮取景框毫无反应，
+        //   vc94 恢复成按比例算——这才是相机该有的样子。
         val box = if (filterFrameShown) {
             val side = dp(14)
             val frameW = (w - side * 2).coerceAtLeast(dp(120))
             val frameH = (frameW * 1513f / 996f).roundToInt().coerceAtMost((h - dp(85) - dp(60)).coerceAtLeast(dp(120)))
             intArrayOf(side, dp(85), frameW, frameH, (h - dp(85) - frameH).coerceAtLeast(0))
+        } else if (aspect == CaptureAspect.SCREEN) {
+            intArrayOf(0, 0, w, h, 0)
         } else {
-            val deck = dp(PHOTO_BOTTOM_DP - bars.bottom).coerceAtLeast(0)
-            intArrayOf(0, 0, w, (h - deck).coerceAtLeast(dp(120)), deck)
+            val shortOverLong = WindowSize.shortOverLong(this, aspect)
+            val fitted = PhotoRect.fit(w.toFloat(), h.toFloat(), shortOverLong)
+            val photoH = fitted[3] - fitted[1]
+
+            // 画面下沿离屏幕底边的距离，直接是一个常数，不再去量提示语和焦段行。
+            //
+            // 这个 199dp 就是竖屏那版的实测结果：提示语胶囊底边在 206dp、焦段行顶边在
+            // 162+30=192dp，两者中点向下取整到这里，画面下沿正好卡在两条线中间。
+            //
+            // 为什么要改成常数：横屏时窗口不转、提示语变成侧躺的长条，它的 top+height
+            // 几乎等于整屏高，拿它算出来的"下方留白"是个不可能满足的值，代码会退回居中兜底，
+            // 于是同一个取景框在横屏就跳到屏幕正中（468..1908），和竖屏（339..1779）对不上。
+            // 用常数以后，画布尺寸在两个朝向下本来就是同一个，取景框位置也就完全一致：
+            // 竖屏什么样，横过来就是那张图整体转 90° 的样子。
+            val pictureBottom = (h - dp(PHOTO_BOTTOM_DP)).coerceAtMost(h).toFloat()
+            val deckWanted = (h - pictureBottom).coerceAtLeast(0f)
+
+            // 画面顶端不能顶进顶栏；顶不进去说明这段放不下，退回居中
+            val topLimit = (bars.top + dp(TOP_BAR_DP)).toFloat()
+            val deck = if (h - photoH - deckWanted >= topLimit) deckWanted else (h - photoH) / 2f
+            val r = PhotoRect.anchor(w.toFloat(), h.toFloat(), shortOverLong, deck)
+            val deckHeight = h - r[3].roundToInt()
+
+            intArrayOf(
+                r[0].roundToInt(),
+                r[1].roundToInt(),
+                (r[2] - r[0]).roundToInt(),
+                (r[3] - r[1]).roundToInt(),
+                if (deckHeight >= dp(DECK_MIN_DP)) deckHeight else 0
+            )
         }
         if (box[2] <= 0 || box[3] <= 0) return
 
@@ -2425,15 +2469,20 @@ class CameraActivity : AppCompatActivity() {
         // 用系统的触摸阈值（一般 8dp）判起手：过了就算"要滑"，立刻把盘亮出来，
         // 不再要求长按，也不再用 10dp 那个更大的门槛——那一排现在整条都能接手指。
         val slop = ViewConfiguration.get(this).scaledTouchSlop
-        binding.zoomRow.setOnTouchListener { _, ev ->
+        val listener = View.OnTouchListener { v, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     zoomDownX = ev.rawX
                     zoomDownY = ev.rawY
                     zoomDragging = false
-                    // 胶囊被这一层接住以后收不到自己的按压事件，手动给一下按下的反馈
-                    pressedChip = chipAt(ev.x, ev.y)?.also {
-                        it.animate().scaleX(0.9f).scaleY(0.9f).setDuration(80).start()
+                    // 落在胶囊上时 v 就是那颗胶囊，落在行上的空隙里才回头去找最近的胶囊。
+                    // 胶囊被这一层接住以后收不到自己的按压事件，手动给一下按下的反馈。
+                    pressedChip = if (v === binding.zoomRow) {
+                        chipAt(ev.x, ev.y)
+                    } else {
+                        v as? RotatingLabel
+                    }?.also {
+                        it.animate().scaleX(0.88f).scaleY(0.88f).setDuration(80).start()
                     }
                     true
                 }
@@ -2461,12 +2510,13 @@ class CameraActivity : AppCompatActivity() {
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    pressedChip?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(80)?.start()
+                    val chip = pressedChip
+                    chip?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(260)?.start()
                     if (zoomDragging) {
                         pushWheelZoom(binding.zoomWheel.zoom, true)
                     } else {
-                        // 没拖，就是点了一下：找手指底下那颗胶囊，走原来的跳档
-                        chipAt(ev.x, ev.y)?.performClick()
+                        // 没拖，就是点了一下：走原来那颗胶囊自己的跳档
+                        chip?.performClick()
                     }
                     pressedChip = null
                     zoomDragging = false
@@ -2474,7 +2524,7 @@ class CameraActivity : AppCompatActivity() {
                 }
 
                 MotionEvent.ACTION_CANCEL -> {
-                    pressedChip?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(80)?.start()
+                    pressedChip?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(260)?.start()
                     pressedChip = null
                     if (zoomDragging) pushWheelZoom(binding.zoomWheel.zoom, true)
                     zoomDragging = false
@@ -2484,6 +2534,10 @@ class CameraActivity : AppCompatActivity() {
                 else -> true
             }
         }
+        zoomTouch = listener
+        binding.zoomRow.setOnTouchListener(listener)
+        // buildZoomChips 可能已经先跑过一遍（相机就绪早于这里），已有的胶囊也补挂上
+        zoomChips.forEach { it.setOnTouchListener(listener) }
     }
 
     /** 进入变焦环模式：记下起手倍率、把盘亮出来、震一下告诉用户已经接上了。 */
