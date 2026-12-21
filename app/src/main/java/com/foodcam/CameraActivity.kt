@@ -700,7 +700,9 @@ class CameraActivity : AppCompatActivity() {
 
         stepsLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         stepsLp.leftMargin = 0
-        stepsLp.bottomMargin = bars.bottom + dp(162)
+        // 这一排现在是 56dp 高的整条触摸区（为了整段都能起手拖轮盘），
+        // 比原来的胶囊高 24dp，底边相应减 12dp，胶囊的视觉高度保持不变
+        stepsLp.bottomMargin = bars.bottom + dp(150)
 
         expLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         expLp.leftMargin = 0
@@ -2420,6 +2422,9 @@ class CameraActivity : AppCompatActivity() {
      * 就是轮盘转过的角度（位移 → 角度 → ln 倍率），所以盘上看到什么、手上就是什么。
      */
     private fun setupChipZoomDrag() {
+        // 用系统的触摸阈值（一般 8dp）判起手：过了就算"要滑"，立刻把盘亮出来，
+        // 不再要求长按，也不再用 10dp 那个更大的门槛——那一排现在整条都能接手指。
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
         binding.zoomRow.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -2430,18 +2435,13 @@ class CameraActivity : AppCompatActivity() {
                     pressedChip = chipAt(ev.x, ev.y)?.also {
                         it.animate().scaleX(0.9f).scaleY(0.9f).setDuration(80).start()
                     }
-                    main.removeCallbacks(zoomLongPress)
-                    main.postDelayed(zoomLongPress, ViewConfiguration.getLongPressTimeout().toLong())
                     true
                 }
 
                 MotionEvent.ACTION_MOVE -> {
                     val dx = ev.rawX - zoomDownX
                     val dy = ev.rawY - zoomDownY
-                    if (!zoomDragging && abs(dx) > dp(10) && abs(dx) > abs(dy)) {
-                        // 等不到长按就先横着滑了：官方写法是「按压变焦按钮左右拖动」，
-                        // 所以拖动也算进入变焦环，但要过 10dp，不能手一抖就弹出整圈
-                        main.removeCallbacks(zoomLongPress)
+                    if (!zoomDragging && abs(dx) > slop && abs(dx) > abs(dy)) {
                         startWheelDrag()
                     }
                     if (zoomDragging) {
@@ -2461,12 +2461,11 @@ class CameraActivity : AppCompatActivity() {
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    main.removeCallbacks(zoomLongPress)
                     pressedChip?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(80)?.start()
                     if (zoomDragging) {
                         pushWheelZoom(binding.zoomWheel.zoom, true)
                     } else {
-                        // 没长按也没拖，就是点了一下：找手指底下那颗胶囊，走原来的跳档
+                        // 没拖，就是点了一下：找手指底下那颗胶囊，走原来的跳档
                         chipAt(ev.x, ev.y)?.performClick()
                     }
                     pressedChip = null
@@ -2475,7 +2474,6 @@ class CameraActivity : AppCompatActivity() {
                 }
 
                 MotionEvent.ACTION_CANCEL -> {
-                    main.removeCallbacks(zoomLongPress)
                     pressedChip?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(80)?.start()
                     pressedChip = null
                     if (zoomDragging) pushWheelZoom(binding.zoomWheel.zoom, true)
@@ -2488,10 +2486,7 @@ class CameraActivity : AppCompatActivity() {
         }
     }
 
-    /** 长按到点：轮盘展开，但倍率先不动，等手指往哪边滑。 */
-    private val zoomLongPress = Runnable { startWheelDrag() }
-
-    /** 进入变焦环模式：记下限、把盘亮出来、震一下告诉用户已经按住了。 */
+    /** 进入变焦环模式：记下起手倍率、把盘亮出来、震一下告诉用户已经接上了。 */
     private fun startWheelDrag() {
         if (zoomDragging || !isWheelAvailable()) return
         zoomDragging = true

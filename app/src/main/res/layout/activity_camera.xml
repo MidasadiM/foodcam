@@ -335,10 +335,10 @@
          按住这一排左右拖会唤出下面的轮盘（见 ZoomWheelView），点一下还是原来跳档。 -->
     <LinearLayout
         android:id="@+id/zoomRow"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
         android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="162dp"
+        android:layout_marginBottom="150dp"
         android:gravity="center"
         android:orientation="horizontal" />
 
