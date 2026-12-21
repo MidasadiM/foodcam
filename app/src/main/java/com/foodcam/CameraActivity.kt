@@ -721,28 +721,6 @@ class CameraActivity : AppCompatActivity() {
 
         binding.hint.layoutParams = hintLp
         binding.zoomRow.layoutParams = stepsLp
-        // 焦段轮盘：圆心按参考图挪到画幅底**以下** 119dp，画的时候再把下面裁掉，
-        // 于是画幅里只剩一条 73dp 高的浅弧——和 OPPO 一致。圆心留在画幅外还有个好处：
-        // 弧的两端自己消失在画面边缘，不会压到快门那一排。
-        run {
-            val lp = binding.zoomWheel.layoutParams as FrameLayout.LayoutParams
-            val cutPx = dp(WHEEL_BELOW_FRAME_DP)
-            // 画幅底 = bars.bottom + 199dp（和 hint / zoomRow 用同一套算法）；
-            // 圆心再往下压 51dp，超出画幅的那 51dp 由 clipBottomPx 裁掉
-            val wantBottom = bars.bottom + dp(PHOTO_BOTTOM_DP) - cutPx
-            if (lp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) ||
-                lp.leftMargin != 0 || lp.rightMargin != 0 ||
-                lp.bottomMargin != wantBottom
-            ) {
-                lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                lp.leftMargin = 0
-                lp.rightMargin = 0
-                lp.topMargin = 0
-                lp.bottomMargin = wantBottom
-                binding.zoomWheel.layoutParams = lp
-            }
-            binding.zoomWheel.clipBottomPx = cutPx.toFloat()
-        }
         binding.exposureRow.layoutParams = expLp
         binding.shutter.layoutParams = shutterLp
         binding.zoomBadge.layoutParams = zoomLp
@@ -1876,6 +1854,27 @@ class CameraActivity : AppCompatActivity() {
             intArrayOf(0, 0, w, (h - deck).coerceAtLeast(dp(120)), deck)
         }
         if (box[2] <= 0 || box[3] <= 0) return
+
+        // 焦段轮盘：圆心按参考图压到画幅底下方 51dp，画幅里露出 141dp 高的弧。
+        // 位置直接取 box[4]（画幅底距根布局底的距离），不自己再算一遍——
+        // 画幅怎么变（换比例、转屏、系统栏高度变），轮盘都跟着画幅底走，相对关系恒为 51dp。
+        run {
+            val lp = binding.zoomWheel.layoutParams as FrameLayout.LayoutParams
+            val cutPx = dp(WHEEL_BELOW_FRAME_DP)
+            val wantBottom = (box[4] - cutPx).coerceAtLeast(0)
+            if (lp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) ||
+                lp.leftMargin != 0 || lp.rightMargin != 0 ||
+                lp.bottomMargin != wantBottom
+            ) {
+                lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                lp.leftMargin = 0
+                lp.rightMargin = 0
+                lp.topMargin = 0
+                lp.bottomMargin = wantBottom
+                binding.zoomWheel.layoutParams = lp
+            }
+            binding.zoomWheel.clipBottomPx = cutPx.toFloat()
+        }
 
         // 下半区的落点（滤镜态：快门贴框、调色板在快门下面）每帧跟着重算一遍：
         // 换比例、转横屏、系统栏变了，快门的位移量都要按新的 bars 重算
