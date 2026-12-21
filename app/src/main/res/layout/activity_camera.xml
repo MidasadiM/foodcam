@@ -331,8 +331,20 @@
         android:textColor="@color/text_primary"
         android:textSize="12sp" />
 
+    <!-- 焦段轮盘：OPPO 那颗弧形变焦盘。只在按住胶囊拖动时浮出来，松手收起，不是常驻控件。
+         必须排在 zoomRow 之前。它 200dp 高、底边落在画幅底下面 51dp，而 clipBottomPx 只裁 onDraw
+         不裁触摸：超出画幅的那 140px 是一条「看不见但吃触摸」的死区，zoomRow 就在里面。
+         摆在 zoomRow 之后会把 1×/2×/3× 整排的点击吃掉（vc98 实测点不动）。 -->
+    <com.foodcam.ui.ZoomWheelView
+        android:id="@+id/zoomWheel"
+        android:layout_width="match_parent"
+        android:layout_height="200dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="175dp"
+        android:visibility="gone" />
+
     <!-- 焦段：1× / 2× / 3×，有几个镜头显示几档。
-         按住这一排左右拖会唤出下面的轮盘（见 ZoomWheelView），点一下还是原来跳档。 -->
+         按住这一排左右拖会唤出上面的轮盘（见 ZoomWheelView），点一下还是原来跳档。 -->
     <LinearLayout
         android:id="@+id/zoomRow"
         android:layout_width="match_parent"
@@ -341,15 +353,6 @@
         android:layout_marginBottom="150dp"
         android:gravity="center"
         android:orientation="horizontal" />
-
-    <!-- 焦段轮盘：OPPO 那颗弧形变焦盘。只在按住胶囊拖动时浮出来，松手收起，不是常驻控件。 -->
-    <com.foodcam.ui.ZoomWheelView
-        android:id="@+id/zoomWheel"
-        android:layout_width="match_parent"
-        android:layout_height="200dp"
-        android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="175dp"
-        android:visibility="gone" />
 
     <!-- 曝光补偿：太阳图标告诉用户这是调亮度，0 在中间 -->
     <LinearLayout
