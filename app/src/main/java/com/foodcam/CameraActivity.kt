@@ -1,6 +1,9 @@
 package com.foodcam
 
 import android.Manifest
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -34,6 +37,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -121,6 +125,12 @@ class CameraActivity : AppCompatActivity() {
 
     /** 拖动时攒下的目标倍率，一帧只往相机发一次，不是每个 MOVE 都发。 */
     private var pendingWheelZoom = 1f
+
+    /** 点圆点跳档的那段推拉动画。setZoomRatio 是瞬时的，直接下发会硬切一下。 */
+    private var zoomJump: ValueAnimator? = null
+
+    /** 刚点过圆点：紧跟着的那次 ACTION_UP 回调要把倍率让给动画，不能顺手硬切。 */
+    private var zoomTapInProgress = false
 
     /** 胶囊条拖动用：按下点、起手时的倍率、是否已经进入拖动。 */
     private var zoomDownX = 0f
@@ -275,6 +285,9 @@ class CameraActivity : AppCompatActivity() {
          * （OPPO 的 "tap the dots for direct access"）。超时无人点就自己收起。
          */
         const val WHEEL_DWELL_MS = 2000L
+
+        /** 点圆点跳档的推拉时长：太快看着还是硬切，太慢像镜头在爬。 */
+        const val WHEEL_JUMP_MS = 200L
 
         /** 画面下沿离屏幕底边的距离：提示语底边 206dp 与焦段行顶边 192dp 的中点，≈199dp。 */
         const val PHOTO_BOTTOM_DP = 199
@@ -575,6 +588,9 @@ class CameraActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        // 页面走了就别再往相机推倍率，动画留着会继续下发
+        zoomJump?.cancel()
+
         // 弹窗是独立窗口，页面走了要收掉，不然会飘在别的页面上
         dismissMenu()
 
@@ -2419,29 +2435,83 @@ class CameraActivity : AppCompatActivity() {
      */
     private fun setupZoomWheel() {
         // 手指从胶囊挪到轮盘上也能接着拖（轮盘只在拖动期间可见）
-        binding.zoomWheel.onZoomStep = { value, settled -> pushWheelZoom(value, settled) }
-        // 点弧上的倍率圆点 → 直接跳到那一档。GSMArena 对 Find X2 Pro 的描述：
-        // "tap the dots for direct access"，圆点本身就是曝光档位之外的直达入口。
+        binding.zoomWheel.onZoomStep = { value, settled ->
+            if (settled && zoomTapInProgress) {
+                // 点完圆点紧接着来的这次 UP：倍率交给推拉动画，不能在这儿顺手硬切
+                zoomTapInProgress = false
+            } else {
+                pushWheelZoom(value, settled)
+            }
+        }
+        // 点弧上的倍率圆点 → 平滑推到那一档。GSMArena 对 Find X2 Pro 的描述：
+        // "tap the dots for direct access"，圆点本身就是直达入口。
         binding.zoomWheel.onNodeTap = { node ->
             android.util.Log.d(TAG_ZOOM, "nodeTap -> $node")
-            binding.zoomWheel.zoom = node
-            pendingWheelZoom = node
-            // 相机吃到之前先用目标档点亮胶囊，别等回调（否则点完像没反应）
-            requestedStep = node
-            wheelTouching = false
+            zoomTapInProgress = true
             Haptics.tick(binding.zoomWheel)
-            if (!applyQueued) {
-                applyQueued = true
-                main.post(applyWheelZoom)
-            }
-            updateZoomChips()
-            hideZoomWheel()
+            startZoomJump(node)
         }
         setupChipZoomDrag()
     }
 
+    /**
+     * 点圆点后把倍率平滑推过去。
+     *
+     * `setZoomRatio` 是瞬时的：从 7.96× 直接下发 2.7×，画面是"啪"一下切过去，
+     * 看着像闪了一下。这里用 [WHEEL_JUMP_MS] 做插值，每帧照旧走 [applyWheelZoom]
+     * 的一帧一次调度，手感和拖动时完全一样。
+     */
+    private fun startZoomJump(target: Float) {
+        zoomJump?.cancel()
+        val from = if (pendingWheelZoom > 0.05f) pendingWheelZoom else effectiveZoom()
+        val cam = camera
+        if (cam == null || abs(target - from) < 0.02f) {
+            requestedStep = target
+            wheelTouching = false
+            updateZoomChips()
+            hideZoomWheel()
+            return
+        }
+
+        // 动画期间算"手在盘上"：相机回报的旧倍率不许把指针拽回去
+        wheelTouching = true
+        var cancelled = false
+        val anim = ValueAnimator.ofFloat(from, target)
+        anim.duration = WHEEL_JUMP_MS
+        anim.interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+        anim.addUpdateListener { va ->
+            val v = va.animatedValue as Float
+            pendingWheelZoom = v
+            binding.zoomWheel.zoom = v
+            if (!applyQueued) {
+                applyQueued = true
+                main.post(applyWheelZoom)
+            }
+        }
+        anim.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationCancel(animation: Animator) {
+                cancelled = true
+            }
+
+            override fun onAnimationEnd(animation: Animator) {
+                wheelTouching = false
+                if (cancelled) return
+                pendingWheelZoom = target
+                binding.zoomWheel.zoom = target
+                // 相机吃到之前先按目标档点亮胶囊，否则看上去像没跳
+                requestedStep = target
+                updateZoomChips()
+                hideZoomWheel()
+            }
+        })
+        zoomJump = anim
+        anim.start()
+    }
+
     /** 轮盘拖动/松手统一走这里。 */
     private fun pushWheelZoom(value: Float, settled: Boolean) {
+        // 拖起来了就说明用户改主意了，跳档动画立刻让位
+        zoomJump?.cancel()
         pendingWheelZoom = value
         requestedStep = 0f
         // 松手后轮盘还要在屏上驻留一会儿供点选，这段时间同样算"手在盘上"，
