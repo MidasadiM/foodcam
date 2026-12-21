@@ -128,6 +128,10 @@ class CameraActivity : AppCompatActivity() {
     private var zoomDragStart = 1f
     private var zoomDragging = false
     private var pressedChip: RotatingLabel? = null
+    /** 已经往主线程排了一次 zoom 下发，没执行完之前不再重复排。 */
+    private var applyQueued = false
+    /** 上次给过触感的 0.1x 刻度序号，用来判断「又滑过了一格」。 */
+    private var lastWheelTick = 0
 
     /** 轮盘的半径（dp）：手指横移多少 = 盘转多少，两边用同一个半径才对得上。 */
     private val wheelRadiusDp = 200
@@ -256,10 +260,10 @@ class CameraActivity : AppCompatActivity() {
         const val PHOTO_BOTTOM_DP = 199
 
         /**
-         * 焦段轮盘的圆心落在画幅底下面多远。参考图实测：圆心距屏幕底 116dp、
-         * 画幅底距屏幕底 235dp，所以差 119dp——画幅里只剩 192-119=73dp 高的浅弧。
+         * 焦段轮盘的圆心落在画幅底下面多远。参考图实测：圆心 y=2028、画幅底 y=1875，
+         * 差 153px = 51dp——所以画幅里露出 192-51 = 141dp 高的弧。
          */
-        const val WHEEL_BELOW_FRAME_DP = 112
+        const val WHEEL_BELOW_FRAME_DP = 51
 
         /** 底部面板至少要有这么高才值得画（大概到焦段那行就够了），太矮就纯黑。 */
         const val DECK_MIN_DP = 170
@@ -723,7 +727,9 @@ class CameraActivity : AppCompatActivity() {
         run {
             val lp = binding.zoomWheel.layoutParams as FrameLayout.LayoutParams
             val cutPx = dp(WHEEL_BELOW_FRAME_DP)
-            val wantBottom = dp(PHOTO_BOTTOM_DP - bars.bottom) - cutPx
+            // 画幅底 = bars.bottom + 199dp（和 hint / zoomRow 用同一套算法）；
+            // 圆心再往下压 51dp，超出画幅的那 51dp 由 clipBottomPx 裁掉
+            val wantBottom = bars.bottom + dp(PHOTO_BOTTOM_DP) - cutPx
             if (lp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) ||
                 lp.leftMargin != 0 || lp.rightMargin != 0 ||
                 lp.bottomMargin != wantBottom
@@ -2366,16 +2372,29 @@ class CameraActivity : AppCompatActivity() {
         pendingWheelZoom = value
         requestedStep = 0f
         wheelTouching = !settled
-        main.removeCallbacks(applyWheelZoom)
-        if (settled) {
+
+        // 每滑过 0.1x 一格轻震一下，手指才知道盘在跟着走
+        val step = (value * 10f).toInt()
+        if (step != lastWheelTick) {
+            lastWheelTick = step
+            if (!settled) Haptics.tick(binding.zoomWheel)
+        }
+
+        // 关键：不能每次 MOVE 都 removeCallbacks + postDelayed(16)。
+        // 120Hz 屏上手指 8ms 来一次，任务会在执行前被反复撤掉，预览永远不跟手，
+        // 只在松手那一下跳到终值——用户看到的就是「拖了没反应」。
+        // 改成：一帧只排一次，排上就不再动它，让它按最新值去执行。
+        if (!applyQueued) {
+            applyQueued = true
             main.post(applyWheelZoom)
+        }
+
+        if (settled) {
             main.postDelayed({
                 wheelTouching = false
                 updateZoomChips()
                 hideZoomWheel()
             }, 120)
-        } else {
-            main.postDelayed(applyWheelZoom, 16)
         }
     }
 
@@ -2492,6 +2511,7 @@ class CameraActivity : AppCompatActivity() {
 
     /** 把轮盘上的倍率换算成当前这颗镜头的 zoomRatio 下发。 */
     private val applyWheelZoom = Runnable {
+        applyQueued = false
         val cam = camera ?: return@Runnable
         val state = cam.cameraInfo.zoomState.value ?: return@Runnable
         val perRatio = currentLensEquiv / baseEquiv
