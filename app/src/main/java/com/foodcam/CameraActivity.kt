@@ -307,6 +307,12 @@ class CameraActivity : AppCompatActivity() {
     /** 上一次判定的屏幕方向（Surface.ROTATION_*），分界线死区靠它维持原判。 */
     private var lastRotation = Surface.ROTATION_0
 
+    /** 快门失败自动补拍是不是已经在排着了。 */
+    private var captureRetryPending = false
+
+    /** 按快门时姿态刚变、正在等会话重配落定。 */
+    private var captureDeferred = false
+
     /** 姿态监听开了没有：onCreate 先开一次，onResume 再调不重复注册。 */
     private var orientationOn = false
 
@@ -1342,9 +1348,11 @@ class CameraActivity : AppCompatActivity() {
         }
 
         // 顶部读数跟着顶栏那条基线放（顶栏那排 chip 在这一态是收起来的）
+        // 贴到 6dp 而不是 14dp：往下是取景框，框顶按「读数条底 + 12dp」算（见 layoutPreviewBox），
+        // 读数往上让一点，框就不用为了留缝往下挤掉调色板的地。
         run {
             val lp = binding.filterParams.layoutParams as FrameLayout.LayoutParams
-            val wantTop = bars.top + dp(14)
+            val wantTop = bars.top + dp(6)
             if (lp.topMargin != wantTop || lp.gravity != (Gravity.TOP or Gravity.CENTER_HORIZONTAL)) {
                 lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 lp.leftMargin = 0
@@ -1912,8 +1920,21 @@ class CameraActivity : AppCompatActivity() {
         val box = if (filterFrameShown) {
             val side = dp(14)
             val frameW = (w - side * 2).coerceAtLeast(dp(120))
-            val frameH = (frameW * 1513f / 996f).roundToInt().coerceAtMost((h - dp(85) - dp(60)).coerceAtLeast(dp(120)))
-            intArrayOf(side, dp(85), frameW, frameH, (h - dp(85) - frameH).coerceAtLeast(0))
+            // 框顶不许贴到顶栏读数（影调/饱和度/柔光）的脚边：
+            // 读数条是贴顶栏下沿放的一条 30dp 胶囊，框顶至少要在它下面空出 12dp，
+            // 否则窄状态栏的机型上两者会黏在一起（实机：胶囊底 235px、框顶 234px）。
+            val readout = binding.filterParams
+            readout.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            val frameTop: Int = maxOf(
+                dp(85),
+                bars.top + dp(6) + readout.measuredHeight + dp(12)
+            )
+            val frameH = (frameW * 1513f / 996f).roundToInt()
+                .coerceAtMost((h - frameTop - dp(60)).coerceAtLeast(dp(120)))
+            intArrayOf(side, frameTop, frameW, frameH, (h - frameTop - frameH).coerceAtLeast(0))
         } else if (aspect == CaptureAspect.SCREEN) {
             intArrayOf(0, 0, w, h, 0)
         } else {
@@ -3680,13 +3701,27 @@ class CameraActivity : AppCompatActivity() {
 
     /** 真正按快门：定时倒数到 0、或者没开定时时直接调它。 */
     private fun takePhotoNow() {
-        // 快门手感要在按下的这一刻给，不能等存完——中间隔几百毫秒，人只会觉得按键没反应
-        Haptics.strong(binding.shutter)
         val capture = imageCapture ?: run {
             // 相机还在绑，按了快门不能一点反应都没有
             toast(getString(R.string.camera_not_ready))
             return
         }
+        // 姿态没对齐就先对齐，别在同一个瞬间拍：改 targetRotation 会让 CameraX 重配会话，
+        // 紧跟着发出去的 capture request 是能直接被 HAL 打回 ERROR 的
+        // （用户实机就见过「Capture request failed with reason ERROR」）。
+        // 让重配先落定，下一轮再按；这期间再按也只排一次。
+        if (capture.targetRotation != lastRotation) {
+            if (captureDeferred) return
+            captureDeferred = true
+            capture.targetRotation = lastRotation
+            binding.shutter.postDelayed({
+                captureDeferred = false
+                takePhotoNow()
+            }, 120)
+            return
+        }
+        // 快门手感要在按下的这一刻给，不能等存完——中间隔几百毫秒，人只会觉得按键没反应
+        Haptics.strong(binding.shutter)
         val file = TempFiles.newShot(this)
         // 这一张算在哪一刻：混乱时序开着就往未来跳几天，只算一次，EXIF 与文件名都用它
         val shotAt = ShotClock.captureTime(System.currentTimeMillis(), prefs.chaosTime)
@@ -3698,8 +3733,8 @@ class CameraActivity : AppCompatActivity() {
         val options = optionsBuilder.build()
 
         // 按快门这一下再对齐一次姿态：连着拍、或者刚把手机转过来还没等到监听器回调，
-        // 都不会漏掉（真正的坑在绑定时那一次，见 startCamera）
-        if (capture.targetRotation != lastRotation) capture.targetRotation = lastRotation
+        // 都不会漏掉（真正的坑在绑定时那一次，见 startCamera）。
+        // 对齐已经在函数开头做掉了（那次要等重配落定），走到这儿两者必然一致。
 
         binding.shutter.isEnabled = false
         capture.takePicture(
@@ -3727,6 +3762,19 @@ class CameraActivity : AppCompatActivity() {
                     binding.shutter.isEnabled = true
                     // 没拍成的话 cache 里可能留了半个文件
                     TempFiles.delete(file)
+                    // 「Capture request failed with reason ERROR」这类偶发失败：
+                    // 相机 HAL 在会话刚重配、或资源被别的 App 抢一下的瞬间会直接回 ERROR，
+                    // 下一次请求往往就好了。这里隔 300ms 自动补拍一次，别让用户白按一下；
+                    // 补拍还失败才真的报错。
+                    if (!captureRetryPending) {
+                        captureRetryPending = true
+                        binding.shutter.postDelayed({
+                            captureRetryPending = false
+                            takePhotoNow()
+                        }, 300)
+                        return
+                    }
+                    captureRetryPending = false
                     toast(getString(R.string.camera_failed, exception.message ?: ""))
                 }
             }
