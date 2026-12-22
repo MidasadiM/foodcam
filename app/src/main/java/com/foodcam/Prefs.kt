@@ -84,6 +84,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_GRID, false)
         set(value) = sp.edit().putBoolean(KEY_GRID, value).apply()
 
+    /** 水平仪那条横线，默认开：拍吃的摆不正是最常见的废片原因，先给上。 */
+    var levelLine: Boolean
+        get() = sp.getBoolean(KEY_LEVEL_LINE, true)
+        set(value) = sp.edit().putBoolean(KEY_LEVEL_LINE, value).apply()
+
     /**
      * 调色板「影调」那一轴的手调偏移，-100～100，叠加在滤镜自带的高光/阴影上。
      *
@@ -174,6 +179,7 @@ class Prefs(context: Context) {
         const val KEY_LOCATION_ASKED = "location_asked"
         const val KEY_STRIP_PRIVATE = "strip_private_exif"
         const val KEY_GRID = "grid_lines"
+        const val KEY_LEVEL_LINE = "level_line"
         const val KEY_CHAOS_TIME = "chaos_time"
         const val KEY_TONE_OFFSET = "tone_offset"
         const val KEY_SAT_OFFSET = "sat_offset"

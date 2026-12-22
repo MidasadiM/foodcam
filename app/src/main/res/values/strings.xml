@@ -248,6 +248,7 @@
     <string name="setting_aspect">画幅</string>
     <string name="setting_timer">定时</string>
     <string name="setting_hdr">HDR</string>
+    <string name="setting_level">水平线</string>
     <string name="camera_filter_title_short">滤镜</string>
     <string name="camera_hdr_unavailable">这台机器的相机没有开放 HDR 扩展</string>
     <string name="camera_hdr_failed">这台机器起不来 HDR，已退回普通模式</string>

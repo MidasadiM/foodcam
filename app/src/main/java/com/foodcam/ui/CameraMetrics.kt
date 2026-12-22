@@ -60,8 +60,8 @@ object CameraMetrics {
 
     // ---------- 面板与菜单 ----------
 
-    /** 画幅菜单那张卡片的宽度：左右内边距 14×2 + 三枚 76dp 瓦片 + 两条 4dp 间隔。 */
-    const val MENU_CARD_W_DP = 264
+    /** 画幅菜单那张卡片的宽度：左右内边距 12×2 + 四枚 76dp 瓦片 + 三条 4dp 间隔。 */
+    const val MENU_CARD_W_DP = 340
 
     /** 菜单里一枚瓦片的宽度：圆盘 52dp 居中，上下留白后约 76dp 才排得开小字。 */
     const val MENU_TILE_W_DP = 76

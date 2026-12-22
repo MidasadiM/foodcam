@@ -1210,7 +1210,7 @@ class CameraActivity : AppCompatActivity() {
         // 用 INVISIBLE 不用 GONE——GONE 的 View 不参与布局，胶囊就没法对齐它的中线了。
         binding.filterEntry.visibility = View.GONE
         binding.levelBadge.visibility = View.GONE
-        binding.levelLine.visibility = View.GONE
+        applyLevelLineVisibility()
         binding.hint.visibility = View.INVISIBLE
         // 下半区整块换成调色板：快门钻进画幅里，黑区让给色板和两头两颗圆钮；
         // 焦段条、曝光条、前后摄、角度引导图那一排全都让位（退出时逐个还原），
@@ -1258,8 +1258,8 @@ class CameraActivity : AppCompatActivity() {
         // 退出这一态：画面从圆角框放大回铺满整屏，快门也回到画面外面
         layoutPreviewBox()
         updateLevelBadge()
-        // 水平线不等下一次传感器回调了，退出这一态就立刻回来（读数太高本来就该收着）
-        binding.levelLine.visibility = if (currentTilt > 70.0) View.GONE else View.VISIBLE
+        // 退出这一态：水平线按「开关 + 当前姿态」重新落位，不等下一次传感器回调
+        applyLevelLineVisibility()
         binding.filterFrame.animate().cancel()
         binding.filterFrame.animate().alpha(0f).setDuration(140).withEndAction {
             if (!filterFrameShown) binding.filterFrame.visibility = View.GONE
@@ -1578,6 +1578,7 @@ class CameraActivity : AppCompatActivity() {
     private var tileAspect: MenuTile? = null
     private var tileTimer: MenuTile? = null
     private var tileHdr: MenuTile? = null
+    private var tileLevel: MenuTile? = null
 
     /** 一枚菜单按钮：一个圆盘 + 底下一行小字，圆盘里可能是图标也可能是字（HDR）。 */
     private class MenuTile(
@@ -1602,11 +1603,13 @@ class CameraActivity : AppCompatActivity() {
         val tiles = listOf(
             buildMenuTile(R.string.setting_aspect) { cycleAspect() },
             buildMenuTile(R.string.setting_timer) { cycleTimer() },
-            buildMenuTile(R.string.setting_hdr) { cycleHdr() }
+            buildMenuTile(R.string.setting_hdr) { cycleHdr() },
+            buildMenuTile(R.string.setting_level) { toggleLevelLine() }
         )
         tileAspect = tiles[0]
         tileTimer = tiles[1]
         tileHdr = tiles[2]
+        tileLevel = tiles[3]
         for ((index, tile) in tiles.withIndex()) {
             row.addView(
                 tile.root,
@@ -1618,7 +1621,7 @@ class CameraActivity : AppCompatActivity() {
 
         renderCaptureMenu()
 
-        // 三枚 76dp + 两处 4dp 间隔 + 左右各 12dp，宽度必须给够，不然最右边那枚会被裁一半
+        // 四枚 76dp + 三处 4dp 间隔 + 左右各 12dp，宽度必须给够，不然最右边那枚会被裁一半
         showMenu(binding.aspectEntry, card, dp(MENU_CARD_W_DP))
     }
 
@@ -1714,6 +1717,18 @@ class CameraActivity : AppCompatActivity() {
                 enabled = hdrAvailable
             )
         }
+        tileLevel?.let { tile ->
+            renderMenuTile(
+                tile,
+                on = prefs.levelLine,
+                iconRes = R.drawable.ic_level,
+                glyphText = null,
+                caption = getString(
+                    if (prefs.levelLine) R.string.camera_switch_on else R.string.camera_switch_off
+                ),
+                enabled = true
+            )
+        }
     }
 
     private fun renderMenuTile(
@@ -1764,6 +1779,25 @@ class CameraActivity : AppCompatActivity() {
         prefs.aspectId = aspect.id
         applyAspect()
         renderCaptureMenu()
+    }
+
+    /**
+     * 水平线：开 ↔ 关。
+     *
+     * 关掉只是不画，传感器照旧在读（俯角读数、引导图都靠它），
+     * 所以这里只管一条 visibility，不碰相机也不碰 listener。
+     */
+    private fun toggleLevelLine() {
+        val next = !prefs.levelLine
+        prefs.levelLine = next
+        applyLevelLineVisibility()
+        renderCaptureMenu()
+    }
+
+    /** 按「开关 + 当前姿态 + 是否在滤镜态」三件事，决定那条线此刻该不该出现。 */
+    private fun applyLevelLineVisibility() {
+        val visible = prefs.levelLine && !filterFrameShown && currentTilt <= 70.0
+        binding.levelLine.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
     /**
@@ -1840,7 +1874,7 @@ class CameraActivity : AppCompatActivity() {
         binding.gridOverlay.aspect = shortOverLong
         binding.gridOverlay.linesEnabled = prefs.gridLines || composeMode != CompositionOverlay.Mode.NONE
         binding.vignetteOverlay.aspect = shortOverLong
-        binding.levelLine.aspect = shortOverLong
+        applyLevelLineVisibility()
         binding.aspectEntry.contentDescription = getString(
             R.string.camera_aspect_entry
         ) + " · " + getString(aspect.labelRes)
@@ -1898,11 +1932,22 @@ class CameraActivity : AppCompatActivity() {
             // 用常数以后，画布尺寸在两个朝向下本来就是同一个，取景框位置也就完全一致：
             // 竖屏什么样，横过来就是那张图整体转 90° 的样子。
             val pictureBottom = (h - dp(PHOTO_BOTTOM_DP)).coerceAtMost(h).toFloat()
-            val deckWanted = (h - pictureBottom).coerceAtLeast(0f)
 
-            // 画面顶端不能顶进顶栏；顶不进去说明这段放不下，退回居中
+            // 画面在「顶栏下沿 ~ 画面下沿」这一段里垂直居中：上边留白 = 下边留白。
+            //
+            // 以前是画面直接坐到底（下沿钉死在 h - PHOTO_BOTTOM_DP）：4:3 时上方只剩一条
+            // 一百多像素的窄缝，看着还正常；换成 1:1 这种方图，屏幕顶上一下空出五百多像素，
+            // 整块画面压在下面，构图时眼睛一直被往下拽。
+            // 居中之后每个比例的画面都落在视觉中间；轮盘依旧按 box[4]（画面底）跟下来，
+            // 相对关系还是「画面底下方 51dp」。
+            //
+            // 放不下（16:9、全屏这种长条）时照旧退回整屏居中兜底。
             val topLimit = (bars.top + dp(TOP_BAR_DP)).toFloat()
-            val deck = if (h - photoH - deckWanted >= topLimit) deckWanted else (h - photoH) / 2f
+            val deck = if (pictureBottom - topLimit >= photoH) {
+                h - (topLimit + pictureBottom) / 2f - photoH / 2f
+            } else {
+                (h - photoH) / 2f
+            }
             val r = PhotoRect.anchor(w.toFloat(), h.toFloat(), shortOverLong, deck)
             val deckHeight = h - r[3].roundToInt()
 
@@ -2083,7 +2128,14 @@ class CameraActivity : AppCompatActivity() {
         if (previewBox?.contentEquals(box) == true) return
         previewBox = box
 
-        for (view in listOf(binding.cameraPreview, binding.vignetteOverlay, binding.gridOverlay, binding.composeOverlay)) {
+        for (view in listOf(
+            binding.cameraPreview,
+            binding.vignetteOverlay,
+            binding.gridOverlay,
+            binding.composeOverlay,
+            // 水平线跟画面同一块矩形：这样它的正中就是成片中心，换画幅/换位置都不用再算
+            binding.levelLine
+        )) {
             val lp = view.layoutParams as FrameLayout.LayoutParams
             lp.gravity = Gravity.TOP or Gravity.START
             lp.leftMargin = box[0]
@@ -2297,9 +2349,10 @@ class CameraActivity : AppCompatActivity() {
             // 手机快立起来（读数 > 70°）时 roll 会陷进万向锁、数值乱跳，
             // 那种姿势本来也不是俯拍食物的场景，干脆整条线收掉。
             // 滤镜选择态也一样收着：那时画面缩进圆角框、外面压黑，线没有参考意义。
-            // 传感器每帧都在回调，这里必须让位，否则下一帧就把 showFilterFrame 收掉的线又点亮了。
+            // 菜单里关掉（prefs.levelLine = false）就彻底不画。
+            // 传感器每帧都在回调，这里必须让位，否则下一帧就把别人收掉的线又点亮了。
             val rollDeg = Math.toDegrees(orientation[2].toDouble()).toFloat()
-            if (filterFrameShown || reading > 70.0) {
+            if (!prefs.levelLine || filterFrameShown || reading > 70.0) {
                 if (binding.levelLine.visibility != View.GONE) {
                     binding.levelLine.visibility = View.GONE
                 }
