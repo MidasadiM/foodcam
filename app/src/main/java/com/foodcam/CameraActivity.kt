@@ -73,6 +73,14 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import com.foodcam.databinding.ActivityCameraBinding
+// 相机页的几何口径统一放在 CameraMetrics 里，这里按成员导入，引用处不用改写法。
+import com.foodcam.ui.CameraMetrics.DECK_MIN_DP
+import com.foodcam.ui.CameraMetrics.MENU_CARD_W_DP
+import com.foodcam.ui.CameraMetrics.MENU_TILE_W_DP
+import com.foodcam.ui.CameraMetrics.PANEL_W_DP
+import com.foodcam.ui.CameraMetrics.PHOTO_BOTTOM_DP
+import com.foodcam.ui.CameraMetrics.TOP_BAR_DP
+import com.foodcam.ui.CameraMetrics.WHEEL_BELOW_FRAME_DP
 import com.foodcam.ui.CompositionOverlay
 
 import com.foodcam.ui.PhotoRect
@@ -288,33 +296,6 @@ class CameraActivity : AppCompatActivity() {
 
         /** 点圆点跳档的推拉时长：太快看着还是硬切，太慢像镜头在爬。 */
         const val WHEEL_JUMP_MS = 200L
-
-        /** 画面下沿离屏幕底边的距离：提示语底边 206dp 与焦段行顶边 192dp 的中点，≈199dp。 */
-        const val PHOTO_BOTTOM_DP = 199
-
-        /**
-         * 焦段轮盘的圆心落在画幅底下面多远。参考图实测：圆心 y=2028、画幅底 y=1875，
-         * 差 153px = 51dp——所以画幅里露出 192-51 = 141dp 高的弧。
-         */
-        const val WHEEL_BELOW_FRAME_DP = 51
-
-        /** 底部面板至少要有这么高才值得画（大概到焦段那行就够了），太矮就纯黑。 */
-        const val DECK_MIN_DP = 170
-
-        /** 顶部让给顶栏的高度：胶囊 36dp + 上下内边距 10dp，状态栏另算。 */
-        const val TOP_BAR_DP = 46
-
-        /**
-         * 横屏时滤镜下拉的宽度。
-         * 用户眼里横屏是 792×360，这块下拉占左边一条，八档排成一列。
-         */
-        const val PANEL_W_DP = 200
-
-        /** 画幅菜单那张卡片的宽度：左右内边距 14×2 + 三枚 76dp 瓦片 + 两条 4dp 间隔。 */
-        const val MENU_CARD_W_DP = 264
-
-        /** 菜单里一枚瓦片的宽度：圆盘 52dp 居中，上下留白后约 76dp 才排得开小字。 */
-        const val MENU_TILE_W_DP = 76
 
         /** 快门内盘按下缩到多少：0.86 是肉眼能看出「压下去」又不至于缩成小点。 */
         const val SHUTTER_PRESS_SCALE = 0.86f

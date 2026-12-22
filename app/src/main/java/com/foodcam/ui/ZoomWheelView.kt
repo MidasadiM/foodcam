@@ -109,11 +109,11 @@ class ZoomWheelView @JvmOverloads constructor(
     private val colorMm = 0xFFA6A6A6.toInt()
     private val colorNow = 0xFFF08736.toInt()
 
-    private val rOuter = dp(192f)
-    private val rMinor = dp(182f)
-    private val rMajor = dp(176f)
-    private val rLabel = dp(164f)
-    private val rMm = dp(151f)
+    private val rOuter = dp(CameraMetrics.WHEEL_R_OUTER_DP)
+    private val rMinor = dp(CameraMetrics.WHEEL_R_MINOR_DP)
+    private val rMajor = dp(CameraMetrics.WHEEL_R_MAJOR_DP)
+    private val rLabel = dp(CameraMetrics.WHEEL_R_LABEL_DP)
+    private val rMm = dp(CameraMetrics.WHEEL_R_MM_DP)
 
     /**
      * 底部要裁掉多少 px（视图会伸到画幅以外，压到快门那一排，画的时候必须裁掉）。
@@ -139,7 +139,7 @@ class ZoomWheelView @JvmOverloads constructor(
     private fun dp(v: Float) = v * density
 
     /** 倍率 → 相对正上方的角度（度，右正左负）。 */
-    private fun angleOf(v: Float): Float = (27.6f * ln(v / zoom))
+    private fun angleOf(v: Float): Float = (CameraMetrics.WHEEL_DEG_PER_LN * ln(v / zoom))
 
     private fun pointX(r: Float, deg: Float) = width / 2f + r * sin(deg * DEG)
     private fun pointY(r: Float, deg: Float) = height.toFloat() - r * cos(deg * DEG)
@@ -157,8 +157,8 @@ class ZoomWheelView @JvmOverloads constructor(
         canvas.drawCircle(cx, cy, rOuter, scrimPaint)
 
         // 0.1x 一格，只画视野内那一段（视野 = 当前倍率 ±62°）
-        val lo = zoom * exp(-SWEEP / 27.6f)
-        val hi = zoom * exp(SWEEP / 27.6f)
+        val lo = zoom * exp(-SWEEP / CameraMetrics.WHEEL_DEG_PER_LN)
+        val hi = zoom * exp(SWEEP / CameraMetrics.WHEEL_DEG_PER_LN)
         var i = (lo * 10f).toInt().coerceAtLeast(1)
         val end = (hi * 10f).toInt() + 1
         while (i <= end) {
@@ -285,7 +285,7 @@ class ZoomWheelView @JvmOverloads constructor(
                         val delta = now - prev
                         if (abs(delta) > 0.01f) {
                             // 和胶囊那条拖动保持同一方向：手指往左 → 盘逆时针跟手 → 倍率变大
-                            val next = (zoom * exp(-delta / 27.6f))
+                            val next = (zoom * exp(-delta / CameraMetrics.WHEEL_DEG_PER_LN))
                                 .coerceIn(minZoom, maxZoom)
                             zoom = next
                             onZoomStep?.invoke(next, false)
@@ -320,8 +320,8 @@ class ZoomWheelView @JvmOverloads constructor(
         /** 每 ln 单位的度数：19.1°/倍频，即 27.6°/ln（由截图节点角度拟合）。 */
         val DEG = (Math.PI / 180.0).toFloat()
 
-        /** 弧可见范围 ±58°（截图上刻度环左右两端量到的张角）。 */
-        const val SWEEP = 58f
+        /** 弧可见范围 ±58°（截图上刻度环左右两端量到的张角）。数值在 [CameraMetrics]。 */
+        const val SWEEP = CameraMetrics.WHEEL_SWEEP
 
         /** 离 0° 多近就不画节点标签，免得和橙色当前值叠字。 */
         const val NEAR_TOP = 5f
