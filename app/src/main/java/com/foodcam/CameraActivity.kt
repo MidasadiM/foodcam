@@ -77,7 +77,6 @@ import com.foodcam.databinding.ActivityCameraBinding
 import com.foodcam.ui.CameraMetrics.DECK_MIN_DP
 import com.foodcam.ui.CameraMetrics.MENU_CARD_W_DP
 import com.foodcam.ui.CameraMetrics.MENU_TILE_W_DP
-import com.foodcam.ui.CameraMetrics.PANEL_W_DP
 import com.foodcam.ui.CameraMetrics.PHOTO_BOTTOM_DP
 import com.foodcam.ui.CameraMetrics.TOP_BAR_DP
 import com.foodcam.ui.CameraMetrics.WHEEL_BELOW_FRAME_DP

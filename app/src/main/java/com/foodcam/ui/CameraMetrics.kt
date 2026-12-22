@@ -31,13 +31,11 @@ object CameraMetrics {
      * 所以画幅里露出 192 - 51 = 141dp 高的弧。
      *
      * 注意这 51dp 同时也是 [ZoomWheelView.clipBottomPx]：绘制要裁到画幅底，
-     * 但 View 的触摸区仍然是整个 [WHEEL_VIEW_H_DP] 高。所以这套常量决定的不只是长相，
-     * 也决定了那块「看不见但吃触摸」的区域有多少 —— 它在 xml 里必须排在焦段行之前。
+     * 但 View 的触摸区仍然是 activity_camera.xml 里那个 200dp 高的整块（尺寸的真源在布局，
+     * 本例不重复定义）。所以这套常量决定的不只是长相，也决定了那块「看不见但吃触摸」的区域
+     * 有多少 —— 它在 xml 里必须排在焦段行之前。
      */
     const val WHEEL_BELOW_FRAME_DP = 51
-
-    /** 轮盘 View 的高度（xml 里也是 200dp，改这里要同步改布局）。 */
-    const val WHEEL_VIEW_H_DP = 200
 
     /** 刻度外缘，也是那块半透明底盘的边界。 */
     const val WHEEL_R_OUTER_DP = 192f
@@ -61,9 +59,6 @@ object CameraMetrics {
     const val WHEEL_SWEEP = 58f
 
     // ---------- 面板与菜单 ----------
-
-    /** 横屏时滤镜下拉的宽度：横屏是 792×360，这块占左边一条，八档排成一列。 */
-    const val PANEL_W_DP = 200
 
     /** 画幅菜单那张卡片的宽度：左右内边距 14×2 + 三枚 76dp 瓦片 + 两条 4dp 间隔。 */
     const val MENU_CARD_W_DP = 264
