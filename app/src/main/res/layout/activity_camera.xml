@@ -46,6 +46,13 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <!-- 水平参考线：只管"左右歪没歪"。画幅框正中间一条横线，摆正了变短变黄。
+         和构图框一样只画不吃触摸。 -->
+    <com.foodcam.ui.LevelLineView
+        android:id="@+id/levelLine"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
     <!-- 滤镜选择态：点开滤镜后，整幅画面只在框里亮着，框外全压黑（画面等于缩小成一块），
          框里下方正中显示当前滤镜名，左右滑动换下一个。框的位置由 layoutFilterFrame() 按取景框算，
          不写死在布局里。 -->

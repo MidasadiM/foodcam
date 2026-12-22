@@ -12,12 +12,13 @@ object PhotoRect {
     /**
      * @param viewW 取景器宽
      * @param viewH 取景器高
-     * @param shortOverLong 成片的短边 / 长边（4:3 = 0.75、16:9 = 0.5625、全屏 = 屏幕比例）
+     * @param shortOverLong 成片的短边 / 长边（4:3 = 0.75、16:9 = 0.5625、4:5 = 0.8、1:1 = 1.0、全屏 = 屏幕比例）
      * @return [left, top, right, bottom]
      */
     fun fit(viewW: Float, viewH: Float, shortOverLong: Float): FloatArray {
         if (viewW <= 0f || viewH <= 0f) return floatArrayOf(0f, 0f, 0f, 0f)
-        val ratio = shortOverLong.coerceIn(0.2f, 0.98f)
+        // 上限必须是 1.0：1:1 的短边/长边正好是 1，夹到 0.98 会悄悄变成 49:50
+        val ratio = shortOverLong.coerceIn(0.2f, 1f)
         // 短边/长边是不认方向的，但 fit 得认：横屏时成片的宽高比是它的倒数
         val photoAspect = if (viewW > viewH) 1f / ratio else ratio
 

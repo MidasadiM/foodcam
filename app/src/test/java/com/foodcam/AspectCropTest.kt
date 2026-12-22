@@ -69,4 +69,26 @@ class AspectCropTest {
         assertEquals(0, r[2])
         assertEquals(0, r[3])
     }
+
+    /** 4:3 的图选 1:1：左右各裁 500，裁成 3000×3000 的正方形。 */
+    @Test
+    fun squareCropsToExactSquare() {
+        val r = AspectCrop.rect(4000, 3000, 1f)
+        assertEquals(500, r[0])
+        assertEquals(0, r[1])
+        assertEquals(3000, r[2])
+        assertEquals(3000, r[3])
+        assertRatio(r, 1f)
+    }
+
+    /** 4:3 的图选 4:5：短边/长边 0.8 比 0.75 宽，得裁长边到 3750。 */
+    @Test
+    fun fourFiveCropsToFourFive() {
+        val r = AspectCrop.rect(4000, 3000, 4f / 5f)
+        assertEquals(125, r[0])
+        assertEquals(0, r[1])
+        assertEquals(3750, r[2])
+        assertEquals(3000, r[3])
+        assertRatio(r, 4f / 5f)
+    }
 }

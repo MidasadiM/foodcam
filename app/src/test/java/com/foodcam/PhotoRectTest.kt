@@ -39,6 +39,24 @@ class PhotoRectTest {
         )
     }
 
+    /** 1:1 在 1080 宽的屏上是正中间一个 1080×1080 的方框，上下各留 630。 */
+    @Test
+    fun squareIsCenteredBox() {
+        assertRect(
+            floatArrayOf(0f, 630f, 1080f, 1710f),
+            PhotoRect.fit(1080f, 2340f, 1f)
+        )
+    }
+
+    /** 4:5 比 4:3 更高：宽 1080 时高 1350，上下各留 495。 */
+    @Test
+    fun fourFiveIsTallerThanFourThree() {
+        assertRect(
+            floatArrayOf(0f, 495f, 1080f, 1845f),
+            PhotoRect.fit(1080f, 2340f, 4f / 5f)
+        )
+    }
+
     /** 横过来拿：4:3 变成 1440×1080，左右留黑，不是上下。 */
     @Test
     fun landscapeLeavesSideBars() {

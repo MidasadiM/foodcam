@@ -61,7 +61,7 @@
     <string name="camera_failed">拍照失败：%1$s</string>
     <string name="camera_preparing">相机准备中…</string>
     <string name="camera_exposure">亮度</string>
-    <string name="camera_filter_entry">滤镜 · %1$s</string>
+    <string name="camera_filter_entry">拍什么 · %1$s</string>
     <string name="camera_filter_title">滤镜</string>
     <string name="camera_filter_swipe_hint">左右滑动切换</string>
     <string name="camera_filter_close">收起</string>
@@ -162,6 +162,8 @@
     <string name="camera_aspect_title">拍照比例</string>
     <string name="aspect_4_3">4:3</string>
     <string name="aspect_16_9">16:9</string>
+    <string name="aspect_1_1">1:1</string>
+    <string name="aspect_4_5">4:5</string>
     <string name="aspect_screen">全屏</string>
 
     <!-- 闪光灯：左下角那枚闪电圆圈，点开选策略 -->

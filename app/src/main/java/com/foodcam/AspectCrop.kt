@@ -18,7 +18,8 @@ object AspectCrop {
         val full = intArrayOf(0, 0, width, height)
         if (width <= 0 || height <= 0) return full
 
-        val ratio = shortOverLong.coerceIn(0.2f, 0.95f)
+        // 上限必须是 1.0：1:1 的短边/长边正好是 1，夹到 0.95 会把方图裁成 19:20
+        val ratio = shortOverLong.coerceIn(0.2f, 1f)
         val short = minOf(width, height)
         val long = maxOf(width, height)
         if (abs(short.toFloat() / long - ratio) <= EPS) return full

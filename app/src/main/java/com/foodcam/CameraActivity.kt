@@ -1210,6 +1210,7 @@ class CameraActivity : AppCompatActivity() {
         // 用 INVISIBLE 不用 GONE——GONE 的 View 不参与布局，胶囊就没法对齐它的中线了。
         binding.filterEntry.visibility = View.GONE
         binding.levelBadge.visibility = View.GONE
+        binding.levelLine.visibility = View.GONE
         binding.hint.visibility = View.INVISIBLE
         // 下半区整块换成调色板：快门钻进画幅里，黑区让给色板和两头两颗圆钮；
         // 焦段条、曝光条、前后摄、角度引导图那一排全都让位（退出时逐个还原），
@@ -1257,6 +1258,8 @@ class CameraActivity : AppCompatActivity() {
         // 退出这一态：画面从圆角框放大回铺满整屏，快门也回到画面外面
         layoutPreviewBox()
         updateLevelBadge()
+        // 水平线不等下一次传感器回调了，退出这一态就立刻回来（读数太高本来就该收着）
+        binding.levelLine.visibility = if (currentTilt > 70.0) View.GONE else View.VISIBLE
         binding.filterFrame.animate().cancel()
         binding.filterFrame.animate().alpha(0f).setDuration(140).withEndAction {
             if (!filterFrameShown) binding.filterFrame.visibility = View.GONE
@@ -1676,6 +1679,8 @@ class CameraActivity : AppCompatActivity() {
                     CaptureAspect.FOUR_THREE -> R.drawable.ic_ratio_43
                     CaptureAspect.SIXTEEN_NINE -> R.drawable.ic_ratio_169
                     CaptureAspect.SCREEN -> R.drawable.ic_ratio_full
+                    CaptureAspect.SQUARE -> R.drawable.ic_ratio_11
+                    CaptureAspect.FOUR_FIVE -> R.drawable.ic_ratio_45
                 },
                 glyphText = null,
                 caption = getString(aspect.labelRes),
@@ -1747,12 +1752,14 @@ class CameraActivity : AppCompatActivity() {
         tile.root.alpha = if (enabled) 1f else 0.45f
     }
 
-    /** 画幅：4:3 → 16:9 → 全屏 → 4:3，点一下换一档。 */
+    /** 画幅：4:3 → 16:9 → 全屏 → 1:1 → 4:5 → 4:3，点一下换一档。 */
     private fun cycleAspect() {
         aspect = when (aspect) {
             CaptureAspect.FOUR_THREE -> CaptureAspect.SIXTEEN_NINE
             CaptureAspect.SIXTEEN_NINE -> CaptureAspect.SCREEN
-            CaptureAspect.SCREEN -> CaptureAspect.FOUR_THREE
+            CaptureAspect.SCREEN -> CaptureAspect.SQUARE
+            CaptureAspect.SQUARE -> CaptureAspect.FOUR_FIVE
+            CaptureAspect.FOUR_FIVE -> CaptureAspect.FOUR_THREE
         }
         prefs.aspectId = aspect.id
         applyAspect()
@@ -1833,6 +1840,7 @@ class CameraActivity : AppCompatActivity() {
         binding.gridOverlay.aspect = shortOverLong
         binding.gridOverlay.linesEnabled = prefs.gridLines || composeMode != CompositionOverlay.Mode.NONE
         binding.vignetteOverlay.aspect = shortOverLong
+        binding.levelLine.aspect = shortOverLong
         binding.aspectEntry.contentDescription = getString(
             R.string.camera_aspect_entry
         ) + " · " + getString(aspect.labelRes)
@@ -2284,6 +2292,23 @@ class CameraActivity : AppCompatActivity() {
             binding.composeOverlay.tilt = reading
             // 引导图要跟着实时角度转：这一句漏了的话，只有换滤镜时才会重画一次，图就是死的
             binding.guide.tilt = reading
+
+            // 左右歪了多少：绕机身长轴那一个自由度，和俯角互不干扰。
+            // 手机快立起来（读数 > 70°）时 roll 会陷进万向锁、数值乱跳，
+            // 那种姿势本来也不是俯拍食物的场景，干脆整条线收掉。
+            // 滤镜选择态也一样收着：那时画面缩进圆角框、外面压黑，线没有参考意义。
+            // 传感器每帧都在回调，这里必须让位，否则下一帧就把 showFilterFrame 收掉的线又点亮了。
+            val rollDeg = Math.toDegrees(orientation[2].toDouble()).toFloat()
+            if (filterFrameShown || reading > 70.0) {
+                if (binding.levelLine.visibility != View.GONE) {
+                    binding.levelLine.visibility = View.GONE
+                }
+            } else {
+                if (binding.levelLine.visibility != View.VISIBLE) {
+                    binding.levelLine.visibility = View.VISIBLE
+                }
+                binding.levelLine.roll = rollDeg
+            }
 
             val rounded = reading.roundToInt()
             if (rounded == lastTilt) return
