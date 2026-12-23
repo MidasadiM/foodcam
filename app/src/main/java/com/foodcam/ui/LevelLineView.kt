@@ -44,7 +44,7 @@ class LevelLineView @JvmOverloads constructor(
     }
 
     private val onColor = ContextCompat.getColor(context, R.color.brand)
-    private val offColor = 0x99FFFFFF.toInt()
+    private val offColor = 0x99F5F0E6.toInt()
 
     /** 差这么点就算对上了：再严就永远对不上，再松就看不出歪。 */
     private val hitDeg = 1.5f

@@ -2,5 +2,5 @@
 <!-- 菜单里的圆形瓦片（未选中）：一层极淡的白，压在机身面上像个小圆盘 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="oval">
-    <solid android:color="#1AFFFFFF" />
+    <solid android:color="#1AF5F0E6" />
 </shape>

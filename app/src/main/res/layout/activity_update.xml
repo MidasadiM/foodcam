@@ -2,7 +2,7 @@
 <!--
   软件更新页（关于 → 软件更新）。
   参考的是「检查新版本卡 + 开关卡」的结构，材质换成食光自己的深色机身：
-  纯黑底、#121212 卡片、黄色只用在「正在起作用」的地方（进度、发现新版本）。
+  纯黑底、@color/surface_raised 卡片、黄色只用在「正在起作用」的地方（进度、发现新版本）。
 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"

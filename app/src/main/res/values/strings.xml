@@ -295,6 +295,7 @@
     <string name="changelog_0_4_4">• 修复横屏时倍率轮盘朝向错误</string>
     <string name="changelog_0_4_5">• 修复横屏时轮盘倍率数字与焦距数值重叠</string>
     <string name="changelog_0_4_6">• 横屏时焦距数值挪到倍率数字右侧、同一行显示&#10;• 修复横屏拖到一半轮盘自己消失</string>
+    <string name="changelog_0_5_0">• 相机界面换成暖黑底色配焦糖强调色&#10;• 快门内盘改为焦糖，按下更有分量&#10;• 顶栏倍率、比例、滤镜等选中态描边加粗，当前档位一眼可辨&#10;• 焦距轮盘、柔光面板、调色板、裁剪框统一到同一套暖色</string>
     <string name="changelog_fallback">当前版本暂无更新日志。</string>
     <string name="guide_desc_target">角度引导：当前 %1$d 度，目标 %2$d 度</string>
     <string name="guide_desc_free">角度引导：当前 %1$d 度，不限制角度</string>

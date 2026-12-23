@@ -81,7 +81,7 @@ class CompositionOverlay @JvmOverloads constructor(
     }
 
     private val onColor = ContextCompat.getColor(context, R.color.brand)
-    private val offColor = 0x998C8A84.toInt()
+    private val offColor = 0x999C9184.toInt()
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)

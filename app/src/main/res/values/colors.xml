@@ -1,39 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  食光 · 视觉令牌（相机取景器语言）
-  纯黑是机身，灰色是刻字，唯一的颜色是那枚黄针——只给「当前值 / 正在起作用的东西」。
+  食光 · 视觉令牌（相机取景器语言）· 暖黑 / 焦糖
+
+  机身是「暖黑」而不是纯黑：纯黑是手机厂商相机的语言，冷、工具感；
+  食光拍的是食物，机身要带一点灶台的温度——#0F0D0B 在 OLED 上仍近黑，
+  但和暖白的字、焦糖的针放在一起，整块界面是暖的，又不抢画面的判色。
+
+  唯一的强调色是焦糖 #E8833A：只给「当前值 / 正在起作用的东西」。
+  以前这里是 OPPO 的橙 #F08736 和另一枚 #F0883E，两个都从参考截图取的色，
+  等于借了别人家的招牌色——现在统一收成一枚焦糖。
   红只留给失败，别处不用。
 -->
 <resources>
     <!-- 底与面 -->
-    <color name="surface">#000000</color>
-    <color name="surface_raised">#121212</color>
-    <color name="divider">#262626</color>
-    <color name="divider_strong">#2E2E2E</color>
+    <color name="surface">#0F0D0B</color>
+    <color name="surface_raised">#17130F</color>
+    <color name="surface_sunken">#0B0907</color>
+    <color name="divider">#2B241D</color>
+    <color name="divider_strong">#3C332A</color>
 
     <!-- 字：刻上去的暖白 / 灰刻度 / 更弱一级 -->
-    <color name="text_primary">#F2F0EA</color>
-    <color name="text_secondary">#8C8A84</color>
-    <color name="text_tertiary">#4A4945</color>
+    <color name="text_primary">#F5F0E6</color>
+    <color name="text_secondary">#9C9184</color>
+    <color name="text_tertiary">#574E44</color>
 
-    <!-- 唯一强调色（历史名字保留 brand，含义就是「黄针」） -->
-    <color name="brand">#FFC700</color>
-    <color name="brand_pressed">#D9A900</color>
+    <!-- 唯一强调色：焦糖（历史名字保留 brand，含义还是「那颗针」） -->
+    <color name="brand">#E8833A</color>
+    <color name="brand_pressed">#C96A28</color>
 
-    <!-- 主动作：白色实心 -->
-    <color name="action">#F2F0EA</color>
-    <color name="action_pressed">#D6D4CD</color>
-    <color name="on_action">#000000</color>
+    <!-- 主动作：暖白实心（快门内盘改用焦糖，这组留给白底按钮） -->
+    <color name="action">#F5F0E6</color>
+    <color name="action_pressed">#DAD3C4</color>
+    <color name="on_action">#0F0D0B</color>
 
     <!-- 失败 / CLIP -->
-    <color name="warn">#FF453A</color>
+    <color name="warn">#E05A3C</color>
 
-    <color name="shutter_ring">#F2F0EA</color>
+    <color name="shutter_ring">#F5F0E6</color>
+
+    <!-- 压在画面上的暗层：不是纯黑半透明，是暖黑半透明，压在食物上不发灰 -->
+    <color name="scrim">#B30B0907</color>
+    <color name="scrim_soft">#850B0907</color>
+
     <!-- 角度引导图配色（自定义 View 不再写死颜色） -->
-    <color name="guide_card">#F0141414</color>
-    <color name="guide_ground">#4DFFFFFF</color>
-    <color name="guide_plate">#D08828</color>
-    <color name="guide_food">#F0A94A</color>
-    <color name="guide_body">#4B4844</color>
-    <color name="guide_screen">#9A968E</color>
+    <color name="guide_card">#F0161310</color>
+    <color name="guide_ground">#4DF5F0E6</color>
+    <color name="guide_plate">#C87A2E</color>
+    <color name="guide_food">#E8A44E</color>
+    <color name="guide_body">#4E453D</color>
+    <color name="guide_screen">#9C9184</color>
 </resources>

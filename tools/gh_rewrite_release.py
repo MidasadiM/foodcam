@@ -12,13 +12,16 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = "MidasadiM/foodcam"
-TAG = "v0.4.4"
+TAG = "v0.5.0"
 APK = os.path.join(ROOT, "app", "build", "outputs", "apk", "debug", "app-debug.apk")
 
-BODY = """**食光 0.4.4** · 2026-12-23
+BODY = """**食光 0.5.0** · 2026-12-23
 
-**修复**
-- 横屏时倍率轮盘朝向错误
+**变更**
+- 相机界面换成暖黑底色配焦糖强调色
+- 快门内盘改为焦糖，按下更有分量
+- 倍率、比例、滤镜等选中态描边加粗，当前档位一眼可辨
+- 焦距轮盘、柔光面板、调色板、裁剪框统一到同一套暖色
 
 debug 包，安装时选「仍要安装」。
 下载：`https://github.com/MidasadiM/foodcam/releases/latest/download/app-debug.apk`

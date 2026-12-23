@@ -7,29 +7,29 @@
     android:viewportHeight="24">
     <path
         android:pathData="M7,7 m-1.7,0 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0"
-        android:fillColor="#FFFFFFFF" />
+        android:fillColor="#FFF5F0E6" />
     <path
         android:pathData="M12,7 m-1.7,0 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0"
-        android:fillColor="#FFFFFFFF" />
+        android:fillColor="#FFF5F0E6" />
     <path
         android:pathData="M17,7 m-1.7,0 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0"
-        android:fillColor="#FFFFFFFF" />
+        android:fillColor="#FFF5F0E6" />
     <path
         android:pathData="M7,12 m-1.7,0 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0"
-        android:fillColor="#FFFFFFFF" />
+        android:fillColor="#FFF5F0E6" />
     <path
         android:pathData="M12,12 m-1.7,0 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0"
-        android:fillColor="#FFFFFFFF" />
+        android:fillColor="#FFF5F0E6" />
     <path
         android:pathData="M17,12 m-1.7,0 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0"
-        android:fillColor="#FFFFFFFF" />
+        android:fillColor="#FFF5F0E6" />
     <path
         android:pathData="M7,17 m-1.7,0 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0"
-        android:fillColor="#FFFFFFFF" />
+        android:fillColor="#FFF5F0E6" />
     <path
         android:pathData="M12,17 m-1.7,0 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0"
-        android:fillColor="#FFFFFFFF" />
+        android:fillColor="#FFF5F0E6" />
     <path
         android:pathData="M17,17 m-1.7,0 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0"
-        android:fillColor="#FFFFFFFF" />
+        android:fillColor="#FFF5F0E6" />
 </vector>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   关于页（长按主界面的「食光」进入）。
-  深色机身语言：纯黑底 + #121212 卡片 + 发丝边；黄色只给「当前值」。
+  深色机身语言：纯黑底 + @color/surface_raised 卡片 + 发丝边；黄色只给「当前值」。
 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"

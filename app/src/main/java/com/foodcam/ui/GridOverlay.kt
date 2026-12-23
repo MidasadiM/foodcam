@@ -38,13 +38,13 @@ class GridOverlay @JvmOverloads constructor(
     private val lightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(0.8f)
-        color = 0x99FFFFFF.toInt()
+        color = 0x99F5F0E6.toInt()
     }
 
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(1.6f)
-        color = 0x33000000
+        color = 0x330B0907
     }
 
     override fun onDraw(canvas: Canvas) {

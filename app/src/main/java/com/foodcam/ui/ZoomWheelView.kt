@@ -8,6 +8,8 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import androidx.core.content.ContextCompat
+import com.foodcam.R
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -90,8 +92,11 @@ class ZoomWheelView @JvmOverloads constructor(
     /**
      * 轮盘底下那块深色托盘。参考图实测：弧内亮度 36、弧外（同一张照片）75，
      * 推回纯黑的不透明度 = 1 - 36/75 ≈ 0.52。没有它，刻度就直接糊在画面上，脏。
+     * 颜色走 @color/scrim_soft（暖黑半透明），压在食物上不发灰。
      */
-    private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x85000000.toInt() }
+    private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ContextCompat.getColor(context, R.color.scrim_soft)
+    }
 
     private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -102,12 +107,15 @@ class ZoomWheelView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
     }
 
-    // 细刻度在参考图上只有底盘亮度的 1.4 倍（68 vs 36）→ 白 15%，细、短
-    private val colorTick = 0x26FFFFFF
-    private val colorNode = 0xFFFFFFFF.toInt()
-    private val colorLabel = 0xFFFFFFFF.toInt()
-    private val colorMm = 0xFFA6A6A6.toInt()
-    private val colorNow = 0xFFF08736.toInt()
+    // 细刻度在参考图上只有底盘亮度的 1.4 倍（68 vs 36）→ 白 15%，细、短。
+    // 现在统一成暖白 20%（0x33F5F0E6）：和机身同一支刻刀，冷白在这里扎眼。
+    private val colorTick = 0x33F5F0E6
+    private val colorNode = ContextCompat.getColor(context, R.color.text_primary)
+    private val colorLabel = ContextCompat.getColor(context, R.color.text_primary)
+    private val colorMm = ContextCompat.getColor(context, R.color.text_secondary)
+
+    /** 当前倍率那枚针：焦糖（@color/brand），不再是 OPPO 截图里取的 #F08736。 */
+    private val colorNow = ContextCompat.getColor(context, R.color.brand)
 
     private val rOuter = dp(CameraMetrics.WHEEL_R_OUTER_DP)
     private val rMinor = dp(CameraMetrics.WHEEL_R_MINOR_DP)
@@ -182,7 +190,7 @@ class ZoomWheelView @JvmOverloads constructor(
             if (abs(deg) <= SWEEP) {
                 val node = nodes.any { abs(it - v) < 0.005f }
                 tickPaint.color = if (node) colorNode else colorTick
-                tickPaint.strokeWidth = if (node) dp(1.6f) else dp(0.7f)
+                tickPaint.strokeWidth = if (node) dp(1.8f) else dp(0.8f)
                 val inner = if (node) rMajor else rMinor
                 canvas.drawLine(
                     pointX(rOuter, deg), pointY(rOuter, deg),
@@ -193,9 +201,9 @@ class ZoomWheelView @JvmOverloads constructor(
             i++
         }
 
-        // 顶部那颗橙色指针：钉死在 0°，刻度从它底下转过去
+        // 顶部那枚焦糖指针：钉死在 0°，刻度从它底下转过去（2dp，比刻度的 0.8dp 重一档）
         tickPaint.color = colorNow
-        tickPaint.strokeWidth = dp(1.7f)
+        tickPaint.strokeWidth = dp(2f)
         canvas.drawLine(cx, cy - rOuter, cx, cy - dp(176f), tickPaint)
 
         // 档位标签。当前倍率永远在 0° 处，用橙字把「现在是几倍」写在指针下面，

@@ -10,6 +10,8 @@ import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.content.ContextCompat
+import com.foodcam.R
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -43,9 +45,9 @@ class TonePadView @JvmOverloads constructor(
     /** 板子配色，由 [setStyle] 按当前滤镜算出来。 */
     private var plateShader: Shader? = null
     /** 板身中段的实色，标记方块中间那块要透出它的颜色。 */
-    private var plateColor = 0xFF1A1A1A.toInt()
-    private var dotColor = 0x33FFFFFF
-    private var axisDotColor = 0x77FFFFFF
+    private var plateColor = 0xFF221A14.toInt()
+    private var dotColor = 0x33F5F0E6
+    private var axisDotColor = 0x77F5F0E6
 
     private val density = resources.displayMetrics.density
     // 尺寸照 OPPO 那张截图逐像素量：板 288px 见方（96dp @3x），点距 24px（8dp），
@@ -62,13 +64,13 @@ class TonePadView @JvmOverloads constructor(
     private val markerRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.6f * density
-        color = 0xFFFFFFFF.toInt()
+        color = ContextCompat.getColor(context, R.color.text_primary)
     }
     /** 正中间那颗原点的细环。 */
     private val originRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.2f * density
-        color = 0x66FFFFFF
+        color = 0x66F5F0E6
     }
     private val card = RectF()
     private var cardW = 0f
@@ -191,14 +193,14 @@ class TonePadView @JvmOverloads constructor(
         // 正中间那颗定位点：板子的原点（00 / 00），一直不动，和 OPPO 一样
         val originX = latticeLeft + (latticeWidth / 2f)
         val originY = latticeTop + (latticeHeight / 2f)
-        fill.color = 0xFF1C1C1C.toInt()
+        fill.color = 0xFF221A14.toInt()
         canvas.drawCircle(originX, originY, 2.6f * density, fill)
         canvas.drawCircle(originX, originY, 2.6f * density, originRing)
 
         // 白框方块压在十字交点上
         val px = latticeLeft + colIdx * spacingX
         val py = latticeTop + rowIdx * spacingY
-        marker.color = 0x66000000
+        marker.color = 0x660B0907
         canvas.drawCircle(px, py, markerHalo, marker)
         fill.color = plateColor
         canvas.drawRoundRect(

@@ -10,7 +10,7 @@
     android:id="@+id/carouselRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F2000000"
+    android:background="#F20B0907"
     android:clickable="true"
     android:focusable="true"
     android:visibility="gone">
@@ -42,7 +42,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:letterSpacing="0.04"
-            android:textColor="#FFFFFF"
+            android:textColor="#F5F0E6"
             android:textSize="14sp" />
 
         <TextView
@@ -51,7 +51,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:text="@string/camera_filter_swipe_hint"
-            android:textColor="#99FFFFFF"
+            android:textColor="#99F5F0E6"
             android:textSize="10sp" />
     </LinearLayout>
 </FrameLayout>

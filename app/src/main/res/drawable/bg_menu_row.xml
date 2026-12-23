@@ -4,7 +4,7 @@
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <corners android:radius="10dp" />
-            <solid android:color="#1FFFFFFF" />
+            <solid android:color="#1FF5F0E6" />
         </shape>
     </item>
     <item>

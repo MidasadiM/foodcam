@@ -8,6 +8,8 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import androidx.core.content.ContextCompat
+import com.foodcam.R
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -70,19 +72,19 @@ class CropOverlayView @JvmOverloads constructor(
                 return true
             }
         }).apply { isQuickScaleEnabled = false }
-    private val dimPaint = Paint().apply { color = 0xB3000000.toInt() }
+    private val dimPaint = Paint().apply { color = ContextCompat.getColor(context, R.color.scrim) }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFFFC700.toInt()
+        color = ContextCompat.getColor(context, R.color.brand)
         style = Paint.Style.STROKE
         strokeWidth = 1.5f * density
     }
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0x66FFFFFF
+        color = 0x66F5F0E6
         style = Paint.Style.STROKE
         strokeWidth = 1f * density
     }
     private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFFFC700.toInt()
+        color = ContextCompat.getColor(context, R.color.brand)
         style = Paint.Style.STROKE
         strokeWidth = 3.5f * density
         strokeCap = Paint.Cap.ROUND

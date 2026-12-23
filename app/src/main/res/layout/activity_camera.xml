@@ -89,7 +89,7 @@
                 android:id="@+id/filterName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="#FFFFFFFF"
+                android:textColor="#FFF5F0E6"
                 android:textSize="14sp"
                 android:letterSpacing="0.04" />
         </LinearLayout>
@@ -309,7 +309,7 @@
         android:fontFamily="monospace"
         android:includeFontPadding="false"
         android:letterSpacing="0.04"
-        android:shadowColor="#B3000000"
+        android:shadowColor="@color/scrim"
         android:shadowDx="0"
         android:shadowDy="2"
         android:shadowRadius="12"

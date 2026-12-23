@@ -7,6 +7,7 @@ import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.content.ContextCompat
 import com.foodcam.R
 import kotlin.math.roundToInt
 
@@ -41,19 +42,23 @@ class SoftGlowBar @JvmOverloads constructor(
     private val levels: Array<String> =
         resources.getStringArray(R.array.camera_soft_glow_levels)
 
-    private val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF080808.toInt() }
+    private val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ContextCompat.getColor(context, R.color.surface_sunken)
+    }
     private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = sp(12f)
-        color = 0xFF8A8A8A.toInt()
+        color = ContextCompat.getColor(context, R.color.text_secondary)
     }
     private val nowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = sp(16f)
-        color = 0xFFFFFFFF.toInt()
+        color = ContextCompat.getColor(context, R.color.text_primary)
     }
-    private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF0883E.toInt() }
+    private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ContextCompat.getColor(context, R.color.brand)
+    }
 
     private val card = RectF()
     private var trackLeft = 0f
@@ -94,7 +99,11 @@ class SoftGlowBar @JvmOverloads constructor(
         for (i in 0 until tickCount) {
             val x = trackLeft + trackSpan * i / (tickCount - 1)
             val anchor = i % anchorEvery == 0
-            tickPaint.color = if (anchor) 0xFFFFFFFF.toInt() else 0xFF555555.toInt()
+            tickPaint.color = if (anchor) {
+                ContextCompat.getColor(context, R.color.text_primary)
+            } else {
+                ContextCompat.getColor(context, R.color.divider_strong)
+            }
             tickPaint.strokeWidth = tickW
             canvas.drawLine(x, tickTop, x, tickBottom, tickPaint)
         }

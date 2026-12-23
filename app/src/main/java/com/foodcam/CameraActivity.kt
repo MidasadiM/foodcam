@@ -1174,7 +1174,7 @@ class CameraActivity : AppCompatActivity() {
         val layer = FrameLayout(this)
         layer.addView(
             View(this).apply {
-                setBackgroundColor(0x40000000)
+                setBackgroundColor(0x400B0907)
                 isClickable = true
                 setOnClickListener { dismissMenu() }
             },
