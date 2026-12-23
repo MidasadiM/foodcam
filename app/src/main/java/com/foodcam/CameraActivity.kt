@@ -766,17 +766,65 @@ class CameraActivity : AppCompatActivity() {
      */
 
     private fun applyOrientation(degrees: Float) {
+        val landscape = degrees != 0f
         // 转屏时比例菜单的位置就废了，先收掉，让用户自己再点（菜单是临时浮层，不是布局）
         dismissMenu()
 
-        // 手机横过去时，界面**一个控件都不许挪**：位置、尺寸、系统栏、取景框、提示语、
-        // 引导图、快门、调色板，全部沿用竖屏那一套，横过来看到的就是这张图整体转 90°。
-        // 这里唯一做的事是把控件自己转正（见 setUiRotation），别的都在 applyLayout 里
-        // 按竖屏一次算好，横屏不再重算。
+        // 提示语 + 引导图：竖屏各回原位（37/36、居中 206）；横屏组成一块「快门正下方」的说明块
+        //
+        //    手机横过去时窗口不转，用户眼里这整块界面是转过来的：
+        //      · 控件的 y（上下）→ 屏幕上的左右
+        //      · 控件的 x（左右）→ 屏幕上的上下
+        //    快门在竖屏坐标里是 x 141–219、底边 36，所以「快门下面一行」在竖屏坐标里
+        //    就是 x 再往下加：引导图 x 37–125（贴着快门左边），提示词条 x 再往外一条。
+        //    手机反着转 180° 时整块镜像到另一侧，用户看到的还是"快门下面"。
+        val hintLp = binding.hint.layoutParams as FrameLayout.LayoutParams
+        val guideLp = binding.guide.layoutParams as FrameLayout.LayoutParams
+        if (landscape) {
+            val flipped = degrees == 270f
+            val screenWidth = resources.displayMetrics.widthPixels
+            val hintW = dp(200)
+            val hintH = dp(30)
+
+            // 引导图：贴底 36（跟快门同一条底线）、左边 37，正好落在快门那一条的下方
+            guideLp.gravity = Gravity.BOTTOM or Gravity.START
+            guideLp.topMargin = 0
+            guideLp.rightMargin = 0
+            guideLp.bottomMargin = bars.bottom + dp(36)
+            guideLp.leftMargin = if (flipped) screenWidth - guideLp.width - dp(37) else dp(37)
+            binding.guide.layoutParams = guideLp
+
+            // 提示语的位置不在这里定：它要贴「取景框底边正中」，而取景框矩形只有
+            // layoutPreviewBox 知道，所以横屏那套位置统一放在那里算（见 layoutPreviewBox）。
+            hintLp.width = hintW
+            hintLp.height = hintH
+            binding.hint.maxWidth = hintW
+            // 12sp + 左右 10dp：最长那句「手机放平，0°，背景干净才清爽」正好塞进 200dp 不省略
+            binding.hint.textSize = 12f
+            binding.hint.setPadding(dp(10), 0, dp(10), 0)
+        } else {
+            guideLp.bottomMargin = bars.bottom + dp(36)
+            guideLp.leftMargin = guideLeftMargin()
+            binding.guide.layoutParams = guideLp
+
+            hintLp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            hintLp.leftMargin = dp(24)
+            hintLp.rightMargin = dp(24)
+            hintLp.bottomMargin = bars.bottom + dp(206)
+            hintLp.width = FrameLayout.LayoutParams.WRAP_CONTENT
+            hintLp.height = FrameLayout.LayoutParams.WRAP_CONTENT
+            binding.hint.maxWidth = dp(320)
+            binding.hint.textSize = 13f
+            binding.hint.setPadding(dp(16), dp(9), dp(16), dp(9))
+        }
+        binding.hint.layoutParams = hintLp
+
         setUiRotation(degrees)
         // 焦段每个按钮各自转，行本身不转，行高只有 30dp，得放开裁剪
         binding.zoomRow.clipChildren = false
         binding.zoomRow.clipToPadding = false
+        // 提示语贴框底那一条要按当前 box 重算
+        layoutPreviewBox()
     }
 
     /** 引导图左边距，和 applyLayout 里那条公式保持一致。 */
@@ -813,9 +861,13 @@ class CameraActivity : AppCompatActivity() {
             // 闪光灯是正圆，转它不影响位置，只让里面的闪电在你眼里保持竖着
             binding.flashButton,
             binding.switchButton,
-            // 滤镜态的读数与调色板（含面板里那两条滑条）：整块跟着转，位置不动
+            // 滤镜态的读数：整块跟着转，位置不动
             binding.filterParams,
-            binding.palettePanel
+            // 调色板这条横排是 match_parent 满宽的，整条转 90° 会绕自身中心把左右两端
+            // 甩出半个屏宽（重置被甩到屏幕下方压住快门）。所以容器一律不转、位置一个像素不动，
+            // 只把它两端这两块 44dp 的小块各自转，让里面的图标和字在你眼里是正的。
+            binding.paletteReset,
+            binding.paletteSoft
         )
         for (view in targets) view.rotation = degrees
         // 焦段轮盘不转：它在屏幕上就是块固定的东西。竖屏看是半圆弧口朝下，
@@ -2031,8 +2083,35 @@ class CameraActivity : AppCompatActivity() {
             }
         }
 
-        // 提示语不按朝向改位置：它就在竖屏那套坐标里（底边 206dp、居中），
-        // 横过来时整块界面一起转 90°，它自然跟着转过去，位置一个像素都不挪。
+        // 横屏：提示语是侧躺的长条，要压在「取景框底边（物理上的底部）的正中央」。
+        // 画布不转，所以物理底部 = 画布的某一条竖边：正着转是左边，反着转（270°）是右边。
+        // View 是绕自身中心转 90° 的，长轴在画布上会竖起来，所以摆的是它的中心点。
+        if (glyphRotation != 0f) {
+            val hintW = dp(200)   // 长轴
+            val hintH = dp(30)    // 厚度
+            val lp = binding.hint.layoutParams as FrameLayout.LayoutParams
+            val flipped = glyphRotation == 270f
+            val centerX = if (flipped) {
+                box[0] + box[2] - hintH / 2 - dp(12)
+            } else {
+                box[0] + hintH / 2 + dp(12)
+            }
+            val centerY = box[1] + box[3] / 2
+            val wantLeft = centerX - hintW / 2
+            val wantTop = centerY - hintH / 2
+            if (lp.gravity != (Gravity.TOP or Gravity.START) || lp.width != hintW ||
+                lp.height != hintH || lp.leftMargin != wantLeft || lp.topMargin != wantTop
+            ) {
+                lp.gravity = Gravity.TOP or Gravity.START
+                lp.width = hintW
+                lp.height = hintH
+                lp.leftMargin = wantLeft
+                lp.topMargin = wantTop
+                lp.rightMargin = 0
+                lp.bottomMargin = 0
+                binding.hint.layoutParams = lp
+            }
+        }
 
         if (previewBox?.contentEquals(box) == true) return
         previewBox = box
