@@ -917,6 +917,10 @@ class CameraActivity : AppCompatActivity() {
         // 只有盘上的数字要转正（见 ZoomWheelView.glyphRotation），横着也念得出来。
         binding.zoomWheel.rotation = 0f
         binding.zoomWheel.glyphRotation = degrees
+        // 水平参考线不整块转 View（它铺满取景框，转 View 会连矩形一起转偏），
+        // 而是把角度交给它自己：线在画的时候先跟着界面上躺下，才和真实地平线平行。
+        // 竖屏 0°，行为与以前一模一样。
+        binding.levelLine.uiRotation = degrees
         // 焦段那三个是正圆：外壳一律不转（转了也只是白转，还可能把字带歪），
         // 只让里面的「1×」自己转，横竖屏看过去才跟竖屏一模一样
         for (chip in zoomChips) {
@@ -2379,13 +2383,27 @@ class CameraActivity : AppCompatActivity() {
             // 引导图要跟着实时角度转：这一句漏了的话，只有换滤镜时才会重画一次，图就是死的
             binding.guide.tilt = reading
 
-            // 左右歪了多少：绕机身长轴那一个自由度，和俯角互不干扰。
-            // 手机快立起来（读数 > 70°）时 roll 会陷进万向锁、数值乱跳，
+            // 左右歪了多少：绕「人的左右」那根轴转了几度，和俯角互不干扰。
+            // 手机快立起来（读数 > 70°）时这个量会陷进万向锁、数值乱跳，
             // 那种姿势本来也不是俯拍食物的场景，干脆整条线收掉。
             // 滤镜选择态也一样收着：那时画面缩进圆角框、外面压黑，线没有参考意义。
             // 菜单里关掉（prefs.levelLine = false）就彻底不画。
             // 传感器每帧都在回调，这里必须让位，否则下一帧就把别人收掉的线又点亮了。
-            val rollDeg = Math.toDegrees(orientation[2].toDouble()).toFloat()
+            //
+            // 「人的左右」在机身上是哪根轴，得看怎么拿：
+            //   竖屏 = 机身 X（短边），横屏 = 机身 Y（长边，横过来以后长边才横在人眼前）。
+            // 以前一律按 orientation[2]（绕机身 Y 的 roll）取，横屏时那根轴变成了人的上下，
+            // 于是线横在屏幕上、人看着是竖的。这里改成直接在机身坐标系里取「人的右」方向的上分量，
+            // 分母统一用屏幕法线的上分量 uz——手机快放平时它不会像 pitch 那样翻掉。
+            val ux = matrix[6]
+            val uy = matrix[7]
+            val uz = matrix[8]
+            val rightUp = when (glyphRotation) {
+                90f -> -uy   // 横屏 90°：人的右 = 机身 -Y
+                270f -> uy   // 横屏 270°：整块镜像过去，人的右 = 机身 +Y
+                else -> ux   // 竖屏：人的右 = 机身 +X
+            }
+            val rollDeg = Math.toDegrees(Math.atan2(-rightUp.toDouble(), uz.toDouble())).toFloat()
             if (!prefs.levelLine || filterFrameShown || reading > 70.0) {
                 if (binding.levelLine.visibility != View.GONE) {
                     binding.levelLine.visibility = View.GONE
