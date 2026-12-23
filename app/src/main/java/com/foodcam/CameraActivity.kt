@@ -860,13 +860,7 @@ class CameraActivity : AppCompatActivity() {
             binding.guide,
             // 闪光灯是正圆，转它不影响位置，只让里面的闪电在你眼里保持竖着
             binding.flashButton,
-            binding.switchButton,
-            // 滤镜态的读数：整块跟着转，位置不动
-            binding.filterParams,
-            // 调色板整条（含重置、色板、柔光）位置一律不动、容器不转，
-            // 只把下面「重置」「柔光」这两个文字各自原地转正，字才是正的。
-            binding.paletteResetLabel,
-            binding.paletteSoftLabel
+            binding.switchButton
         )
         for (view in targets) view.rotation = degrees
         // 焦段轮盘不转：它在屏幕上就是块固定的东西。竖屏看是半圆弧口朝下，
@@ -884,6 +878,9 @@ class CameraActivity : AppCompatActivity() {
             chip.rotation = 0f
             chip.glyphRotation = degrees
         }
+        // 读数条（filterParams）：外框、数字、位置一律不转，横屏保持横的那条，数字本身不动
+        binding.filterParams.rotation = 0f
+        binding.filterParams.glyphRotation = 0f
         // 滤镜态的框和名字也跟着换朝向：框是同一个物理矩形，名字挪到横屏那条边的中段
         if (filterFrameShown) layoutFilterFrame()
     }
