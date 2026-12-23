@@ -12,21 +12,13 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = "MidasadiM/foodcam"
-TAG = "v0.1.41"
+TAG = "v0.4.4"
 APK = os.path.join(ROOT, "app", "build", "outputs", "apk", "debug", "app-debug.apk")
 
-BODY = """**食光 0.1.41** · 2026-12-16
+BODY = """**食光 0.4.4** · 2026-12-23
 
-**新增**
-- 前置摄像头（成片自动镜像），支持前后摄切换
-- 长按快门连拍 5 张
-- 调色页撤销 / 重做
-- 多选照片批量套滤镜
-- 看图页「再调色」直接覆盖原图
-
-**变更**
-- 切换镜头按钮移到快门右侧间距中点，横屏翻转时镜像到左侧
-- 引导图居中到屏幕左缘与快门之间的间距中点
+**修复**
+- 横屏时倍率轮盘朝向错误
 
 debug 包，安装时选「仍要安装」。
 下载：`https://github.com/MidasadiM/foodcam/releases/latest/download/app-debug.apk`

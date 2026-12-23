@@ -203,23 +203,32 @@ class ZoomWheelView @JvmOverloads constructor(
         // 字号按截图实测：数字字高 26px @3x → 约 12sp，当前值和节点一样大，只是橙色。
         labelPaint.textSize = scaled * 12f
         mmPaint.textSize = scaled * 9f
+
+        // 竖屏：字是顺着弧躺的，数字在 164dp 环上、mm 在 151dp 环上，两环错开就是两行。
+        // 横屏：字转正之后是**顺着半径**铺开的，两环那 13dp 的差根本不够一行字（实测
+        // 「194 mm」会直接压到「2.7x」上），所以改成在字的自身上下方向错开、同挤在 164dp 环上。
+        val upright = glyphRotation != 0f
+        val numShift = if (upright) -dp(SHIFT_NUM_DP) else 0f
+        val mmShift = if (upright) dp(SHIFT_MM_DP) else 0f
+        val mmR = if (upright) rLabel else rMm
+
         for (n in nodes) {
             val deg = angleOf(n)
             if (abs(deg) > SWEEP) continue
             if (abs(deg) > NEAR_TOP) {
                 labelPaint.color = colorLabel
-                drawText(canvas, labelText(n, current = false), rLabel, deg, labelPaint)
+                drawText(canvas, labelText(n, current = false), rLabel, deg, labelPaint, numShift)
                 nodeMm[n]?.let {
                     mmPaint.color = colorMm
-                    drawText(canvas, "$it mm", rMm, deg, mmPaint)
+                    drawText(canvas, "$it mm", mmR, deg, mmPaint, mmShift)
                 }
             }
         }
 
         labelPaint.color = colorNow
-        drawText(canvas, labelText(zoom, current = true), rLabel, 0f, labelPaint)
+        drawText(canvas, labelText(zoom, current = true), rLabel, 0f, labelPaint, numShift)
         mmPaint.color = colorMm
-        drawText(canvas, "${(zoom * mmPerZoom).roundToInt()} mm", rMm, 0f, mmPaint)
+        drawText(canvas, "${(zoom * mmPerZoom).roundToInt()} mm", mmR, 0f, mmPaint, mmShift)
 
         canvas.restore()
     }
@@ -241,7 +250,20 @@ class ZoomWheelView @JvmOverloads constructor(
         return if (current) "${num}x" else num
     }
 
-    private fun drawText(canvas: Canvas, text: String, r: Float, deg: Float, paint: Paint) {
+    /**
+     * 把一行字画在 (r, deg) 对应的弧点上，字自己的竖直中心压在这个点上。
+     *
+     * @param shift 沿「字的自身上下」错开多少 px（负 = 往上）。竖屏传 0，位置和以前一模一样；
+     *              横屏字转正后数字往上、mm 往下各让一点，两行不会糊在一起。
+     */
+    private fun drawText(
+        canvas: Canvas,
+        text: String,
+        r: Float,
+        deg: Float,
+        paint: Paint,
+        shift: Float = 0f
+    ) {
         val x = pointX(r, deg)
         val y = pointY(r, deg)
         val fm = paint.fontMetrics
@@ -249,7 +271,7 @@ class ZoomWheelView @JvmOverloads constructor(
         // 再叠一层 glyphRotation：手机横过来时把字拧回来，锚点不动、位置不变
         canvas.save()
         canvas.rotate(deg + glyphRotation, x, y)
-        canvas.drawText(text, x, y - (fm.ascent + fm.descent) / 2f, paint)
+        canvas.drawText(text, x, y + shift - (fm.ascent + fm.descent) / 2f, paint)
         canvas.restore()
     }
 
@@ -341,5 +363,13 @@ class ZoomWheelView @JvmOverloads constructor(
 
         /** 离 0° 多近就不画节点标签，免得和橙色当前值叠字。 */
         const val NEAR_TOP = 5f
+
+        /**
+         * 横屏（字转正）时数字 / mm 各自往字的上下让开多少 dp。
+         * 12sp 的「2.7x」半高约 24px、9sp 的「194 mm」半高约 18px，两个中心离 24px 就够分开；
+         * 4.4 + 4.6 = 9dp ≈ 25px，刚好压住又不至于把两行撑得比相邻档位（2 与 2.7 差 8.3°≈65px）还宽。
+         */
+        const val SHIFT_NUM_DP = 4.4f
+        const val SHIFT_MM_DP = 4.6f
     }
 }
