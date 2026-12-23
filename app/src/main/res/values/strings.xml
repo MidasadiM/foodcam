@@ -294,6 +294,7 @@
     <string name="changelog_0_4_3">• 修复偶发拍照失败，失败自动重拍一次&#10;• 滤镜态顶部读数与取景框拉开间距</string>
     <string name="changelog_0_4_4">• 修复横屏时倍率轮盘朝向错误</string>
     <string name="changelog_0_4_5">• 修复横屏时轮盘倍率数字与焦距数值重叠</string>
+    <string name="changelog_0_4_6">• 横屏时焦距数值挪到倍率数字右侧、同一行显示&#10;• 修复横屏拖到一半轮盘自己消失</string>
     <string name="changelog_fallback">当前版本暂无更新日志。</string>
     <string name="guide_desc_target">角度引导：当前 %1$d 度，目标 %2$d 度</string>
     <string name="guide_desc_free">角度引导：当前 %1$d 度，不限制角度</string>

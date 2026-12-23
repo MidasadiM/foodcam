@@ -130,6 +130,16 @@ class CameraActivity : AppCompatActivity() {
     /** 手指正按在轮盘上：这期间别拿相机回报的倍率去改轮盘，会和手指打架。 */
     private var wheelTouching = false
 
+    /** 手指此刻真的压在轮盘这块 View 上（按下到抬起之间）。收盘时必须先看它。 */
+    private var wheelPointerDown = false
+
+    /**
+     * 松手后「驻留两秒」那个延时收盘任务。
+     * 一定要留着句柄——用户经常在驻留的两秒里又按住盘接着拖，
+     * 老任务到点就把正在拖的盘收走了（横屏拖到一半盘自己消失就是这么来的）。
+     */
+    private var wheelDwell: Runnable? = null
+
     /** 拖动时攒下的目标倍率，一帧只往相机发一次，不是每个 MOVE 都发。 */
     private var pendingWheelZoom = 1f
 
@@ -2516,6 +2526,22 @@ class CameraActivity : AppCompatActivity() {
      * 否则回调里的旧倍率会把轮盘拽回去，看起来像抖一下。
      */
     private fun setupZoomWheel() {
+        // 手指一压到盘上就先撤掉「驻留两秒自动收盘」，并记下「手在盘上」。
+        // 返回 false 是故意的：让盘自己的 onTouchEvent 照常接着走，只是抢在它前面把计时器掐了。
+        binding.zoomWheel.setOnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    cancelWheelDwell()
+                    wheelPointerDown = true
+                    wheelTouching = true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    cancelWheelDwell()
+                    wheelPointerDown = false
+                }
+            }
+            false
+        }
         // 手指从胶囊挪到轮盘上也能接着拖（轮盘只在拖动期间可见）
         binding.zoomWheel.onZoomStep = { value, settled ->
             if (settled && zoomTapInProgress) {
@@ -2620,12 +2646,23 @@ class CameraActivity : AppCompatActivity() {
             // 松手后轮盘不立刻收：留一个窗口让手指能在弧上点圆点直接跳档
             // （点中节点会走 onNodeTap 立即隐藏，不点就等到超时自己收）。
             // 这期间 wheelTouching 仍为 true，相机回调不会把盘拽回旧值。
-            main.postDelayed({
+            // 驻留任务留着句柄：这期间用户再按住盘拖，得能把它撤掉（见 cancelWheelDwell）。
+            val dwell = Runnable {
+                wheelDwell = null
                 wheelTouching = false
                 updateZoomChips()
                 hideZoomWheel()
-            }, WHEEL_DWELL_MS)
+            }
+            cancelWheelDwell()
+            wheelDwell = dwell
+            main.postDelayed(dwell, WHEEL_DWELL_MS)
         }
+    }
+
+    /** 撤掉「驻留两秒自动收盘」：手又回到盘上了，盘不能自己走。 */
+    private fun cancelWheelDwell() {
+        wheelDwell?.let { main.removeCallbacks(it) }
+        wheelDwell = null
     }
 
     private fun showZoomWheel() {
@@ -2638,6 +2675,9 @@ class CameraActivity : AppCompatActivity() {
 
     private fun hideZoomWheel() {
         if (binding.zoomWheel.visibility != View.VISIBLE) return
+        // 手指还压在盘上就不收：谁也别在用户正拖着的时候把盘抽走
+        if (wheelPointerDown) return
+        cancelWheelDwell()
         binding.zoomWheel.animate().cancel()
         binding.zoomWheel.animate().alpha(0f).setDuration(140).withEndAction {
             binding.zoomWheel.visibility = View.GONE
@@ -2660,6 +2700,8 @@ class CameraActivity : AppCompatActivity() {
                     zoomDownX = ev.rawX
                     zoomDownY = ev.rawY
                     zoomDragging = false
+                    // 又摸回这一排了：驻留中的盘别在这会儿自己收
+                    cancelWheelDwell()
                     // 落在胶囊上时 v 就是那颗胶囊，落在行上的空隙里才回头去找最近的胶囊。
                     // 胶囊被这一层接住以后收不到自己的按压事件，手动给一下按下的反馈。
                     pressedChip = if (v === binding.zoomRow) {
@@ -2753,6 +2795,7 @@ class CameraActivity : AppCompatActivity() {
         zoomDragging = true
         zoomDragStart = effectiveZoom()
         android.util.Log.d(TAG_ZOOM, "START wheel from=$zoomDragStart")
+        cancelWheelDwell()
         showZoomWheel()
         Haptics.strong(binding.zoomWheel)
     }

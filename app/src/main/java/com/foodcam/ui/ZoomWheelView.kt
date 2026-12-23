@@ -206,29 +206,35 @@ class ZoomWheelView @JvmOverloads constructor(
 
         // 竖屏：字是顺着弧躺的，数字在 164dp 环上、mm 在 151dp 环上，两环错开就是两行。
         // 横屏：字转正之后是**顺着半径**铺开的，两环那 13dp 的差根本不够一行字（实测
-        // 「194 mm」会直接压到「2.7x」上），所以改成在字的自身上下方向错开、同挤在 164dp 环上。
+        // 「194 mm」会直接压到「2.7x」上），所以 mm 不再走下面那环，改成贴着数字右边、
+        // 同一个基线上排——数字位置一点不动，mm 往右让出去。
         val upright = glyphRotation != 0f
-        val numShift = if (upright) -dp(SHIFT_NUM_DP) else 0f
-        val mmShift = if (upright) dp(SHIFT_MM_DP) else 0f
         val mmR = if (upright) rLabel else rMm
+        // 字转正后一行要装下「2.7x 194 mm」那么长，8°（≈65px）的档位间距必然互压，
+        // 所以横屏把「离当前档太近就不画」的阈值放宽（原本 5° 只够避让光秃秃的数字）。
+        val nearTop = if (upright) NEAR_TOP_UPRIGHT else NEAR_TOP
 
         for (n in nodes) {
             val deg = angleOf(n)
             if (abs(deg) > SWEEP) continue
-            if (abs(deg) > NEAR_TOP) {
+            if (abs(deg) > nearTop) {
+                val num = labelText(n, current = false)
                 labelPaint.color = colorLabel
-                drawText(canvas, labelText(n, current = false), rLabel, deg, labelPaint, numShift)
+                drawText(canvas, num, rLabel, deg, labelPaint)
                 nodeMm[n]?.let {
+                    val mm = "$it mm"
                     mmPaint.color = colorMm
-                    drawText(canvas, "$it mm", mmR, deg, mmPaint, mmShift)
+                    drawText(canvas, mm, mmR, deg, mmPaint, inlineDx(num, mm, upright))
                 }
             }
         }
 
+        val cur = labelText(zoom, current = true)
+        val curMm = "${(zoom * mmPerZoom).roundToInt()} mm"
         labelPaint.color = colorNow
-        drawText(canvas, labelText(zoom, current = true), rLabel, 0f, labelPaint, numShift)
+        drawText(canvas, cur, rLabel, 0f, labelPaint)
         mmPaint.color = colorMm
-        drawText(canvas, "${(zoom * mmPerZoom).roundToInt()} mm", mmR, 0f, mmPaint, mmShift)
+        drawText(canvas, curMm, mmR, 0f, mmPaint, inlineDx(cur, curMm, upright))
 
         canvas.restore()
     }
@@ -253,8 +259,8 @@ class ZoomWheelView @JvmOverloads constructor(
     /**
      * 把一行字画在 (r, deg) 对应的弧点上，字自己的竖直中心压在这个点上。
      *
-     * @param shift 沿「字的自身上下」错开多少 px（负 = 往上）。竖屏传 0，位置和以前一模一样；
-     *              横屏字转正后数字往上、mm 往下各让一点，两行不会糊在一起。
+     * @param dx 沿「字的自左向右」错开多少 px。竖屏传 0，位置和以前一模一样；
+     *           横屏让 mm 贴着数字右边排（同一条基线），数字本身不动。
      */
     private fun drawText(
         canvas: Canvas,
@@ -262,7 +268,7 @@ class ZoomWheelView @JvmOverloads constructor(
         r: Float,
         deg: Float,
         paint: Paint,
-        shift: Float = 0f
+        dx: Float = 0f
     ) {
         val x = pointX(r, deg)
         val y = pointY(r, deg)
@@ -271,8 +277,17 @@ class ZoomWheelView @JvmOverloads constructor(
         // 再叠一层 glyphRotation：手机横过来时把字拧回来，锚点不动、位置不变
         canvas.save()
         canvas.rotate(deg + glyphRotation, x, y)
-        canvas.drawText(text, x, y + shift - (fm.ascent + fm.descent) / 2f, paint)
+        canvas.drawText(text, x + dx, y - (fm.ascent + fm.descent) / 2f, paint)
         canvas.restore()
+    }
+
+    /**
+     * 横屏时 mm 要往右让多少：数字半宽 + 中间留白 + mm 半宽。
+     * 竖屏返回 0（mm 走下面那一环，不吃这个偏移）。
+     */
+    private fun inlineDx(number: String, mm: String, upright: Boolean): Float {
+        if (!upright) return 0f
+        return labelPaint.measureText(number) / 2f + dp(MM_GAP_DP) + mmPaint.measureText(mm) / 2f
     }
 
     /** 手指位置 → 弧上的角度；落在圆心水平线以下算不出角度，返回 null。 */
@@ -364,12 +379,10 @@ class ZoomWheelView @JvmOverloads constructor(
         /** 离 0° 多近就不画节点标签，免得和橙色当前值叠字。 */
         const val NEAR_TOP = 5f
 
-        /**
-         * 横屏（字转正）时数字 / mm 各自往字的上下让开多少 dp。
-         * 12sp 的「2.7x」半高约 24px、9sp 的「194 mm」半高约 18px，两个中心离 24px 就够分开；
-         * 4.4 + 4.6 = 9dp ≈ 25px，刚好压住又不至于把两行撑得比相邻档位（2 与 2.7 差 8.3°≈65px）还宽。
-         */
-        const val SHIFT_NUM_DP = 4.4f
-        const val SHIFT_MM_DP = 4.6f
+        /** 横屏（字转正）时的同一阈值：一行要装「2.7x 194 mm」，5° 太近，放宽到 12°。 */
+        const val NEAR_TOP_UPRIGHT = 12f
+
+        /** 横屏时数字与 mm 之间的留白。 */
+        const val MM_GAP_DP = 3f
     }
 }
