@@ -862,8 +862,11 @@ class CameraActivity : AppCompatActivity() {
             binding.flashButton,
             binding.switchButton,
             // 滤镜态的读数：整块跟着转，位置不动
-            binding.filterParams
-            // 调色板整条（含重置、色板、柔光）一律不转：转了就会绕中心甩出去，位置就不动了
+            binding.filterParams,
+            // 调色板整条（含重置、色板、柔光）位置一律不动、容器不转，
+            // 只把下面「重置」「柔光」这两个文字各自原地转正，字才是正的。
+            binding.paletteResetLabel,
+            binding.paletteSoftLabel
         )
         for (view in targets) view.rotation = degrees
         // 焦段轮盘不转：它在屏幕上就是块固定的东西。竖屏看是半圆弧口朝下，
