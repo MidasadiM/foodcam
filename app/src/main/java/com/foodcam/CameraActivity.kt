@@ -899,11 +899,14 @@ class CameraActivity : AppCompatActivity() {
             binding.switchButton,
             // 滤镜态的读数与调色板（含面板里那两条滑条）：整块跟着转，位置不动
             binding.filterParams,
-            binding.palettePanel,
-            // 焦段轮盘整块跟着转：横屏时它还是「压在画面下沿的半圆」，只是跟着界面躺下
-            binding.zoomWheel
+            binding.palettePanel
         )
         for (view in targets) view.rotation = degrees
+        // 焦段轮盘不转：它在屏幕上就是块固定的东西。竖屏看是半圆弧口朝下，
+        // 横过来人跟着转，看到的就是半圆弧口朝右——位置、半径一律不动。
+        // 只有盘上的数字要转正（见 ZoomWheelView.glyphRotation），横着也念得出来。
+        binding.zoomWheel.rotation = 0f
+        binding.zoomWheel.glyphRotation = degrees
         // 焦段那三个是正圆：外壳一律不转（转了也只是白转，还可能把字带歪），
         // 只让里面的「1×」自己转，横竖屏看过去才跟竖屏一模一样
         for (chip in zoomChips) {

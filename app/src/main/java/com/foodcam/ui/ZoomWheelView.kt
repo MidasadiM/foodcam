@@ -127,6 +127,21 @@ class ZoomWheelView @JvmOverloads constructor(
             }
         }
 
+    /**
+     * 文字要不要跟着自己转正：0 = 不转，90 / 270 = 手机横过来时把字拧回来。
+     *
+     * 弧、刻度、托盘一律**不跟着转**——横屏时整块盘随手机侧过去（竖屏是弧口朝下，
+     * 横屏看过去就是弧口朝右），只有字留在原来的位置、自己转正，横着也念得出来。
+     * 和 RotatingLabel.glyphRotation 是同一套思路。
+     */
+    var glyphRotation: Float = 0f
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
 
     /** 拖动时手指的上一帧角度；null 表示这一帧不在能算角度的位置。 */
@@ -231,8 +246,9 @@ class ZoomWheelView @JvmOverloads constructor(
         val y = pointY(r, deg)
         val fm = paint.fontMetrics
         // 字是顺着弧躺的：参考图里 0.6 逆时针斜 42°、20 顺时针斜 55°，正好等于它自己的角度
+        // 再叠一层 glyphRotation：手机横过来时把字拧回来，锚点不动、位置不变
         canvas.save()
-        canvas.rotate(deg, x, y)
+        canvas.rotate(deg + glyphRotation, x, y)
         canvas.drawText(text, x, y - (fm.ascent + fm.descent) / 2f, paint)
         canvas.restore()
     }
