@@ -102,7 +102,7 @@ class SoftGlowBar @JvmOverloads constructor(
             tickPaint.color = if (anchor) {
                 ContextCompat.getColor(context, R.color.text_primary)
             } else {
-                ContextCompat.getColor(context, R.color.divider_strong)
+                ContextCompat.getColor(context, R.color.text_tertiary)
             }
             tickPaint.strokeWidth = tickW
             canvas.drawLine(x, tickTop, x, tickBottom, tickPaint)
