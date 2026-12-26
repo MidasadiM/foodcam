@@ -183,6 +183,7 @@
     <string name="camera_live">实况</string>
     <string name="camera_live_recording">实况录制中</string>
     <string name="camera_live_failed">实况没录上，这张按普通照片存</string>
+    <string name="camera_live_no_audio">没给麦克风权限，实况这一段录不到声音</string>
     <string name="viewer_live">实况</string>
     <string name="viewer_live_hint">长按播放实况</string>
     <string name="review_live">实况照片</string>
@@ -306,6 +307,7 @@
     <string name="changelog_0_5_0">• 相机界面换成暖黑底色配焦糖强调色&#10;• 快门内盘改为焦糖，按下更有分量&#10;• 顶栏倍率、比例、滤镜等选中态描边加粗，当前档位一眼可辨&#10;• 焦距轮盘、柔光面板、调色板、裁剪框统一到同一套暖色</string>
     <string name="changelog_0_5_1">• 修复横屏时水平参考线还是竖着</string>
     <string name="changelog_0_5_2">• 修复横屏时部分控件位置被重算&#10;• 修复滤镜页顶部读数条顶到状态栏</string>
+    <string name="changelog_0_6_0">新增&#10;• 实况照片：开实况后每张照片都带一小段现场画面和声音，看图时长按照片就能播&#10;• 顶栏新增实况开关，开过一次会记住&#10;&#10;修复&#10;• 修复横屏时顶栏控件没有跟着转正&#10;&#10;提示&#10;• 大量功能仍在实测，bug 很多，遇到问题请直接反馈</string>
     <string name="changelog_fallback">当前版本暂无更新日志。</string>
     <string name="guide_desc_target">角度引导：当前 %1$d 度，目标 %2$d 度</string>
     <string name="guide_desc_free">角度引导：当前 %1$d 度，不限制角度</string>

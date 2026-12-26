@@ -394,6 +394,20 @@ class CameraActivity : AppCompatActivity() {
             }
         }
 
+    /**
+     * 麦克风权限：实况照片那一段必须有声音。
+     *
+     * 拒了不拦拍摄——只是这一段录成无声，chip 上照常显示开着，拍完提示一句。
+     * 实况是「图 + 一小段录像」，无声的实况和静态图差别就只剩画面在动，
+     * 别的相机（系统相机、iOS）都是有声的，这里不该少这一半。
+     */
+    private val requestAudio =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (!granted && livePhoto) {
+                toast(getString(R.string.camera_live_no_audio))
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // 让预览铺到状态栏和导航栏底下，不然四周会有一圈黑边
         enableEdgeToEdge(
@@ -582,6 +596,11 @@ class CameraActivity : AppCompatActivity() {
             startCamera()
         } else {
             requestCamera.launch(Manifest.permission.CAMERA)
+        }
+        // 上次关相机时实况是开着的、麦克风权限还没给：进来就要一次。
+        // 放在相机权限之后，两个授权框不会挤在一起打架。
+        if (granted && livePhoto && !hasAudioPermission()) {
+            requestAudio.launch(Manifest.permission.RECORD_AUDIO)
         }
         // 定位只为了给成片写 GPS（相册里那张信息卡要显示地点）。
         // 拒了也照常拍，只是不写坐标，所以单独问、不拦着相机。
@@ -3862,8 +3881,9 @@ class CameraActivity : AppCompatActivity() {
      * 图已经按最高分辨率落盘了，再拆会话、临时绑一个录像会话录 [LIVE_MS] 毫秒，
      * 录完拆掉、把拍照会话接回来。补录这一秒多取景器会切到录像流（画面还在，只是换了一路）。
      *
-     * 不录音：Manifest 没申请 RECORD_AUDIO，这一段是无声的。图 + 无声 mp4 合成的动态照片，
-     * 系统相册照样按实况播。
+     * 录的是有声的：实况本来就是「一张图 + 一小段带声音的录像」，
+     * 别的相机（系统相机、iOS）拍出来也是这样，无声那种少了最关键的一半。
+     * 麦克风权限被拒、或者正被通话占着，这一段就退化成无声的，照片照存不误。
      */
     private fun recordLiveVideo(onDone: (java.io.File?) -> Unit) {
         val provider = cameraProvider
@@ -3934,7 +3954,19 @@ class CameraActivity : AppCompatActivity() {
             return
         }
         val recording = runCatching {
-            pending.start(
+            // 有麦克风权限就带上声音：实况是「一张图 + 一小段带声音的录像」，
+            // 哑的那一段在相册里播出来和系统相机拍的完全不一样。
+            // 权限被拒、或者麦克风正被别的 App 占着，都不拦这一张——最多录成无声。
+            //
+            // camera-video 1.3.4 只有这个无参的 withAudioEnabled()（带 executor/回调的
+            // 那个重载要 1.4 才有），所以拿不到音频轨状态：被通话占着时它会静音录，
+            // 那张实况照样成片，只是没声。
+            val ready = if (hasAudioPermission()) {
+                runCatching { pending.withAudioEnabled() }.getOrDefault(pending)
+            } else {
+                pending
+            }
+            ready.start(
                 ContextCompat.getMainExecutor(this),
                 // CameraX 的 start() 要的是 androidx 那个 Consumer（不是 java.util.function）
                 androidx.core.util.Consumer<VideoRecordEvent> { event ->
@@ -4012,7 +4044,15 @@ class CameraActivity : AppCompatActivity() {
         livePhoto = on
         prefs.livePhoto = on
         syncLiveButton()
+        // 开实况就把麦克风要下来：实况那段得有声音，等按快门时才要就来不及了
+        if (on && !hasAudioPermission()) {
+            requestAudio.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
+
+    private fun hasAudioPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
 
     /**
      * 把这一张的拍摄参数写进刚出的临时 jpg。

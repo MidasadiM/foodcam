@@ -24,6 +24,16 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!--
+      实况照片：开实况时拍完会补录一小段带声音的录像，合进 JPEG 尾部。
+      别的相机（系统相机、iOS）的实况都是有声的，无声那种和静态图差别只剩画面在动。
+      只有开实况才用得上，拒了也照常拍照（那一段录成无声），所以靠运行时申请。
+    -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- 没有麦克风的机型也能装：那种机器上实况自动录成无声 -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
     <application
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="true"
