@@ -45,6 +45,23 @@
                 android:layout_height="match_parent"
                 android:layout_gravity="end"
                 android:gravity="center_vertical" />
+
+            <!-- 实况照片的标记：只有这张真的带了视频才显示，普通照片不占位置 -->
+            <TextView
+                android:id="@+id/liveBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:background="@drawable/chip_bg"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingTop="3dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="3dp"
+                android:text="@string/review_live"
+                android:textColor="@color/brand"
+                android:textSize="12sp"
+                android:visibility="gone" />
         </FrameLayout>
 
         <!-- 照片：fitCenter，整张都看得见，不裁 -->

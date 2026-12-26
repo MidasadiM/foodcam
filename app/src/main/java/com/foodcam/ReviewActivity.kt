@@ -31,6 +31,14 @@ class ReviewActivity : AppCompatActivity() {
         const val EXTRA_PRESET = EditActivity.EXTRA_PRESET
         const val EXTRA_ASPECT = EditActivity.EXTRA_ASPECT
 
+        /**
+         * 实况照片补录的那段 mp4 的路径（cache 里的 `live_*.mp4`）。
+         *
+         * 有这个 extra 就说明这一张带实况：保存时是把 mp4 合进 JPEG 一起进相册的。
+         * 走编辑分支会丢掉它（调色页只处理位图），所以进编辑前会把它删掉。
+         */
+        const val EXTRA_LIVE = "foodcam.live_path"
+
         /** 预览用的最长边：屏幕最大也就 2400px 级别，1400 足够清楚又不至于卡。 */
         private const val PREVIEW_MAX = 1400
     }
@@ -47,6 +55,9 @@ class ReviewActivity : AppCompatActivity() {
 
     /** 这张临时 jpg 的路径；调色页退出时会把它删掉，所以每次用之前要验一下还在不在。 */
     private var shotPath: String? = null
+
+    /** 实况那段 mp4 的路径，没有实况就是 null。 */
+    private var livePath: String? = null
 
     /** 编辑页存成功会回 RESULT_OK，那说明这张已经进相册了，这一页跟着退。 */
     private val editLauncher =
@@ -82,12 +93,23 @@ class ReviewActivity : AppCompatActivity() {
         aspect = intent.getStringExtra(EXTRA_ASPECT)?.let { CaptureAspect.byId(it) }
         binding.presetName.text = preset.label
 
+        // 实况：文件还在才认（补录失败时拍摄页本来就不会传这个 extra）
+        val live = TempFiles.ownedLive(this, intent.getStringExtra(EXTRA_LIVE))
+        if (live != null && live.isFile && live.length() > 0) {
+            livePath = live.absolutePath
+            binding.liveBadge.visibility = View.VISIBLE
+        }
+
         binding.retake.setOnClickListener {
             Haptics.tick(binding.retake)
             closeWithTransition()
         }
         binding.edit.setOnClickListener {
             Haptics.tick(binding.edit)
+            // 调色页只吃位图，进来就是静态图了：这段视频留着也没人要，先删掉再进去
+            TempFiles.delete(TempFiles.ownedLive(this, livePath))
+            livePath = null
+            binding.liveBadge.visibility = View.GONE
             val next = Intent(this, EditActivity::class.java)
                 .putExtra(EditActivity.EXTRA_PATH, path)
                 .putExtra(EditActivity.EXTRA_PRESET, preset.id)
@@ -163,7 +185,9 @@ class ReviewActivity : AppCompatActivity() {
                 ),
                 prefs.stripPrivateExif,
                 // 和拍摄页取景器、这一页的预览同一套参数（含调色板手调的对比/饱和）
-                baseAdjust = prefs.tuned(preset.adjust)
+                baseAdjust = prefs.tuned(preset.adjust),
+                // 实况：这段 mp4 会在 ImageStore 里被合进 JPEG 尾部，成为一张动态照片
+                liveVideo = TempFiles.ownedLive(this@ReviewActivity, livePath)
             )
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
@@ -189,6 +213,7 @@ class ReviewActivity : AppCompatActivity() {
         if (closing || isFinishing) return
         closing = true
         TempFiles.delete(TempFiles.owned(this, shotPath))
+        TempFiles.delete(TempFiles.ownedLive(this, livePath))
         Transitions.exit(this)
         finish()
     }

@@ -130,6 +130,24 @@
             android:paddingBottom="8dp"
             android:src="@drawable/ic_flash" />
 
+        <!-- 实况照片：和闪光灯同一排的第二颗 chip。开着的时候字变橙，
+             一眼能看出「这一张会带视频」，不用再去菜单里翻。 -->
+        <com.foodcam.ui.RotatingLabel
+            android:id="@+id/liveButton"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/chip_bg"
+            android:contentDescription="@string/camera_live"
+            android:gravity="center"
+            android:minWidth="0dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:letterSpacing="0.02"
+            android:text="@string/camera_live"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp" />
+
         <Space
             android:layout_width="0dp"
             android:layout_height="1dp"

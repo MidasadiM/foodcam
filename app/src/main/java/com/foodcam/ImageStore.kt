@@ -155,7 +155,8 @@ object ImageStore {
         bitmap: Bitmap,
         displayName: String,
         sourcePath: String? = null,
-        stripPrivate: Boolean = false
+        stripPrivate: Boolean = false,
+        liveVideo: File? = null
     ): Uri? {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
@@ -177,6 +178,13 @@ object ImageStore {
                 }
             }
             PhotoExif.copyToFile(tmp.absolutePath, sourcePath, PhotoExif.lastLocation(), stripPrivate)
+            // 实况：在「已经把 EXIF 写完、还没进相册」这一步把 mp4 合进去。
+            // 放在 copyToFile 之后是有原因的——EXIF 那一步会重写 APP1 段，
+            // 先合视频再写 EXIF 有可能把刚插进去的 XMP 段挤掉或写坏。
+            // 合失败（返回值 false）就按普通照片存：宁可少一段视频，不能把这张照片也弄丢。
+            if (liveVideo != null && liveVideo.isFile && liveVideo.length() > 0) {
+                MotionPhoto.attach(tmp, liveVideo)
+            }
             val stream = resolver.openOutputStream(uri)
             if (stream == null) {
                 resolver.delete(uri, null, null)

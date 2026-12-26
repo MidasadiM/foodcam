@@ -60,6 +60,13 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import java.util.concurrent.Executors
 import androidx.camera.core.Preview
+import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoCapture
+import androidx.camera.video.VideoRecordEvent
 import androidx.camera.extensions.ExtensionMode
 import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -218,6 +225,17 @@ class CameraActivity : AppCompatActivity() {
     /** 闪光灯策略：0 关闭 / 1 自动 / 2 常亮。默认关闭，存 Prefs。 */
     private var flashMode: Int = 0
 
+    /**
+     * 实况照片开关，存 Prefs。
+     *
+     * 开着的时候每按一次快门，除了那张主图还会补录一段短视频（见 [recordLiveVideo]），
+     * 两张合成一封动态照片后交给复盘页。关着就完全走原来的单张链路，一点不多等。
+     */
+    private var livePhoto: Boolean = false
+
+    /** 正在补录实况：这段时间快门与取景器都不该再吃新的拍摄请求。 */
+    private var liveBusy = false
+
 
     /** 自拍定时：0 关 / 3 / 10 秒。存 Prefs，下次进来还是这档。 */
     private var timerSeconds: Int = 0
@@ -308,6 +326,14 @@ class CameraActivity : AppCompatActivity() {
 
         /** 快门内盘按下缩到多少：0.86 是肉眼能看出「压下去」又不至于缩成小点。 */
         const val SHUTTER_PRESS_SCALE = 0.86f
+
+        /**
+         * 实况照片补录多长（毫秒）。
+         *
+         * 1.5 秒：够看清盘子还在冒热气这种小动作，文件也只有几百 KB 到 1MB。
+         * 再长用户就得站那儿等，实况那点「活起来」的意思也不需要更久。
+         */
+        const val LIVE_MS = 1500L
     }
 
     /** 手机现在是横着拿的吗。窗口锁了竖屏，只能靠姿态传感器判断。 */
@@ -402,6 +428,7 @@ class CameraActivity : AppCompatActivity() {
         flashMode = prefs.flashMode
         timerSeconds = prefs.timerSeconds
         hdrEnabled = prefs.hdrEnabled
+        livePhoto = prefs.livePhoto
 
         // RenderEffect 只对 TextureView 生效，SurfaceView 不行
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -508,6 +535,11 @@ class CameraActivity : AppCompatActivity() {
         binding.composeButton.setOnClickListener { cycleCompose() }
         binding.aspectEntry.setOnClickListener { showCaptureMenu() }
         binding.flashButton.setOnClickListener { showFlashMenu() }
+        // 实况照片：点一下开、再点一下关，状态直接写 Prefs（下次打开还是这个样子）
+        binding.liveButton.setOnClickListener {
+            Haptics.click(binding.liveButton)
+            setLivePhoto(!livePhoto)
+        }
         binding.switchButton.setOnClickListener {
             Haptics.click(binding.switchButton)
             switchLens()
@@ -524,9 +556,11 @@ class CameraActivity : AppCompatActivity() {
             binding.composeButton,
             binding.aspectEntry,
             binding.flashButton,
+            binding.liveButton,
             binding.switchButton
         )
         applyFlashMode()
+        syncLiveButton()
         updateEntryState()
         applyAspect()
         setupZoomGesture()
@@ -860,6 +894,7 @@ class CameraActivity : AppCompatActivity() {
             binding.guide,
             // 闪光灯是正圆，转它不影响位置，只让里面的闪电在你眼里保持竖着
             binding.flashButton,
+            binding.liveButton,
             binding.switchButton
         )
         for (view in targets) view.rotation = degrees
@@ -3601,6 +3636,8 @@ class CameraActivity : AppCompatActivity() {
     /** 长按快门：一直拍，逐张存进相册，不跳复盘页、不中断取景，松手才停。 */
     private fun startBurst() {
         if (bursting) return
+        // 实况正在补录：拍照会话这时候是被拆掉的，连拍只会一张张报错
+        if (liveBusy) return
         if (imageCapture == null) {
             toast(getString(R.string.camera_not_ready))
             return
@@ -3711,6 +3748,8 @@ class CameraActivity : AppCompatActivity() {
 
     /** 真正按快门：定时倒数到 0、或者没开定时时直接调它。 */
     private fun takePhotoNow() {
+        // 实况正在补录：这会儿会话是录像会话，再发拍照请求只会报错，直接不理
+        if (liveBusy) return
         val capture = imageCapture ?: run {
             // 相机还在绑，按了快门不能一点反应都没有
             toast(getString(R.string.camera_not_ready))
@@ -3752,20 +3791,19 @@ class CameraActivity : AppCompatActivity() {
             ContextCompat.getMainExecutor(this),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                    binding.shutter.isEnabled = true
                     // 趁这张 jpg 还是"原图"，把机型 / ISO / 快门 / 光圈 / 焦距 / 时间 / 位置
                     // 写进它的 EXIF。后面再解码重压时，ImageStore 会把这些抄到相册那张上去。
                     tagExif(file, shotAt)
-                    // 不进 finish()：拍摄页留在后面，复盘页关掉就直接回到这里继续拍，
-                    // 不用重新点相机、相机也不用重新冷启动（以前是 cancel 直接掉回首页）
-                    // 复盘页要解码这张图，头一两百毫秒是空的：它自己往上推 + 淡入（见 Transitions.enter），
-// 进来就是黑底 + 转圈，不会闪白，也不需要再从快门里长一块黑圆（那个动作 420ms，太拖）。
-                    // 进的是复盘页而不是调色页：一拍完就逼人调色太重，多数人只要「看一眼、存了、继续拍」。
-                    val next = Intent(this@CameraActivity, ReviewActivity::class.java)
-                        .putExtra(ReviewActivity.EXTRA_PATH, file.absolutePath)
-                        .putExtra(ReviewActivity.EXTRA_PRESET, preset.id)
-                        .putExtra(ReviewActivity.EXTRA_ASPECT, aspect.id)
-                    startActivity(next)
+                    if (livePhoto) {
+                        // 实况：快门先别放开，等这一段补录完再放（不然能连点，会话会打架）
+                        recordLiveVideo { video ->
+                            binding.shutter.isEnabled = true
+                            openReview(file, video)
+                        }
+                    } else {
+                        binding.shutter.isEnabled = true
+                        openReview(file, null)
+                    }
                 }
 
                 override fun onError(exception: ImageCaptureException) {
@@ -3789,6 +3827,191 @@ class CameraActivity : AppCompatActivity() {
                 }
             }
         )
+    }
+
+    /**
+     * 进复盘页。
+     *
+     * 不进 finish()：拍摄页留在后面，复盘页关掉就直接回到这里继续拍，
+     * 不用重新点相机、相机也不用重新冷启动（以前是 cancel 直接掉回首页）。
+     * 复盘页要解码这张图，头一两百毫秒是空的：它自己往上推 + 淡入（见 Transitions.enter），
+     * 进来就是黑底 + 转圈，不会闪白，也不需要再从快门里长一块黑圆（那个动作 420ms，太拖）。
+     * 进的是复盘页而不是调色页：一拍完就逼人调色太重，多数人只要「看一眼、存了、继续拍」。
+     *
+     * [liveVideo] 不是 null 就说明这一张带实况：图 + 这段 mp4 一路带到保存那一步再合成，
+     * 中间任何一环放弃，就按普通照片存。
+     */
+    private fun openReview(still: java.io.File, liveVideo: java.io.File?) {
+        val next = Intent(this, ReviewActivity::class.java)
+            .putExtra(ReviewActivity.EXTRA_PATH, still.absolutePath)
+            .putExtra(ReviewActivity.EXTRA_PRESET, preset.id)
+            .putExtra(ReviewActivity.EXTRA_ASPECT, aspect.id)
+        if (liveVideo != null) {
+            next.putExtra(ReviewActivity.EXTRA_LIVE, liveVideo.absolutePath)
+        }
+        startActivity(next)
+    }
+
+    /**
+     * 补录实况照片的那一段视频。
+     *
+     * 为什么不常驻一个 VideoCapture 用例跟拍照捆在一起：CameraX 一旦把
+     * Preview + ImageCapture + VideoCapture 三个用例同时绑上，ImageCapture 的分辨率会被压到
+     * 视频那一档（本项目拍照用的是 HIGHEST_AVAILABLE + 4:3，12MP 会掉到 1080p 级），
+     * 等于为了实况把每一张照片都拍糊。所以这里走「拍完再补录」：
+     * 图已经按最高分辨率落盘了，再拆会话、临时绑一个录像会话录 [LIVE_MS] 毫秒，
+     * 录完拆掉、把拍照会话接回来。补录这一秒多取景器会切到录像流（画面还在，只是换了一路）。
+     *
+     * 不录音：Manifest 没申请 RECORD_AUDIO，这一段是无声的。图 + 无声 mp4 合成的动态照片，
+     * 系统相册照样按实况播。
+     */
+    private fun recordLiveVideo(onDone: (java.io.File?) -> Unit) {
+        val provider = cameraProvider
+        if (provider == null) {
+            onDone(null)
+            return
+        }
+        // 重绑会话会把变焦打回 1×：先记住现在这一档，录完还原，别让用户刚拉的倍数白拉
+        val zoom = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
+        liveBusy = true
+        showLiveRecording(true)
+        val out = TempFiles.newLiveVideo(this)
+
+        // 收尾只有这一条路：拆会话、放快门、把拍照会话接回来，再决定给不给 mp4
+        fun finish(ok: Boolean) {
+            runCatching { provider.unbindAll() }
+            liveBusy = false
+            if (isFinishing || isDestroyed) {
+                if (!ok) TempFiles.delete(out)
+                return
+            }
+            showLiveRecording(false)
+            // 必须接回来：不恢复的话拍完这落实况，取景器就一直停在录像流上
+            rebindStillAfterLive(zoom)
+            if (ok && out.isFile && out.length() > 0) {
+                onDone(out)
+            } else {
+                TempFiles.delete(out)
+                onDone(null)
+            }
+        }
+
+        val recorder = Recorder.Builder()
+            .setQualitySelector(
+                QualitySelector.fromOrderedList(listOf(Quality.FHD, Quality.HD, Quality.SD))
+            )
+            .build()
+        val video = VideoCapture.withOutput(recorder)
+        // 录像会话不吃 HDR 扩展 selector（两者互斥），就按当前朝向取普通那颗
+        val selector = if (lensFacing == CameraCharacteristics.LENS_FACING_FRONT) {
+            CameraSelector.DEFAULT_FRONT_CAMERA
+        } else {
+            CameraSelector.DEFAULT_BACK_CAMERA
+        }
+        try {
+            provider.unbindAll()
+            // 把同一个 Preview 一起绑进来：补录这一秒多取景器照样有画面，不会整块黑掉。
+            // Preview + VideoCapture 是官方支持的组合，跟拍照分辨率没有关系。
+            val preview = previewUseCase
+            if (preview != null) {
+                provider.bindToLifecycle(this, selector, preview, video)
+            } else {
+                provider.bindToLifecycle(this, selector, video)
+            }
+        } catch (t: Throwable) {
+            // 这颗镜头绑不上录像（少数机型会），这张就当普通照片，别让用户白等
+            toast(getString(R.string.camera_live_failed))
+            finish(false)
+            return
+        }
+
+        val pending = runCatching {
+            recorder.prepareRecording(this, FileOutputOptions.Builder(out).build())
+        }.getOrNull()
+        if (pending == null) {
+            toast(getString(R.string.camera_live_failed))
+            finish(false)
+            return
+        }
+        val recording = runCatching {
+            pending.start(
+                ContextCompat.getMainExecutor(this),
+                // CameraX 的 start() 要的是 androidx 那个 Consumer（不是 java.util.function）
+                androidx.core.util.Consumer<VideoRecordEvent> { event ->
+                    if (event is VideoRecordEvent.Finalize) finish(!event.hasError())
+                }
+            )
+        }.getOrNull()
+        if (recording == null) {
+            toast(getString(R.string.camera_live_failed))
+            finish(false)
+            return
+        }
+        binding.shutter.postDelayed({ runCatching { recording.stop() } }, LIVE_MS)
+    }
+
+    /**
+     * 实况录完，把拍照会话接回来。
+     *
+     * 不走 startCamera()：那个会重建整套用例，镜头清单、变焦档位全归零。
+     * 用户刚拉到 2× 对着盘子，一拍实况就弹回 1×，还得再拉一次——这不该是拍实况的代价。
+     * 这里只把原来那两个用例重新绑回去，变焦手动还原（重绑后是新的相机会话，默认 1×）。
+     *
+     * 绑不上（比如扩展 HDR 那一刻被占着）才退回整套重建，宁可让变焦归零，不能留一片黑。
+     */
+    private fun rebindStillAfterLive(zoom: Float) {
+        val provider = cameraProvider
+        val preview = previewUseCase
+        val capture = imageCapture
+        if (provider == null || preview == null || capture == null) {
+            startCamera()
+            return
+        }
+        val front = lensFacing == CameraCharacteristics.LENS_FACING_FRONT
+        val selector = if (front) {
+            CameraSelector.DEFAULT_FRONT_CAMERA
+        } else {
+            extensionHdrSelector() ?: CameraSelector.DEFAULT_BACK_CAMERA
+        }
+        val ok = runCatching {
+            provider.unbindAll()
+            camera = provider.bindToLifecycle(this, selector, preview, capture)
+            capture.targetRotation = lastRotation
+            applyFlashMode()
+            bindExposure()
+            if (zoom > 0f) camera?.cameraControl?.setZoomRatio(zoom)
+        }.isSuccess
+        if (!ok) startCamera()
+    }
+
+    /** 补录这一两秒给个明确状态：chip 换成「实况录制中」，不然画面停一下会以为卡了。 */
+    private fun showLiveRecording(on: Boolean) {
+        if (on) {
+            binding.liveButton.setText(R.string.camera_live_recording)
+            binding.liveButton.isSelected = true
+            binding.liveButton.setTextColor(ContextCompat.getColor(this, R.color.brand))
+        } else {
+            binding.liveButton.setText(R.string.camera_live)
+            syncLiveButton()
+        }
+    }
+
+    /** 顶栏实况 chip 的样式跟着开关走：开着是品牌橙，关着是次要灰。 */
+    private fun syncLiveButton() {
+        binding.liveButton.isSelected = livePhoto
+        binding.liveButton.setTextColor(
+            ContextCompat.getColor(this, if (livePhoto) R.color.brand else R.color.text_secondary)
+        )
+    }
+
+    /**
+     * 开 / 关实况，顺手写进 Prefs —— 下次进相机还是这个样子，不用每次重新开。
+     * 关的时候什么都不用拆：补录是按需临时绑的会话，本来就不常驻。
+     */
+    private fun setLivePhoto(on: Boolean) {
+        livePhoto = on
+        prefs.livePhoto = on
+        syncLiveButton()
     }
 
     /**

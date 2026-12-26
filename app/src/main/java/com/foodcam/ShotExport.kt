@@ -79,15 +79,17 @@ object ShotExport {
         sharpenPercent: Int,
         displayName: String,
         stripPrivate: Boolean = false,
-        baseAdjust: ColorPipeline.Adjust? = null
+        baseAdjust: ColorPipeline.Adjust? = null,
+        liveVideo: java.io.File? = null
     ): Uri? {
         val full = load(context, path, aspect, SAVE_MAX) ?: return null
         val adjust = ColorPipeline.blend(baseAdjust ?: preset.adjust, strength)
             .copy(sharpen = SHARPEN_MAX * sharpenPercent.coerceIn(0, 100) / 100f)
         val out = ColorPipeline.apply(full, adjust)
         full.recycle()
-        // sourcePath 交给它去把原图的 EXIF（机型 / ISO / 快门 / 光圈 / 位置）抄回来
-        val uri = ImageStore.saveJpeg(context, out, displayName, path, stripPrivate)
+        // sourcePath 交给它去把原图的 EXIF（机型 / ISO / 快门 / 光圈 / 位置）抄回来；
+        // liveVideo 交给它把这段 mp4 合进 JPEG 尾部，合成一张动态照片
+        val uri = ImageStore.saveJpeg(context, out, displayName, path, stripPrivate, liveVideo)
         out.recycle()
         return uri
     }

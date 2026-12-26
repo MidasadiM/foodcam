@@ -63,6 +63,15 @@ class PhotoViewerActivity : AppCompatActivity() {
 
     private lateinit var uri: Uri
 
+    /** 实况那段 mp4 抽到 cache 后的路径；不是实况就一直 null。 */
+    private var livePath: String? = null
+
+    /** 视频已经准备好、可以播了。 */
+    private var liveReady = false
+
+    /** 正在播实况：这期间手势全让给播放，不要再拖动底下那张图。 */
+    private var playingLive = false
+
     /**
      * 「再调色」→ 调色页。回来时把结果（被覆盖的那条 uri）原样带回主界面，
      * 主界面据此作废缩略图缓存；和导入链路一样走 EXTRA_REPLACE_URI 原地覆盖。
@@ -99,6 +108,12 @@ class PhotoViewerActivity : AppCompatActivity() {
                     applyFit()
                 }
                 return true
+            }
+
+            // 长按 = 放实况。和系统相册、iOS 那边是同一个手感：
+            // 照片本身不动，压在上面把那一秒半放出来，松手/放完就回到静止画面。
+            override fun onLongPress(e: MotionEvent) {
+                if (liveReady) playLive()
             }
         })
     }
@@ -153,6 +168,10 @@ class PhotoViewerActivity : AppCompatActivity() {
         Transitions.installBackGesture(this)
         Press.attach(binding.back, binding.reedit, binding.delete, binding.share, binding.info)
         binding.photoBox.setOnTouchListener { _, event ->
+            // 正在放实况：触摸全交给播放，不再拖动底下的图（不然图和视频一起动）。
+            // 这一段只有 1.5 秒，让它自己放完，不因为松手就掐掉——很多人长按下去
+            // 立刻就松，真按「松手即停」会什么都看不到。
+            if (playingLive) return@setOnTouchListener true
             scaleDetector.onTouchEvent(event)
             gestureDetector.onTouchEvent(event)
             if (!scaleDetector.isInProgress) {
@@ -174,6 +193,8 @@ class PhotoViewerActivity : AppCompatActivity() {
         }
 
         load()
+        // 实况是并行准备的：解码那张图的同时把视频抽出来，抽不到就当普通照片
+        prepareLive()
     }
 
     private fun load() {
@@ -199,6 +220,59 @@ class PhotoViewerActivity : AppCompatActivity() {
                 binding.photo.post { applyFit() }
             }
         }
+    }
+
+    /**
+     * 实况：把这段 mp4 从这张 JPEG 里抽出来放到 cache，长按才能播。
+     *
+     * 抽成本地文件再播，是因为 VideoView 只吃路径/URI；想直接从相册那条记录里
+     * 按偏移量读，得自己写一层 MediaDataSource，为 1.5 秒的视频不值当。
+     * 不是实况的照片在这里读一下尾部 128KB 就返回，不会白白抽文件。
+     */
+    private fun prepareLive() {
+        io.execute {
+            val motion = runCatching { MotionPhoto.isMotion(this, uri) }.getOrDefault(false)
+            if (!motion) return@execute
+            val out = TempFiles.newLiveVideo(this)
+            val ok = runCatching { MotionPhoto.extract(this, uri, out) }.getOrDefault(false)
+            if (!ok) TempFiles.delete(out)
+            main.post {
+                if (isFinishing || isDestroyed) {
+                    TempFiles.delete(out)
+                    return@post
+                }
+                if (ok && out.isFile && out.length() > 0) {
+                    livePath = out.absolutePath
+                    liveReady = true
+                    binding.liveBadge.visibility = View.VISIBLE
+                }
+            }
+        }
+    }
+
+    /** 长按放那一段，放完自己收回去，回到静止的那张。 */
+    private fun playLive() {
+        val path = livePath ?: return
+        if (playingLive) return
+        playingLive = true
+        Haptics.click(binding.photoBox)
+        binding.liveVideo.setVideoURI(Uri.fromFile(File(path)))
+        binding.liveVideo.setOnPreparedListener { player ->
+            player.isLooping = false
+            binding.liveVideo.visibility = View.VISIBLE
+            binding.liveVideo.start()
+        }
+        binding.liveVideo.setOnCompletionListener { stopLive() }
+        binding.liveVideo.setOnErrorListener { _, _, _ ->
+            stopLive()
+            true
+        }
+    }
+
+    private fun stopLive() {
+        playingLive = false
+        runCatching { binding.liveVideo.stopPlayback() }
+        binding.liveVideo.visibility = View.GONE
     }
 
     /** 按「完整放进屏幕」重算矩阵；转屏、双击复位、首次加载都走这里。 */
@@ -362,6 +436,7 @@ class PhotoViewerActivity : AppCompatActivity() {
     }
 
     private fun delete() {
+        stopLive()
         val removed = runCatching { contentResolver.delete(uri, null, null) }.getOrDefault(0)
         if (removed > 0) {
             // 删是收不回来的动作，给最实的一下确认"真的删了"
@@ -426,6 +501,9 @@ class PhotoViewerActivity : AppCompatActivity() {
     }
     override fun onDestroy() {
         io.shutdownNow()
+        runCatching { binding.liveVideo.stopPlayback() }
+        TempFiles.delete(TempFiles.ownedLive(this, livePath))
+        livePath = null
         bitmap?.recycle()
         bitmap = null
         super.onDestroy()

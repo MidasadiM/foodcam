@@ -90,6 +90,16 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putBoolean(KEY_LEVEL_LINE, value).apply()
 
     /**
+     * 实况照片开关，默认关。
+     *
+     * 开了以后每按一次快门，除了那张主图还会补录一段短视频，两张合成一封动态照片；
+     * 代价是每张多等一秒多，所以不默认打开，让用户自己决定。
+     */
+    var livePhoto: Boolean
+        get() = sp.getBoolean(KEY_LIVE_PHOTO, false)
+        set(value) = sp.edit().putBoolean(KEY_LIVE_PHOTO, value).apply()
+
+    /**
      * 调色板「影调」那一轴的手调偏移，-100～100，叠加在滤镜自带的高光/阴影上。
      *
      * 口径照 OPPO 的调色盘：往上推是提亮暗部、把画面压平，往下压是压暗阴影、
@@ -180,6 +190,7 @@ class Prefs(context: Context) {
         const val KEY_STRIP_PRIVATE = "strip_private_exif"
         const val KEY_GRID = "grid_lines"
         const val KEY_LEVEL_LINE = "level_line"
+        const val KEY_LIVE_PHOTO = "live_photo"
         const val KEY_CHAOS_TIME = "chaos_time"
         const val KEY_TONE_OFFSET = "tone_offset"
         const val KEY_SAT_OFFSET = "sat_offset"

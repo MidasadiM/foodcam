@@ -179,6 +179,14 @@
     <string name="flash_auto">自动</string>
     <string name="flash_on">常亮</string>
 
+    <!-- 实况照片：顶栏那颗开关，开了以后每张照片带一段短视频 -->
+    <string name="camera_live">实况</string>
+    <string name="camera_live_recording">实况录制中</string>
+    <string name="camera_live_failed">实况没录上，这张按普通照片存</string>
+    <string name="viewer_live">实况</string>
+    <string name="viewer_live_hint">长按播放实况</string>
+    <string name="review_live">实况照片</string>
+
     <!-- 关于页（长按主界面的「食光」进） -->
     <string name="about_title">关于</string>
     <string name="about_back">返回</string>
