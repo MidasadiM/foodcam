@@ -42,6 +42,8 @@
 - `v0.5.0`（2026-12-23）：视觉语言整体换掉，从「纯黑 + 厂商橙」改成「暖黑 + 焦糖」。`colors.xml` 整份重写成令牌（`surface #0F0D0B`、`surface_raised #17130F`、`surface_sunken #0B0907`、`divider #2B241D`、`text_primary #F5F0E6`、`brand #E8833A`、新增 `scrim` / `scrim_soft` 暖黑半透明），并补 `guide_*` 一组给角度引导图；30 个 res XML 的冷白 / 纯黑批量换成令牌；快门内盘由纯白实心改焦糖（外环 3dp 暖白不动）；`chip_bg` / `bg_round_chip` 选中态描边 1dp → 1.5dp；`ZoomWheelView` / `SoftGlowBar` / `TonePadView` / `CropOverlayView` / `GridOverlay` / `LevelLineView` / `CompositionOverlay` 里写死的 `#F08736`、`#F0883E`、`#FFC700`、`#FFFFFF`、`#080808` 全部换成令牌，轮盘刻度 0.7 → 0.8dp、节点 1.6 → 1.8dp、指针 1.7 → 2dp。取景器底色仍保持暗（浅色 chrome 会干扰对食物颜色的判断），只做暖调 + 收敛为一枚强调色。
 - `v0.5.1`（2026-12-23，本地构建，未发 Release）：横屏水平参考线改口径——以前线一律沿屏幕 x 画（`orientation[2]`，绕机身 Y 的 roll），横屏时那根轴变成了人的上下，线横在屏上、人看着是竖的。现在按握持方向取「人的右」是哪根机身轴（竖屏 +X、横屏 90° −Y、横屏 270° +Y），分母统一用屏幕法线的上分量 `uz`，再由 `LevelLineView.uiRotation` 把线跟界面一起躺下（横屏按 h 算长度，线才够长）。竖屏数值与以前完全一致。
 
+- `v0.6.0`（2026-12-27）：实况照片——顶栏新增实况开关，开着时每张照片都带一小段现场画面和声音（申请麦克风权限、录有声），看图页长按照片就地播放；复盘页显示实况标记。拍照仍走最高分辨率链路，不为录像牺牲成片清晰度。
+
 ## 版本号规则（从 v0.2.0 起）
 
 - 统一使用三段式 `主版本.次版本.修订号`（SemVer 风格），从 **0.2.0** 开始；
